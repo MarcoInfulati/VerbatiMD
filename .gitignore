@@ -1,0 +1,27 @@
+# Che cosa il repository NON conserva della cartella del prodotto, VerbatiMD/: i dati che i programmi
+# trovano accanto a se', nella radice predefinita che luoghi.py ricava, la cartella sopra src/.
+# Le copie di sicurezza che il banco scrive prima di rigenerare, e go.py prima di applicare i giudici
+# a un documento: dati di lavoro, con il testo dei PDF dentro.
+/_copie/
+# Le prove fisse, nel luogo predefinito: le copie ferme dei documenti, con il PDF e il testo, protetti da
+# diritti, e gli esiti delle prove che le rigenerano.
+/_prove-fisse/
+# Le chiavi degli editori, come quella di Elsevier: segreti della postazione, mai nella storia.
+/chiavi/
+# MinerU e i suoi modelli, nella cartella predefinita: si reinstallano, pesano, e non sono del progetto.
+/mineru/
+# I documenti di chi usa - i PDF, i Markdown, le letture, i registri -: i PDF sono protetti da
+# diritti, e la storia va sul remoto.
+/data/
+# La porta e la consegna nei luoghi predefiniti, accanto a src/: nella porta stanno i PDF di chi usa,
+# protetti da diritti, e nella consegna le copie del testo e del PDF di ogni documento finito.
+/_IN/
+/_OUT/
+# I luoghi di una macchina, che chi usa dichiara accanto ai programmi: fatti della postazione.
+/src/luoghi.json
+# I permessi della sessione di Claude Code, che go.py permessi scrive con il Python di chi installa:
+# fatti della postazione.
+/.claude/settings.local.json
+# La cache che Python scrive accanto ai programmi quando li importa senza -B: nasce da se' e non e'
+# un file della versione, che il controllo dei file del README troverebbe in piu'.
+__pycache__/

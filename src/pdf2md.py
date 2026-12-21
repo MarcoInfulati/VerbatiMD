@@ -1,0 +1,2461 @@
+"""pdf2md.py - converte un PDF nativo in Markdown usando MinerU.
+
+Uso (con il Python dell'ambiente MinerU):
+    <python di MinerU> src/pdf2md.py <cartella-documento\\file.pdf> [--rifai]
+
+Il PDF deve stare gia' nella sua cartella documento. Lo script produce, nella stessa cartella:
+    index.md      scheda del documento: collegamento al PDF, impronta SHA-256, sommario
+    index-righe-tolte.txt   solo se nel sommario di index.md c'erano righe non scritte dal programma, o
+                  nella testata una riga dello stato della verifica che porta testo non suo e che il
+                  programma non sa rimettere: la riscrittura le toglie, e quelle righe si salvano qui e
+                  si dicono in _raw\\avvisi.txt (in un libro, in _raw\\avvisi-<sezione>.txt)
+    testo.md      il testo in Markdown (articoli e riviste)
+    figures\\  formulas\\  tables\\   ritagli PNG presi dal PDF originale
+    _raw\\correzioni-libere-esito.json   quali correzioni libere della persona sono entrate nel testo e quali no
+    _raw\\         uscita grezza di MinerU, piu' scartati.txt e avvisi.txt per il controllo, e
+                  indice-scritto.md, index.md come il programma l'ha generato, per riconoscere al
+                  giro dopo le righe che non sono sue
+
+Regole generali (valgono per ogni PDF):
+    - solo Markdown standard, niente HTML (tranne i segni di pagina <!-- p. N -->);
+    - intestazioni e pie' di pagina tolti, e annotati in _raw\\scartati.txt;
+    - tabelle in Markdown, con le intestazioni unite "sciolte" in ogni colonna;
+    - formule separate una per una con il loro numero; le cifre non vengono mai cambiate
+      (lo script lo controlla e annota ogni anomalia in _raw\\avvisi.txt);
+    - nessuna correzione dei simboli specifica del PDF: quella, se serve, e' un passo a parte.
+"""
+
+import argparse
+import collections
+import datetime
+import hashlib
+import html as html_mod
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import zipfile
+from html.parser import HTMLParser
+from pathlib import Path
+
+import pypdfium2 as pdfium
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from luoghi import AMBIENTE_MINERU, MINERU_KIT  # noqa: E402
+from persona import gia_nel_posto  # noqa: E402  (il posto che legge gia' il dopo si riconosce in un modo solo)
+TIER = "standard"
+SCALE = 3  # resa dei ritagli: 3 x 72 = 216 dpi
+PAD = 0.004  # margine attorno ai ritagli, in frazione di pagina
+MARGIN_TOP, MARGIN_BOTTOM = 0.045, 0.925  # fasce di intestazione e pie' di pagina
+DROP_TYPES = {"header", "footer", "page_header", "page_footer", "page_number", "discarded"}
+
+LABELS = {
+    "en": {"crop": "image from the original PDF", "pdf": "Original PDF", "pages": "Pages",
+           "contents": "Contents", "text": "Text", "figures": "Figures", "tables": "Tables",
+           "equations": "Equations", "converted": "Converted", "figure": "Figure",
+           "table": "Table", "nocap": "Figure without caption", "tnocap": "Table without caption",
+           "verification": "Verification"},
+    "it": {"crop": "immagine dal PDF originale", "pdf": "PDF originale", "pages": "Pagine",
+           "contents": "Sommario", "text": "Testo", "figures": "Figure", "tables": "Tabelle",
+           "equations": "Formule", "converted": "Convertito", "figure": "Figura",
+           "table": "Tabella", "nocap": "Figura senza didascalia", "tnocap": "Tabella senza didascalia",
+           "verification": "Verifica"},
+}
+
+avvisi: list[str] = []
+scartati: list[str] = []
+
+
+# ---------------------------------------------------------------- MinerU
+
+def esegui_mineru(pdf: Path, raw: Path, rifai: bool, pagine: str | None = None,
+                  nome: str | None = None) -> Path:
+    out = raw / (f"mineru-{nome}" if nome else "mineru")
+    middle = out / "middle_json.json"
+    if middle.exists() and not rifai:
+        return out
+    raw.mkdir(parents=True, exist_ok=True)
+    zip_path = raw / f"{nome or pdf.stem}.zip"
+    cmd = [str(MINERU_KIT), "parse", str(pdf), "-o", str(zip_path), "-f", "zip", "--tier", TIER]
+    if pagine:
+        cmd += ["-p", pagine]
+    env = dict(os.environ, **AMBIENTE_MINERU)
+    print("MinerU:", " ".join(cmd))
+    subprocess.run(cmd, check=True, env=env)
+    if out.exists():
+        shutil.rmtree(out)
+    with zipfile.ZipFile(zip_path) as z:
+        z.extractall(out)
+    return out
+
+
+# ---------------------------------------------------------------- testo
+
+def pulisci(s: str) -> str:
+    s = s.replace("\ufffe", "").replace("\u00ad", "")
+    # un carattere del PDF senza codice valido (il puntino di \u1e41, la barra di \u2260...) arriva come carattere
+    # di controllo, invisibile: si scrive "\ufffd", cosi' si vede e la verifica lo segnala
+    s = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "\ufffd", s)
+    return re.sub(r"[\u00a0\u2000-\u200a\u202f\u205f]", " ", s)  # spazi tipografici -> spazio
+
+
+def inline(items) -> str:
+    """Trasforma il contenuto di un blocco in testo Markdown."""
+    if items is None:
+        return ""
+    if isinstance(items, str):
+        return pulisci(items).replace("$", r"\$")
+    out = []
+    for it in items:
+        t = it.get("type")
+        c = it.get("content", "")
+        if t == "text":
+            out.append(inline(c))
+        elif t == "equation_inline":
+            out.append(f"${pulisci_latex(c)}$")
+        elif t == "hyperlink":
+            out.append(f"[{inline(c)}]({it.get('url', '')})")
+        else:
+            avvisi.append(f"elemento in linea sconosciuto '{t}': reso come testo")
+            out.append(inline(c))
+    return "".join(out).replace("$$", "$ $")  # due formule attaccate non devono sembrare "$$"
+
+
+def paragrafo(s: str) -> str:
+    return re.sub(r"[ \t]+", " ", s.replace("\n", " ")).strip()
+
+
+# ---------------------------------------------------------------- formule
+
+def cifre(s: str) -> str:
+    return "".join(re.findall(r"\d", s))
+
+
+def pulisci_latex(s: str) -> str:
+    s = pulisci(s)
+    s = re.sub(r"(?<=\d)\s+(?=\d)", "", s)            # "0 0 2 7" -> "0027"
+    s = re.sub(r"(?<=\d)\s*\.\s*(?=\d)", ".", s)      # "0. 0027" -> "0.0027"
+    s = re.sub(r"(?<![\w}\s])\s*\.\s+(?=\d)", ".", s)  # "+. 3847" -> "+.3847"
+    s = re.sub(r"\s*([_^])\s*", r"\1", s)              # "T _ {R}" -> "T_{R}"
+    prima_delle_barre = len(DELIMITATORE.findall(s))
+    s, n = barre_di_valutazione(s)
+    if n:
+        avvisi.append(f"formula: barre di valutazione aperte senza barra a sinistra, {n}: {s[:60]}")
+    if len(DELIMITATORE.findall(s)) < prima_delle_barre:
+        avvisi.append(f"formula: tolta la barra in fondo che chiudeva la barra d'apertura: {s[-60:]}")
+    return re.sub(r"\s+", " ", s).strip()
+
+
+# «\left» o «\right» con il loro delimitatore: un carattere, o un comando come «\vert»
+DELIMITATORE = re.compile(r"\\(left|right)\s*(\\[A-Za-z]+|\\.|[^\sA-Za-z])")
+BARRA = ("|", "\\vert", "\\lvert", "\\rvert")
+def limiti(s: str, i: int) -> tuple[str | None, str | None]:
+    """Il pedice e l'apice che seguono la posizione i, in qualunque ordine: un gruppo fra graffe, anche con graffe
+    dentro, un comando o un carattere. None dove non ci sono."""
+    sotto = sopra = None
+    for _ in range(2):
+        while i < len(s) and s[i].isspace():
+            i += 1
+        if i >= len(s) or s[i] not in "_^" or (s[i] == "_" and sotto is not None) or (s[i] == "^" and sopra is not None):
+            break
+        segno, i = s[i], i + 1
+        while i < len(s) and s[i].isspace():
+            i += 1
+        if i < len(s) and s[i] == "{":
+            prof, j = 0, i
+            while j < len(s):
+                prof += {"{": 1, "}": -1}.get(s[j], 0)
+                j += 1
+                if prof == 0:
+                    break
+            arg, i = s[i + 1:j - 1], j
+        else:
+            m = re.match(r"\\[A-Za-z]+|\\.|.", s[i:]) if i < len(s) else None
+            arg, i = (m.group(), i + m.end()) if m else ("", i)
+        if segno == "_":
+            sotto = arg
+        else:
+            sopra = arg
+    return sotto, sopra
+
+
+def di_valutazione(sotto: str | None, sopra: str | None) -> bool:
+    """I limiti sono quelli di una barra di valutazione quando il pedice dice dove si valuta: «_{x = L}»,
+    «_{\\eta \\rightarrow \\infty}». Senza «=» ne' una freccia il pedice non si distingue dall'indice di un valore
+    assoluto o di una norma: i due estremi, «_{0}^{\\delta}», stanno come una norma alla potenza, «_{L^{p}}^{p}», e un
+    punto della griglia, «_{m, n}», come gli indici «_{m, p}». Li' la barra resta, e la persona la segnala, salvo
+    dove le barre racchiudono un'uguaglianza (uguale_in_superficie)."""
+    return sotto is not None and bool(re.search(r"=|\\(?:to|rightarrow|longrightarrow|searrow|nearrow)(?![A-Za-z])",
+                                                sotto))
+
+
+# Come uguale_in_superficie legge cio' che sta fra le due barre: le coppie che aprono e chiudono un gruppo, ognuna con
+# la sua chiusura; i comandi che scrivono parole o aprono un ambiente; le barre sciolte; e i pezzi in cui la formula
+# si divide - un «\left» o un «\right» con il suo delimitatore, un comando, un carattere protetto, una parentesi, una
+# barra, un «=»
+COPPIE = {"{": "}", "(": ")", "[": "]", "\\{": "\\}", "\\lbrace": "\\rbrace", "\\lbrack": "\\rbrack",
+          "\\langle": "\\rangle", "\\lvert": "\\rvert", "\\lVert": "\\rVert", "\\lceil": "\\rceil",
+          "\\lfloor": "\\rfloor"}
+PAROLE = re.compile(r"\\(?:[a-z]*text[A-Za-z]*|math(?:rm|it|bf|sf|tt|normal)|operatorname|[a-z]*box|rm|it|bf|sf|tt"
+                    r"|begin|end)")
+BARRE_SCIOLTE = ("|", "\\|", "\\vert", "\\Vert", "\\mid")
+SUPERFICIE = re.compile(r"\\(left|right)\s*(?:\\[A-Za-z]+|\\.|[^\sA-Za-z])|\\[A-Za-z]+|\\.|[{(\[})\]=|]")
+
+
+def uguale_in_superficie(dentro: str) -> bool:
+    """Fra le due barre c'e' un «=» che non sta in un gruppo fra graffe, fra parentesi o fra un «\\left» e il suo
+    «\\right»: le barre racchiudono un'uguaglianza. Un valore assoluto e una norma racchiudono un'espressione, mai
+    un'uguaglianza: con i limiti dopo la barra di destra, quella e' una barra di valutazione qualunque limite porti.
+    La regola decide solo dove legge la formula per intero. Dove non la legge il «=» non dice abbastanza, e la barra
+    resta: un gruppo che non si chiude con la sua chiusura, o che si chiude senza essersi aperto; una barra sciolta
+    fra le due, che non si sa se apre o chiude; un comando che scrive parole o apre un ambiente, a qualunque livello."""
+    pila, trovato = [], False
+    for m in SUPERFICIE.finditer(dentro):
+        x = m.group()
+        if m.group(1) == "left":
+            pila.append("\\right")  # un «\\left» con il suo delimitatore, qualunque sia, lo chiude un «\\right»
+        elif m.group(1) == "right":
+            if not pila or pila.pop() != "\\right":
+                return False
+        elif x in COPPIE:
+            pila.append(COPPIE[x])
+        elif x in COPPIE.values():
+            if not pila or pila.pop() != x:
+                return False
+        elif x in BARRE_SCIOLTE or PAROLE.fullmatch(x):
+            return False
+        elif x == "=" and not pila:
+            trovato = True
+    return trovato and not pila
+
+
+# dove una formula apre e dove chiude, dentro un tratto che puo' portarne il testo attorno: all'inizio o dopo i suoi
+# «$», alla fine o prima dei suoi «$»
+APRE_LA_FORMULA = re.compile(r"(?:^|\$)\s*$")
+CHIUDE_LA_FORMULA = re.compile(r"\s*(?:$|\$)")
+
+
+def barre_di_valutazione(s: str) -> tuple[str, int]:
+    """La barra di valutazione, «\\frac{dT}{dx} \\right|_{x = 0}», sulla pagina e' una barra sola, a destra, con i suoi
+    limiti. Il LaTeX vuole un «\\right» accoppiato a un «\\left», e MinerU apre il gruppo con un «\\left|», che si
+    disegna come una seconda barra all'inizio che la pagina non ha. Un «\\left|» il cui «\\right|» porta i limiti di
+    una valutazione (di_valutazione), o che racchiude un'uguaglianza e porta un limite qualunque
+    (uguale_in_superficie), diventa «\\left.», il delimitatore che non si vede. Ogni altro «\\left| … \\right|» - senza
+    limiti, o che racchiude un'espressione e porta il solo apice o un indice semplice - e' un valore assoluto, o una
+    barra che va guardata sulla pagina, e resta. Rende il LaTeX e quante barre ha cambiato.
+    MinerU chiude a volte la sua barra d'apertura con una barra in fondo alla formula, «\\right|» o «\\right\\vert»,
+    dopo la barra di valutazione vera: la barra d'apertura si accoppia allora con quella vera, e quella in fondo resta
+    senza compagna. Quando la barra che apre la formula diventa «\\left.», o lo e' gia' diventata, una barra senza
+    compagna e senza limiti che chiude la formula era la sua chiusura, e si toglie con lei. La formula puo' arrivare
+    con i suoi «$» e con il testo attorno, come nel tratto di una correzione: apre e chiude dove stanno i «$»."""
+    pila, da_cambiare, in_testa, spaiate = [], [], False, []
+    for m in DELIMITATORE.finditer(s):
+        if m.group(1) == "left":
+            pila.append(m)
+        elif pila:
+            sinistro = pila.pop()
+            if sinistro.group(2) in BARRA + (".",) and m.group(2) in BARRA:
+                sotto, sopra = limiti(s, m.end())
+                if di_valutazione(sotto, sopra) or ((sotto is not None or sopra is not None)
+                                                    and uguale_in_superficie(s[sinistro.end():m.start()])):
+                    if sinistro.group(2) in BARRA:
+                        da_cambiare.append(sinistro)
+                    in_testa = in_testa or bool(APRE_LA_FORMULA.search(s[:sinistro.start()]))
+        elif m.group(2) in BARRA:
+            spaiate.append(m)
+    in_fondo = [m for m in spaiate if CHIUDE_LA_FORMULA.match(s[m.end():]) and limiti(s, m.end()) == (None, None)]
+    if in_testa and in_fondo:
+        m = in_fondo[0]
+        s = s[:m.start()].rstrip() + s[m.end():].lstrip()
+    for m in sorted(da_cambiare, key=lambda x: x.start(), reverse=True):
+        s = s[:m.start()] + "\\left." + s[m.end():]
+    return s, len(da_cambiare)
+
+
+NUM_TEXT_RE = re.compile(r"(\\q?quad\s*)?\\text\s*\{\s*\(\s*(\d+[a-z]?)\s*\)\s*\}")
+TAG_RE = re.compile(r"\\tag\s*\{\s*(\d+[a-z]?)\s*\}")
+
+
+def formula(latex: str, numeri_extra: list[str]) -> list[tuple[str, str | None]]:
+    """Restituisce [(latex, numero)]; divide i blocchi che contengono piu' formule numerate."""
+    numeri = [m.group(2) for m in NUM_TEXT_RE.finditer(latex)]
+    numeri += TAG_RE.findall(latex)
+    numeri += numeri_extra
+    corpo = TAG_RE.sub("", NUM_TEXT_RE.sub("", latex))
+    # un \tag{...} che non e' un numero e' un pezzo rotto della lettura: si toglie solo se le sue
+    # lettere e cifre sono gia' tutte, nello stesso ordine, subito prima (un doppione)
+    m = re.search(r"\\tag\s*\{", corpo)
+    if m:
+        resto = re.sub(r"\\[a-zA-Z]+|[^A-Za-z0-9]", "", corpo[m.end():])
+        prima_t = re.sub(r"\\[a-zA-Z]+|[^A-Za-z0-9]", "", corpo[:m.start()])
+        if resto and prima_t.endswith(resto):
+            avvisi.append(f"formula: tolto un \\tag rotto che ripeteva '{resto}': {corpo[m.start():][:40]}")
+            corpo = corpo[:m.start()].rstrip()
+        else:
+            avvisi.append(f"formula: \\tag rotto lasciato com'e', controllare: {corpo[m.start():][:40]}")
+    prima = cifre(corpo)
+    corpo = pulisci_latex(corpo)
+    if cifre(corpo) != prima:
+        avvisi.append(f"formula: cifre cambiate dalla pulizia, controllare: {latex[:80]}")
+
+    m = re.fullmatch(r"\\left\s*\|(.*)\\right\s*\|", corpo, re.S)
+    if m and "=" in m.group(1):
+        corpo = m.group(1).strip()
+        avvisi.append(f"formula: tolte le barre | | attorno all'intera uguaglianza: {corpo[:60]}")
+
+    visti = []
+    for n in numeri:
+        if n not in visti:
+            visti.append(n)
+    numeri = sorted(visti, key=lambda n: (int(re.match(r"\d+", n).group()), n))
+
+    if len(numeri) > 1:
+        m = re.fullmatch(r"\\begin\{array\}\{[^}]*\}(.*)\\end\{array\}", corpo, re.S)
+        if m:
+            righe = [r.strip() for r in re.split(r"\\\\", m.group(1)) if r.strip()]
+            gruppi: list[list[str]] = []
+            for r in righe:
+                if "=" in r or not gruppi:
+                    gruppi.append([r])
+                else:
+                    gruppi[-1].append(r)
+            if len(gruppi) == len(numeri):
+                return [(allinea(g), n) for g, n in zip(gruppi, numeri)]
+        avvisi.append(f"formula con piu' numeri {numeri} non divisibile: lasciata intera")
+        return [(corpo, ", ".join(numeri))]
+    return [(corpo, numeri[0] if numeri else None)]
+
+
+def allinea(righe: list[str]) -> str:
+    if len(righe) == 1:
+        return righe[0].replace("&", "").strip()
+    prima = righe[0].replace("&", "").strip().replace("=", "&=", 1)
+    altre = [r"&\quad " + r.replace("&", "").strip() for r in righe[1:]]
+    return r"\begin{aligned} " + r" \\ ".join([prima] + altre) + r" \end{aligned}"
+
+
+# ---------------------------------------------------------------- tabelle
+
+class TabellaHTML(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.righe: list[list[tuple[str, int, int]]] = []
+        self.cella: list[str] | None = None
+        self.span = (1, 1)
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == "tr":
+            self.righe.append([])
+        elif tag in ("td", "th"):
+            self.cella = []
+            self.span = (int(a.get("colspan", 1) or 1), int(a.get("rowspan", 1) or 1))
+        elif tag == "br" and self.cella is not None:
+            self.cella.append(" ")
+
+    def handle_endtag(self, tag):
+        if tag in ("td", "th") and self.cella is not None:
+            if not self.righe:
+                self.righe.append([])
+            self.righe[-1].append(("".join(self.cella), *self.span))
+            self.cella = None
+
+    def handle_data(self, data):
+        if self.cella is not None:
+            self.cella.append(data)
+
+
+NUMERO_RE = re.compile(r"^[\s+\-\u2212\u00b1]*[\d.,]+\s*%?\s*$")
+
+
+def tabella_md(html_str: str) -> str:
+    h = pulisci(html_str)
+    h = re.sub(r"<eq>(.*?)</eq>", lambda m: f"${pulisci_latex(m.group(1))}$", h, flags=re.S)
+    h = re.sub(r"([A-Za-z]\w*)<sub>(.*?)</sub>", r"$\1_{\2}$", h)
+    h = re.sub(r"([A-Za-z]\w*)<sup>(.*?)</sup>", r"$\1^{\2}$", h)
+    h = re.sub(r"<sub>(.*?)</sub>", r"$_{\1}$", h)
+    h = re.sub(r"<sup>(.*?)</sup>", r"$^{\1}$", h)
+    p = TabellaHTML()
+    p.feed(h)
+
+    griglia: dict[tuple[int, int], tuple[str, bool]] = {}  # (testo, e' la cella d'origine)
+    for r, riga in enumerate(p.righe):
+        c = 0
+        for testo, cs, rs in riga:
+            while (r, c) in griglia:
+                c += 1
+            t = paragrafo(testo).replace("$$", "$ $")
+            for dr in range(rs):
+                for dc in range(cs):
+                    griglia[(r + dr, c + dc)] = (t, dr == 0 and dc == 0)
+            c += cs
+    if not griglia:
+        avvisi.append("tabella vuota o non leggibile")
+        return ""
+    nr = max(k[0] for k in griglia) + 1
+    nc = max(k[1] for k in griglia) + 1
+    celle = [[griglia.get((r, c), ("", True))[0] for c in range(nc)] for r in range(nr)]
+
+    def numerica(riga):
+        piene = [x for x in riga if x]
+        # «**200**»: i nomi delle colonne in grassetto delle tabelle ricostruite contano come numeri
+        return piene and sum(bool(NUMERO_RE.match(x.strip("*"))) for x in piene) / len(piene) >= 0.5
+
+    n_int = next((i for i, riga in enumerate(celle) if numerica(riga)), 1) or 1
+    intestazione = []
+    for c in range(nc):
+        parti = []
+        for r in range(n_int):
+            if celle[r][c] and celle[r][c] not in parti:
+                parti.append(celle[r][c])
+        intestazione.append(" – ".join(parti) or " ")
+
+    def riga_md(riga):
+        return "| " + " | ".join(x.replace("|", r"\|") for x in riga) + " |"
+
+    righe = [riga_md(intestazione), "|" + "---|" * nc]
+    # nel corpo le celle unite non si ripetono: il testo resta solo nella cella d'origine
+    for r in range(n_int, nr):
+        righe.append(riga_md([griglia.get((r, c), ("", True))[0]
+                              if griglia.get((r, c), ("", True))[1] else "" for c in range(nc)]))
+    return "\n".join(righe)
+
+
+# ---------------------------------------------------------------- tabelle ricostruite dal testo del PDF
+
+_DOC_TABELLE: dict[str, object] = {}
+NUMERO_CELLA = re.compile(r"^[\d.,×xE+\-−–]*\d[\d.,×xE+\-−–]*$")
+
+
+def _caratteri_tabella(testo_pdf, idx: list[int], verso: int) -> list[dict]:
+    """I caratteri di una zona nel verso di lettura, in punti: u cresce leggendo, base cresce andando giu'."""
+    import ctypes
+    import math
+    import pypdfium2.raw as raw
+    m = raw.FS_MATRIX()
+    ox, oy = ctypes.c_double(), ctypes.c_double()
+    out = []
+    for n in idx:
+        c = chr(raw.FPDFText_GetUnicode(testo_pdf, n))
+        # attenzione: per Python anche i codici 0x1C-0x1F sono «spazi», ma nel PDF sono caratteri senza codice
+        # (la legatura «fi»): quelli si tengono
+        if (c.isspace() and not 0x1C <= ord(c) <= 0x1F) or c == "\x02":
+            continue
+        l, b, r, t = testo_pdf.get_charbox(n, loose=True)
+        raw.FPDFText_GetCharOrigin(testo_pdf, n, ctypes.byref(ox), ctypes.byref(oy))
+        raw.FPDFText_GetMatrix(testo_pdf, n, ctypes.byref(m))
+        taglia = raw.FPDFText_GetFontSize(testo_pdf, n) * math.hypot(m.c, m.d)
+        x, y = ox.value, oy.value
+        if verso == 90:
+            u0, u1, base = b, t, x
+        elif verso == 270:
+            u0, u1, base = -t, -b, -x
+        elif verso == 180:
+            u0, u1, base = -r, -l, y
+        else:
+            u0, u1, base = l, r, -y
+        out.append({"c": c, "n": n, "u0": u0, "u1": u1, "base": base, "taglia": taglia,
+                    "grassetto": raw.FPDFText_GetFontWeight(testo_pdf, n) >= 600})
+    return out
+
+
+def _verso_tabella(testo_pdf, idx: list[int]) -> int:
+    """In che verso si legge la zona (0, 90, 180, 270): quello in cui i caratteri, nell'ordine in cui il PDF li
+    elenca, vanno avanti sulla stessa riga. Non ci si fida dell'angolo scritto nel PDF."""
+    migliore, voto = 0, -1.0
+    for verso in (0, 90, 270, 180):
+        per_n = {c["n"]: c for c in _caratteri_tabella(testo_pdf, idx, verso)}
+        avanti = indietro = 0
+        for n, c in per_n.items():
+            d = per_n.get(n + 1)
+            if d is not None and abs(d["base"] - c["base"]) < 0.3 * max(c["taglia"], 1.0):
+                if d["u0"] > c["u0"]:
+                    avanti += 1
+                elif d["u0"] < c["u0"]:
+                    indietro += 1
+        punti = avanti / (avanti + indietro) if avanti + indietro else 0.0
+        if punti > voto + 1e-9:
+            migliore, voto = verso, punti
+    return migliore
+
+
+def griglia_dal_pdf(testo_pdf, idx: list[int]) -> tuple[list[list[dict]], str, set[int]]:
+    """La tabella ricostruita dai caratteri del PDF: (griglia, titolo, caratteri del titolo).
+    Una riga per ogni riga stampata, le celle dagli spazi larghi dentro la riga, le colonne dalle fasce occupate
+    dalle celle. Poi, se l'intestazione e' in grassetto: le righe non in grassetto sopra di essa sono il titolo
+    (escono dalla tabella), e le righe in grassetto consecutive si uniscono colonna per colonna in una riga sola.
+    Ogni cella: {"t": testo con <sup> e <sub>, "p": testo piano}."""
+    griglia, righe = _griglia_righe(testo_pdf, idx)
+    if not griglia:
+        return [], "", set(), 0, set(), []
+    # una riga e' «in grassetto» se lo sono almeno 8 lettere o cifre su 10
+    def grassa(r):
+        forti = [c for c in r if c["c"].isalnum()]
+        return bool(forti) and sum(c["grassetto"] for c in forti) >= 0.8 * len(forti)
+    gr = [grassa(r) for r in righe]
+    i0 = next((i for i, g in enumerate(gr) if g), None)
+    if i0 is None or i0 > 3:
+        return griglia, "", set(), 0, set(), []
+    i1 = i0
+    while i1 < len(gr) and gr[i1]:
+        i1 += 1
+    if i1 >= len(griglia):
+        return griglia, "", set(), 0, set(), []
+    titolo = " ".join(c["p"] for r in griglia[:i0] for c in r if c["p"]).strip()
+    nel_titolo = {c["n"] for r in righe[:i0] for c in r}
+    gruppi: list[tuple[str, int]] = []   # titolo di un gruppo di colonne e la colonna dove comincia
+    if i1 - i0 >= 2:
+        unita = []
+        for k in range(len(griglia[0])):
+            parti = []
+            for r in griglia[i0:i1]:
+                if not r[k]["p"]:
+                    continue
+                if r[k].get("largo"):
+                    # il titolo di un gruppo di colonne esce dai nomi delle colonne: va in una riga a se'. Apici e
+                    # pedici si scrivono come nel resto del .md («ε$_{n}$»)
+                    tt = html_mod.unescape(re.sub(r"<sub>(.*?)</sub>", r"$_{\1}$",
+                                                  re.sub(r"<sup>(.*?)</sup>", r"$^{\1}$", r[k]["t"])))
+                    gruppi.append((tt, k))
+                else:
+                    parti.append((r[k]["p"], r[k]["t"]))
+            unita.append({"t": " ".join(t for _, t in parti), "p": " ".join(p for p, _ in parti)})
+        intestazione = {c["n"] for r in righe[i0:i1] for c in r}
+        griglia = [unita] + griglia[i1:]
+        # i titoli dei gruppi di colonne vanno in una riga sopra la tabella, con le colonne che coprono: il
+        # Markdown non ha celle unite (il titolo in una riga della
+        # tabella renderebbe la colonna troppo larga). Il gruppo copre le colonne di numeri consecutive
+        numeriche = {k for k in range(len(griglia[0]))
+                     if any(NUMERO_CELLA.match(r[k]["p"].replace(" ", "")) for r in griglia[1:] if r[k]["p"])}
+        righe_gruppi = []
+        for testo, k in gruppi:
+            fine = k
+            while fine + 1 in numeriche:
+                fine += 1
+            da, a = griglia[0][k]["p"], griglia[0][fine]["p"]
+            righe_gruppi.append(f"{testo}: colonne {da}–{a}" if da and a and fine > k else testo)
+        return griglia, titolo, nel_titolo, 1, intestazione, righe_gruppi
+    intestazione = {c["n"] for r in righe[i0:i1] for c in r}
+    return griglia[i0:], titolo, nel_titolo, 1, intestazione, []
+
+
+def _griglia_righe(testo_pdf, idx: list[int]) -> tuple[list[list[dict]], list[list[dict]]]:
+    """La griglia ricostruita, riga per riga, e per ogni riga i caratteri del PDF che la formano."""
+    car = _caratteri_tabella(testo_pdf, idx, _verso_tabella(testo_pdf, idx))
+    if not car:
+        return [], []
+    taglie = sorted(c["taglia"] for c in car if c["taglia"] > 1.5)
+    em = taglie[len(taglie) // 2] if taglie else 10.0
+    # righe: prima i caratteri di grandezza normale, raggruppati per linea di base; i piccoli (apici e pedici)
+    # vanno poi alla riga piu' vicina
+    righe: list[list[dict]] = []
+    for c in sorted((c for c in car if c["taglia"] >= 0.85 * em), key=lambda c: c["base"]):
+        if righe and abs(c["base"] - sum(x["base"] for x in righe[-1]) / len(righe[-1])) < 0.35 * em:
+            righe[-1].append(c)
+        else:
+            righe.append([c])
+    if not righe:
+        return [], []
+    basi = [sum(x["base"] for x in r) / len(r) for r in righe]
+    for c in car:
+        if c["taglia"] < 0.85 * em:
+            k = min(range(len(basi)), key=lambda i: abs(basi[i] - c["base"]))
+            c["livello"] = "sup" if c["base"] < basi[k] - 0.15 * em else ("sub" if c["base"] > basi[k] + 0.08 * em else "")
+            righe[k].append(c)
+    righe_celle = []
+    for r in righe:
+        r.sort(key=lambda c: c["u0"])
+        gruppi, cur = [], [r[0]]
+        for c in r[1:]:
+            if c["u0"] - max(x["u1"] for x in cur) > 0.8 * em:
+                gruppi.append(cur)
+                cur = [c]
+            else:
+                cur.append(c)
+        gruppi.append(cur)
+        fatte = []
+        for cel in gruppi:
+            testo, piano, prec, aperto = "", "", None, ""
+            for c in cel:
+                spazio = " " if prec is not None and c["u0"] - prec["u1"] > 0.17 * em else ""
+                liv = c.get("livello", "")
+                if liv != aperto:
+                    testo += (f"</{aperto}>" if aperto else "") + spazio + (f"<{liv}>" if liv else "")
+                    aperto = liv
+                else:
+                    testo += spazio
+                testo += html_mod.escape(c["c"])
+                piano += spazio + c["c"]
+                prec = c
+            testo += f"</{aperto}>" if aperto else ""
+            fatte.append({"t": testo, "p": piano, "u0": min(c["u0"] for c in cel), "u1": max(c["u1"] for c in cel),
+                          "ns": {c["n"] for c in cel}})
+        righe_celle.append(fatte)
+    # colonne: lo scheletro viene dalle righe con piu' celle; le altre celle vanno alla colonna che coprono di piu'
+    colonne: list[list[float]] = []
+    for r in sorted(righe_celle, key=len, reverse=True):
+        for cel in r:
+            copre = [k for k, (a, b) in enumerate(colonne) if min(b, cel["u1"]) - max(a, cel["u0"]) > 0]
+            if not copre:
+                colonne.append([cel["u0"], cel["u1"]])
+                colonne.sort()
+            elif len(copre) == 1:
+                k = copre[0]
+                a, b = min(colonne[k][0], cel["u0"]), max(colonne[k][1], cel["u1"])
+                if (k == 0 or a > colonne[k - 1][1]) and (k == len(colonne) - 1 or b < colonne[k + 1][0]):
+                    colonne[k] = [a, b]
+    vuota = {"t": "", "p": ""}
+    griglia = []
+    for r in righe_celle:
+        riga = [dict(vuota) for _ in colonne]
+        for cel in r:
+            copre = [k for k, (a, b) in enumerate(colonne) if min(b, cel["u1"]) - max(a, cel["u0"]) > 0]
+            # una cella che copre per buona parte piu' colonne (il titolo di un gruppo di colonne) va sulla prima
+            # del gruppo: il Markdown non ha celle unite, e un titolo a sinistra si legge come titolo del gruppo
+            larghe = [k for k in copre
+                      if min(colonne[k][1], cel["u1"]) - max(colonne[k][0], cel["u0"]) >= 0.5 * (colonne[k][1] - colonne[k][0])]
+            if len(larghe) >= 2:
+                k = min(larghe)
+                cel = {**cel, "largo": True}
+            elif copre:
+                k = max(copre, key=lambda k: min(colonne[k][1], cel["u1"]) - max(colonne[k][0], cel["u0"]))
+            else:
+                k = min(range(len(colonne)),
+                        key=lambda k: abs((colonne[k][0] + colonne[k][1]) / 2 - (cel["u0"] + cel["u1"]) / 2))
+            riga[k] = {"t": (riga[k]["t"] + " " + cel["t"]).strip(), "p": (riga[k]["p"] + " " + cel["p"]).strip(),
+                       "ns": riga[k].get("ns", set()) | cel["ns"]}
+            if cel.get("largo"):
+                riga[k]["largo"] = True
+        griglia.append(riga)
+    # due colonne vicine che non sono mai piene nella stessa riga sono la stessa colonna (un valore centrato e
+    # uno allineato a sinistra, i pezzi di un'intestazione scritta su piu' righe)
+    cambiato = True
+    while cambiato and griglia:
+        cambiato = False
+        for k in range(len(griglia[0]) - 1):
+            if not any(r[k]["p"] and r[k + 1]["p"] for r in griglia):
+                for r in griglia:
+                    if not r[k]["p"]:
+                        r[k] = r[k + 1]
+                    del r[k + 1]
+                cambiato = True
+                break
+    # il titolo di un gruppo di colonne e' centrato sul gruppo: la scritta comincia piu' a destra della prima
+    # colonna (l'inizio del gruppo lo segna una linea disegnata, che non e' testo). Si sposta a sinistra finche'
+    # la colonna e' di numeri e su quella riga e' vuota: cosi' sta sopra la prima colonna del gruppo
+    if griglia:
+        numeriche = {k for k in range(len(griglia[0]))
+                     if any(NUMERO_CELLA.match(r[k]["p"].replace(" ", "")) for r in griglia if r[k]["p"])}
+        for r in griglia:
+            for k in range(len(r)):
+                if r[k].get("largo"):
+                    j = k
+                    while j - 1 >= 0 and j - 1 in numeriche and not r[j - 1]["p"]:
+                        j -= 1
+                    if j != k:
+                        r[j], r[k] = r[k], {"t": "", "p": ""}
+    return griglia, righe
+
+
+def _righe_di_numeri(griglia: list[list[str]], forti_di) -> list[tuple]:
+    """Per ogni riga con almeno due celle numeriche: la sequenza (posto tra le colonne numeriche, valore)."""
+    if not griglia:
+        return []
+    ncol = max(len(r) for r in griglia)
+
+    def numero(s: str) -> bool:
+        return bool(NUMERO_CELLA.match(s.replace(" ", "")))
+    col_num = [k for k in range(ncol) if any(k < len(r) and numero(r[k]) for r in griglia)]
+    rango = {k: i for i, k in enumerate(col_num)}
+    out = []
+    for r in griglia:
+        seq = tuple((rango[k], "".join(c for c, _ in forti_di(r[k]))) for k in range(len(r)) if k in rango and numero(r[k]))
+        if len(seq) >= 2:
+            out.append(seq)
+    return out
+
+
+def _griglia_html(html_tab: str) -> list[list[str]]:
+    """Le celle di una tabella HTML (la lettura di MinerU), riga per riga, con le celle unite al loro posto."""
+    h = re.sub(r"</?su[bp]>", "", re.sub(r"<eq>(.*?)</eq>", r" \1 ", pulisci(html_tab), flags=re.S))
+    p = TabellaHTML()
+    p.feed(h)
+    righe, occupate = [], set()
+    for r, riga in enumerate(p.righe):
+        c, out = 0, {}
+        for t, cs, rs in riga:
+            while (r, c) in occupate:
+                c += 1
+            for dr in range(rs):
+                for dc in range(cs):
+                    occupate.add((r + dr, c + dc))
+            out[c] = t
+            c += cs
+        righe.append([out.get(k, "") for k in range(max(out) + 1 if out else 0)])
+    return righe
+
+
+_PAGINE_FIGURE: dict[tuple[str, int], object] = {}
+
+
+def figura_con_etichette(pdf: Path, pidx: int, pagina_mineru: dict, chiave, bbox) -> list[float]:
+    """Il riquadro della figura allargato alle etichette del disegno (verifica.figura_allargata). Se qualcosa non
+    va, resta il riquadro di MinerU."""
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from verifica import Pagina, figura_allargata, foglie_di
+        k = (str(pdf), pidx)
+        if k not in _PAGINE_FIGURE:
+            if str(pdf) not in _DOC_TABELLE:
+                _DOC_TABELLE[str(pdf)] = (pdfium.PdfDocument(str(pdf)), {})
+            _PAGINE_FIGURE[k] = Pagina(_DOC_TABELLE[str(pdf)][0], pidx)
+        fg = foglie_di(pagina_mineru)
+        if chiave not in fg:
+            return list(bbox)
+        return figura_allargata(_PAGINE_FIGURE[k], fg, chiave)
+    except Exception as e:  # pragma: no cover - il ritaglio di MinerU resta valido
+        avvisi.append(f"p.{pidx + 1} figura: riquadro con le etichette non calcolato ({e})")
+        return list(bbox)
+
+
+_VOCABOLARI: dict[str, set[str]] = {}
+
+
+def _parole_mineru(pdf: Path) -> set[str]:
+    """Le parole (minuscole) che MinerU ha letto in tutto il documento: tutte le sue letture in _raw."""
+    chiave = str(pdf)
+    if chiave not in _VOCABOLARI:
+        parole: set[str] = set()
+        for f in (Path(pdf).parent / "_raw").glob("mineru*/markdown.md"):
+            parole.update(w.lower() for w in re.findall(r"[^\W\d_]{2,}", f.read_text(encoding="utf-8", errors="replace")))
+        _VOCABOLARI[chiave] = parole
+    return _VOCABOLARI[chiave]
+
+
+def tabella_dal_pdf(pdf: Path, pidx: int, bbox, html_mineru: str) -> tuple[str, str, set[int]] | None:
+    """La tabella riletta dal testo del PDF, come HTML (lo stesso formato della lettura di MinerU), oppure None
+    se resta la lettura di MinerU. Si usa solo quando tutte queste cose sono vere:
+      - la lettura di MinerU non contiene immagini;
+      - la tabella ricostruita ha almeno 3 righe e 2 colonne, e almeno il 60% delle celle piene sono numeri;
+      - i caratteri forti di MinerU e quelli del PDF differiscono per cifre o punti decimali: MinerU ha
+        sbagliato dei numeri («1 3 10» per 1310, piu' valori nella stessa cella);
+      - MinerU ha perso la struttura: meno della meta' delle righe di numeri del PDF si ritrova identica
+        nella sua lettura.
+    I valori sono quelli del PDF; le colonne vengono dalla posizione dei caratteri, e per questo la verifica
+    apre un punto «tabella ricostruita» da chiudere guardando il ritaglio."""
+    if not html_mineru or "<img" in html_mineru or not bbox:
+        return None
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from verifica import forti_di, forti_html
+    chiave = str(pdf)
+    if chiave not in _DOC_TABELLE:
+        _DOC_TABELLE[chiave] = (pdfium.PdfDocument(chiave), {})
+    doc, pagine = _DOC_TABELLE[chiave]
+    if pidx not in pagine:
+        pg = doc[pidx]
+        tp = pg.get_textpage()
+        x_or, y_or, _, _ = pg.get_bbox()
+        w, h = pg.get_size()
+        centri = []
+        for n in range(tp.count_chars()):
+            l, b, r, t = tp.get_charbox(n, loose=True)
+            centri.append((((l + r) / 2 - x_or) / w, 1 - ((b + t) / 2 - y_or) / h))
+        pagine[pidx] = (tp, centri)
+    tp, centri = pagine[pidx]
+    x0, y0, x1, y1 = bbox
+    idx = [n for n, (cx, cy) in enumerate(centri) if x0 - .002 <= cx <= x1 + .002 and y0 - .002 <= cy <= y1 + .002]
+    if len(idx) < 20:
+        return None
+    griglia, titolo, nel_titolo, n_intestazione, intestazione, righe_gruppi = griglia_dal_pdf(tp, idx)
+    if len(griglia) < 3 or len(griglia[0]) < 2:
+        return None
+    piene = [c["p"] for r in griglia for c in r if c["p"]]
+    numeri = sum(1 for p in piene if NUMERO_CELLA.match(p.replace(" ", "")))
+    if not piene or numeri / len(piene) < 0.6:
+        return None
+    ca = collections.Counter(c for p in piene for c, _ in forti_di(p))
+    cb = collections.Counter(forti_html(pulisci(html_mineru), None))
+    diversi = list(((ca - cb) + (cb - ca)).elements())
+    if not any(c.isdigit() or c == "." for c in diversi):
+        return None
+    # una cifra sbagliata in una tabella per il resto buona si corregge come ogni altro punto (ricostruirla
+    # tutta per un numero solo rischia di peggiorare una tabella gia' verificata). Si ricostruisce solo se MinerU ha perso la struttura: meno della meta' delle righe di
+    # numeri del PDF si ritrova identica nella sua lettura (nelle tabelle lette bene sono piu' del 99%)
+    fa = _righe_di_numeri([[c["p"] for c in r] for r in griglia], forti_di)
+    fb = _righe_di_numeri(_griglia_html(html_mineru), forti_di)
+    comuni = sum((collections.Counter(fa) & collections.Counter(fb)).values())
+    if len(fa) < 3 or comuni / len(fa) >= 0.5:
+        return None
+    # caratteri senza codice nel PDF (la legatura «fi» di «fiber», «film»): si prova fi, fl, ff, ffi e ffl al
+    # posto del carattere e si tiene la sola parola che MinerU ha letto da qualche parte nel documento (dalle
+    # immagini delle pagine, dove la legatura si vede). Se non e' una sola resta «�», che la verifica segnala
+    vocabolario = _parole_mineru(pdf)
+
+    def legature(s: str) -> str:
+        def una(m):
+            parola = m.group(0)
+            senza = next(ch for ch in parola if ord(ch) < 32)
+            buone = {parola.replace(senza, leg) for leg in ("fi", "fl", "ff", "ffi", "ffl")
+                     if parola.replace(senza, leg).lower() in vocabolario}
+            return buone.pop() if len(buone) == 1 else re.sub(r"[\x00-\x1f]", "�", parola)
+        s = re.sub(r"[^\W\d_]*[\x00-\x01\x03-\x1f][^\W\d_]*", una, s)
+        return re.sub(r"[\x00-\x01\x03-\x1f]", "�", s)
+
+    for r in griglia:
+        for c in r:
+            c["t"] = legature(c["t"])
+    html_tab = "<table>" + "".join("<tr>" + "".join(f"<td>{c['t']}</td>" for c in r) + "</tr>" for r in griglia) + "</table>"
+    # (tabella, titolo stampato sopra l'intestazione, caratteri del titolo, quante righe d'intestazione ha la
+    # tabella ricostruita, caratteri dell'intestazione nel PDF)
+    return html_tab, legature(titolo), nel_titolo, n_intestazione, intestazione, [legature(g) for g in righe_gruppi]
+
+
+# ---------------------------------------------------------------- ritagli
+
+class Ritagli:
+    def __init__(self, pdf: Path, cartella: Path):
+        self.doc = pdfium.PdfDocument(str(pdf))
+        self.cartella = cartella
+        self.pagine = {}
+        self.contatori: dict[tuple[int, str], int] = {}
+
+    def salva(self, pagina: int, bbox, tipo: str, sotto: str) -> str:  # noqa: D401
+        if pagina not in self.pagine:
+            self.pagine[pagina] = self.doc[pagina].render(scale=SCALE).to_pil()
+        img = self.pagine[pagina]
+        w, h = img.size
+        x0, y0, x1, y1 = bbox
+        box = (max(0, int((x0 - PAD) * w)), max(0, int((y0 - PAD) * h)),
+               min(w, int((x1 + PAD) * w)), min(h, int((y1 + PAD) * h)))
+        k = (pagina, tipo)
+        self.contatori[k] = self.contatori.get(k, 0) + 1
+        nome = f"p{pagina + 1:03d}-{tipo}{self.contatori[k]:02d}.png"
+        (self.cartella / sotto).mkdir(parents=True, exist_ok=True)
+        img.crop(box).save(self.cartella / sotto / nome)
+        return f"{sotto}/{nome}"
+
+
+# ---------------------------------------------------------------- documento
+
+def lingua(testo: str) -> str:
+    parole = re.findall(r"[a-zà-ù]+", testo.lower())
+    en = sum(p in {"the", "and", "of", "is", "with", "for"} for p in parole)
+    it = sum(p in {"il", "la", "di", "che", "con", "per", "della"} for p in parole)
+    return "it" if it > en else "en"
+
+
+def margine(b) -> bool:
+    return b["bbox"][1] >= MARGIN_BOTTOM or b["bbox"][3] <= MARGIN_TOP
+
+
+def dentro(piccolo, grande, tol=0.01) -> bool:
+    return (piccolo[0] >= grande[0] - tol and piccolo[2] <= grande[2] + tol
+            and piccolo[1] >= grande[1] - tol and piccolo[3] <= grande[3] + tol)
+
+
+def etichetta(didascalia: str, ripiego: str) -> str:
+    m = re.match(r"\s*((?:Fig(?:ure|ura)?|Tab(?:le|ella)?|Abb|Chart)\.?\s*\d+(?:\.\d+)*[a-z]?)", didascalia, re.I)
+    return m.group(1) if m else ripiego
+
+
+SPECIALI = ("#", "<!--", "$$", "|", "!", "[", "*", ">")
+PEZZO_RE = re.compile(r"^!\[\x00P([a-z]?)\x00\]")
+FIG_RE = re.compile(r"((?:Fig(?:ure|ura)?|Abb|Chart)\.?\s*\d+(?:\.\d+)*[a-z]?)", re.I)
+PANNELLO_RE = re.compile(r"\s*\(([a-z])\)")
+
+
+def chiave(testo: str) -> str:
+    """Testo ridotto per riconoscere le intestazioni ripetute: minuscolo e senza cifre."""
+    return re.sub(r"\d+", "#", testo.lower()).strip()
+
+
+def segnaposto(lettera: str) -> str:
+    """Figura in attesa di sapere a quale "Fig. N" appartiene."""
+    return f"![\x00P{lettera}\x00]"
+
+
+def risolvi_pezzi(blocchi: list[str], didascalia: str) -> str | None:
+    """Data la didascalia di una figura, restituisce la sua etichetta e assegna un'etichetta
+    ai pezzi di figura in attesa che la precedono (pannelli (a), (b)... o figure affiancate).
+    Restituisce None se la didascalia non contiene un "Fig. N"."""
+    etichette = FIG_RE.findall(didascalia)
+    if not etichette:
+        return None
+    pezzi = []
+    k = len(blocchi) - 1
+    while k >= 0 and (PEZZO_RE.match(blocchi[k]) or blocchi[k].startswith("*")):
+        if PEZZO_RE.match(blocchi[k]):
+            pezzi.append(k)
+        k -= 1
+    pezzi.reverse()
+    lettere = [PEZZO_RE.match(blocchi[i]).group(1) for i in pezzi]
+    # figure affiancate con una didascalia comune: "Fig.1 ... Fig.2 ..."
+    if pezzi and len(etichette) == len(pezzi) + 1 and not any(lettere):
+        for i, e in zip(pezzi, etichette):
+            blocchi[i] = PEZZO_RE.sub(lambda _m, e=e: f"![{e}]", blocchi[i], count=1)
+        return etichette[-1]
+    nome = etichette[0]
+    for n, i in enumerate(pezzi):
+        lettera = lettere[n] or chr(97 + n)
+        blocchi[i] = PEZZO_RE.sub(lambda _m, t=f"{nome} ({lettera})": f"![{t}]", blocchi[i], count=1)
+    m = PANNELLO_RE.match(didascalia)
+    if m:
+        return f"{nome} ({m.group(1)})"
+    if pezzi:
+        return f"{nome} ({chr(97 + len(pezzi))})"
+    return nome
+
+
+def chiudi_figure_senza_didascalia(blocchi: list[str], L: dict):
+    for i, b in enumerate(blocchi):
+        m = PEZZO_RE.match(b)
+        if m:
+            t = f"{L['figure']} ({m.group(1)})" if m.group(1) else L["nocap"]
+            blocchi[i] = PEZZO_RE.sub(lambda _m, t=t: f"![{t}]", b, count=1)
+
+
+def unisci(prima: str, dopo: str, parole: set[str], composte: set[str]) -> str:
+    """Unisce due pezzi dello stesso paragrafo (per esempio a cavallo di due colonne).
+    Se il primo finisce con un trattino, il documento stesso dice che cosa fare: se la parola unita
+    compare altrove nel testo e quella con il trattino no, era una parola spezzata a capo e il trattino
+    si toglie; altrimenti il trattino resta."""
+    if not prima.endswith("-"):
+        return prima + " " + dopo
+    m1 = re.search(r"([^\W\d_]+)-$", prima)
+    m2 = re.match(r"([^\W\d_]+)", dopo)
+    if m1 and m2:
+        unita = (m1.group(1) + m2.group(1)).lower()
+        composta = (m1.group(1) + "-" + m2.group(1)).lower()
+        if unita in parole and composta not in composte:
+            return prima[:-1] + dopo
+    return prima + dopo
+
+
+APICI = str.maketrans("0123456789+−=()", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾")
+PEDICI = str.maketrans("0123456789+−=()", "₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎")
+SCRITTI = set("0123456789+−=()")
+LETTERE_SU = dict(zip("abcdefghijklmnoprstuvwxyz", "ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻ"))
+TIPI_PROSA = {"testo", "nota", "rif", "didascalia", "titolo", "tabella"}
+
+
+def corse_alzate(pg, idx: list[int]) -> list[tuple[str, str, str]]:
+    """Nel PDF, le cifre (e pochi segni) piu' piccole e alzate o abbassate rispetto al carattere prima.
+    Restituisce (le lettere prima, le cifre, "su" o "giu"), per esempio ("kg/m", "3", "su")."""
+    import statistics
+    lettere = [pg.taglia[n] for n in idx if pg.ch[n].isalpha()]
+    if not lettere:
+        return []
+    normale = statistics.median(lettere)
+    piccolo = lambda n: pg.taglia[n] < 0.85 * normale  # noqa: E731
+    out, k = [], 0
+    while k < len(idx):
+        n = idx[k]
+        # una lettera sola, piccola e alzata (richiamo di affiliazione o di nota: "Li^a", "^asdjgly@...")
+        # anche piu' richiami separati da virgole: "^{a,b,e}"; mai due lettere attaccate (sarebbe una parola)
+        if pg.ch[n] in LETTERE_SU and piccolo(n) and (k == 0 or not piccolo(idx[k - 1])):
+            j = k + 1
+            while j < len(idx) and piccolo(idx[j]) and abs(pg.base[idx[j]] - pg.base[n]) < 0.1 * normale \
+                    and (pg.ch[idx[j]] == "," if pg.ch[idx[j - 1]] in LETTERE_SU else pg.ch[idx[j]] in LETTERE_SU):
+                j += 1
+            if pg.ch[idx[j - 1]] == ",":
+                j -= 1
+            seguito = j < len(idx) and piccolo(idx[j]) and pg.ch[idx[j]].isalnum()
+            vicini = []  # il primo carattere normale prima e dopo, saltando spazi e a capo
+            for t, passo in ((k - 1, -1), (j, 1)):
+                while 0 <= t < len(idx) and pg.ch[idx[t]].isspace():
+                    t += passo
+                if 0 <= t < len(idx) and not piccolo(idx[t]):
+                    vicini.append(idx[t])
+            if not seguito and vicini and all(pg.base[n] - pg.base[v] > 0.25 * normale for v in vicini):
+                prima, t = "", k - 1
+                while t >= 0 and len(prima) < 3 and not pg.ch[idx[t]].isspace():
+                    prima = pg.ch[idx[t]] + prima
+                    t -= 1
+                out.append((prima, "".join(pg.ch[idx[t]] for t in range(k, j)), "su"))
+            k = j
+            continue
+        if k == 0:
+            k += 1
+            continue
+        p = idx[k - 1]
+        if not (pg.ch[n] in SCRITTI and piccolo(n)) or pg.ch[p].isspace() or piccolo(p):
+            k += 1
+            continue
+        salto = pg.base[n] - pg.base[p]
+        verso = "su" if salto > 0.2 * normale else ("giu" if salto < -0.08 * normale else None)
+        j = k
+        while j < len(idx) and pg.ch[idx[j]] in SCRITTI and piccolo(idx[j]) \
+                and abs(pg.base[idx[j]] - pg.base[n]) < 0.1 * normale:
+            j += 1
+        # una corsa che continua con lettere piccole (per esempio un pedice "in") non e' solo di cifre
+        if verso and not (j < len(idx) and pg.ch[idx[j]].isalpha() and piccolo(idx[j])):
+            prima, t = "", k - 1
+            while t >= 0 and len(prima) < 3 and not pg.ch[idx[t]].isspace():
+                prima = pg.ch[idx[t]] + prima
+                t -= 1
+            out.append((prima, "".join(pg.ch[idx[t]] for t in range(k, j)), verso))
+        k = max(j, k + 1)
+    return out
+
+
+FORMULA_IN_LINEA = re.compile(r"(?<![\\$])\$(?!\$)((?:[^$\\]|\\.)+?)(?<!\\)\$")
+BARRE_INTORNO = [
+    (re.compile(r"^\s*\\left\s*\|((?:(?!\\left|\\right|\|).)*)\\right\s*\|\s*$", re.S), ""),
+    (re.compile(r"^\s*\|([^|]*)\|\s*$", re.S), ""),
+    (re.compile(r"^\s*\\left\s*\|((?:(?!\\left|\\right|\|).)*)\\right\s*\)\s*$", re.S), ")"),
+]
+
+
+def senza_barre(testo: str) -> str:
+    """Le formule in linea chiuse per intero tra barre, scritte senza le barre."""
+    def togli(m):
+        for schema, dopo in BARRE_INTORNO:
+            mm = schema.match(m.group(1))
+            if mm and mm.group(1).strip():
+                return f"${mm.group(1).strip()}${dopo}"
+        return m.group(0)
+    return FORMULA_IN_LINEA.sub(togli, testo)
+
+
+ACCENTI_LATEX = {"puntino": r"\dot", "due puntini": r"\ddot", "cappello": r"\hat", "barra": r"\bar",
+                 "tilde": r"\tilde", "freccia": r"\vec"}
+
+
+def accenti_sopra(blocchi: list[str], origini: list[dict], pdf: Path, raw: Path):
+    """Accenti scritti nel PDF come carattere a parte, senza codice valido (il puntino di ṁ, q̇): MinerU li
+    rende con «�» dopo la lettera («m�»). Che cosa sia quel carattere lo dice la tabella _raw/accenti.json
+    ({"<font> U+XXXX": {"accento": "puntino", "chi": ..., "quando": ...}}), confermata da una persona.
+    Nel PDF si cercano i caratteri di quella tabella che stanno sopra una lettera (centro dentro la
+    lettera, stessa riga); nel blocco del .md le «lettera + �» devono essere tante quante e con le stesse
+    lettere, nello stesso ordine: allora diventano $\\dot{m}$. Altrimenti il blocco resta com'e'."""
+    f = raw / "accenti.json"
+    if not f.exists():
+        return
+    tabella = {k: v for k, v in json.loads(f.read_text(encoding="utf-8")).items()
+               if (v.get("chi") or "").strip() and v.get("accento") in ACCENTI_LATEX}
+    if not tabella:
+        return
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from verifica import Pagina, disegno_carattere, stesso_disegno, senza_codice
+    doc = pdfium.PdfDocument(str(pdf))
+    pagine: dict = {}
+    fogli: dict = {}      # pagina -> (pagina del PDF, il suo testo): servono per guardare il disegno
+    disegni: dict = {}    # (pagina, carattere) -> accento riconosciuto dal disegno, oppure None
+    con_disegno = [(v["disegno"], v["accento"]) for v in tabella.values() if v.get("disegno")]
+    senza_disegno = {k: v["accento"] for k, v in tabella.items() if not v.get("disegno")}
+
+    def accento_di(p: int, n: int):
+        """Che accento e' il carattere n della pagina p, oppure None. La conferma della persona vale per il
+        disegno che ha guardato: stesso disegno = stesso accento, qualunque codice gli dia il PDF."""
+        if (p, n) not in disegni:
+            pg = pagine[p]
+            trovato = senza_disegno.get(f"{pg.font[n]} U+{ord(pg.originale[n][0]):04X}")
+            if trovato is None and con_disegno and (senza_codice(pg.originale[n]) or pg.err[n]):
+                if p not in fogli:
+                    fogli[p] = (doc[p], doc[p].get_textpage())
+                d = disegno_carattere(fogli[p][0], fogli[p][1], n, pg.taglia[n])
+                trovato = next((acc for dis, acc in con_disegno if stesso_disegno(d, dis)), None)
+            disegni[(p, n)] = trovato
+        return disegni[(p, n)]
+
+    fatti = lasciati = tolti = 0
+    rotto = re.compile(r"([A-Za-z])[ \t]?�")
+    for k, o in enumerate(origini):
+        if "�" not in blocchi[k] or o["tipo"] not in TIPI_PROSA:
+            continue
+        trovati = []  # (pagina, y, x, lettera, accento)
+        altri = 0     # caratteri senza codice valido che non sono accenti della tabella
+        for fo in o["fonti"]:
+            if fo["p"] not in pagine:
+                pagine[fo["p"]] = Pagina(doc, fo["p"])
+            pg = pagine[fo["p"]]
+            x0, y0, x1, y1 = fo["bbox"]
+            idx = [n for n in range(len(pg.ch))
+                   if x0 - .002 <= pg.cx[n] <= x1 + .002 and y0 - .002 <= pg.cy[n] <= y1 + .002]
+            for n in idx:
+                if not (senza_codice(pg.originale[n]) or pg.err[n]):
+                    continue
+                accento = accento_di(fo["p"], n)
+                if accento is None:
+                    altri += 1
+                    continue
+                xc = (pg.x0[n] + pg.x1[n]) / 2
+                sotto = [m for m in idx if m != n and pg.originale[m].isalpha()
+                         and pg.x0[m] <= xc <= pg.x1[m] and abs(pg.base[m] - pg.base[n]) < 3]
+                if len(sotto) == 1:
+                    trovati.append((fo["p"], round(pg.cy[n], 3), pg.x0[n], pg.originale[sotto[0]], accento))
+        trovati.sort()
+        protetti = [m.span() for m in re.finditer(r"(?<!\\)\$(?:[^$\\]|\\.)+?(?<!\\)\$", blocchi[k])]
+        nel_md = [m for m in rotto.finditer(blocchi[k]) if not any(s <= m.start() < e for s, e in protetti)]
+        disponibili = collections.Counter((t[3], t[4]) for t in trovati)
+        per_lettera = {t[3]: t[4] for t in trovati}
+        # ogni «lettera + �» del .md deve avere nel PDF del blocco un accento sopra la stessa lettera (il
+        # PDF puo' averne di piu': quelli che MinerU ha gia' scritto bene come formula, $\dot{m}$)
+        richiesti = collections.Counter(m.group(1) for m in nel_md)
+        da_lettera = bool(nel_md) and not any(
+            len({t[4] for t in trovati if t[3] == x}) != 1 or disponibili[(x, per_lettera.get(x))] < n
+            for x, n in richiesti.items())
+        if da_lettera:
+            testo, pezzi, fine = blocchi[k], [], 0
+            for m in nel_md:
+                pezzi.append(testo[fine:m.start()] + f"${ACCENTI_LATEX[per_lettera[m.group(1)]]}{{{m.group(1)}}}$")
+                fine = m.end()
+            blocchi[k] = "".join(pezzi) + testo[fine:]
+            fatti += len(nel_md)
+        # «�» rimasti da soli ("$\dot{m}_g = 0.05$ kg/s � ,"): l'accento e' gia' scritto nella formula e il suo
+        # carattere e' finito piu' in la' nel testo. Si tolgono solo se: nel PDF del blocco non ci sono altri
+        # caratteri senza codice; ogni accento del PDF ha gia' la sua lettera accentata nel .md (stessa lettera,
+        # almeno tante volte); i «�» soli non sono piu' degli accenti del PDF
+        protetti = [m.span() for m in re.finditer(r"(?<!\\)\$(?:[^$\\]|\\.)+?(?<!\\)\$", blocchi[k])]
+        soli = [m for m in re.finditer(r"[ \t]?�([ \t](?=[,.;:?!)]))?", blocchi[k])
+                if not any(s <= m.start() < e for s, e in protetti)]
+        if soli and trovati and not altri and len(soli) <= len(trovati) and all(
+                blocchi[k].count(f"{ACCENTI_LATEX[acc]}{{{x}}}") >= n for (x, acc), n in disponibili.items()):
+            testo, pezzi, fine = blocchi[k], [], 0
+            for m in soli:
+                pezzi.append(testo[fine:m.start()])
+                fine = m.end()
+            blocchi[k] = "".join(pezzi) + testo[fine:]
+            tolti += len(soli)
+        elif nel_md and not da_lettera:
+            lasciati += 1
+    if fatti or lasciati or tolti:
+        avvisi.append(f"accenti sopra le lettere (tabella accenti.json): {fatti} scritti, {lasciati} blocchi "
+                      f"lasciati com'erano (lettere o quantita' non coincidono con il PDF), {tolti} segni «�» "
+                      "rimasti soli tolti (l'accento era gia' scritto nella formula)")
+
+
+def capilettera(blocchi: list[str], origini: list[dict], pdf: Path):
+    """La lettera iniziale grande di un capitolo (capolettera) a volte resta fuori dalla zona letta da
+    MinerU: il .md comincia con «n this chapter». Si rimette solo se: il blocco di testo comincia con una
+    minuscola; nel PDF, vicino all'angolo in alto a sinistra del blocco, c'e' una lettera maiuscola molto
+    piu' grande del testo; nel testo del PDF quella lettera e' seguita (spazi a parte) proprio
+    dall'inizio del blocco."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from verifica import Pagina
+    doc = pdfium.PdfDocument(str(pdf))
+    pagine: dict = {}
+    fatti = 0
+    for k, o in enumerate(origini):
+        t = blocchi[k]
+        if o["tipo"] != "testo" or not o["fonti"] or not t[:1].islower():
+            continue
+        fo = o["fonti"][0]
+        if fo["p"] not in pagine:
+            pagine[fo["p"]] = Pagina(doc, fo["p"])
+        pg = pagine[fo["p"]]
+        x0, y0, x1, y1 = fo["bbox"]
+        taglie = sorted(pg.taglia[n] for n in range(len(pg.ch)) if pg.ch[n].isalpha() and pg.taglia[n] > 1.5)
+        if not taglie:
+            continue
+        normale = taglie[len(taglie) // 2]
+        grandi = [n for n in range(len(pg.ch)) if pg.ch[n].isupper() and pg.taglia[n] > 1.8 * normale
+                  and x0 - 0.12 <= pg.x0[n] <= x0 + 0.02 and y0 - 0.04 <= pg.cy[n] <= y0 + 0.08]
+        if len(grandi) != 1:
+            continue
+        n = grandi[0]
+        dopo = "".join(c for c in pg.ch[n + 1:n + 60] if not c.isspace())
+        inizio = "".join(c for c in t[:30] if not c.isspace())[:10]
+        if len(inizio) >= 5 and dopo.startswith(inizio):
+            blocchi[k] = pg.ch[n] + t
+            fatti += 1
+    if fatti:
+        avvisi.append(f"capilettera rimessi all'inizio del paragrafo: {fatti}")
+
+
+def barre_spurie(blocchi: list[str], origini: list[dict], pdf: Path):
+    """MinerU a volte chiude una formula in linea tra barre di valore assoluto che il PDF non ha
+    ("$\\left|A_{1}\\right|$" dove il PDF scrive A1). Si tolgono solo se: la formula intera e' tra le
+    barre; nel testo del PDF di quel blocco non c'e' nessuna barra; dopo il cambio, il blocco non ha meno
+    parentesi tonde del PDF (a volte la barra di destra e' una ")" letta male: allora il punto resta
+    aperto per la verifica)."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from verifica import Pagina
+    doc = pdfium.PdfDocument(str(pdf))
+    pagine: dict = {}
+    fatti = lasciati = 0
+    for k, o in enumerate(origini):
+        if o["tipo"] not in TIPI_PROSA or o["tipo"] == "tabella" or "|" not in blocchi[k]:
+            continue
+        testo_a = []
+        for f in o["fonti"]:
+            if f["p"] not in pagine:
+                pagine[f["p"]] = Pagina(doc, f["p"])
+            pg = pagine[f["p"]]
+            x0, y0, x1, y1 = f["bbox"]
+            testo_a.append("".join(pg.ch[n] for n in range(len(pg.ch))
+                                   if x0 - .002 <= pg.cx[n] <= x1 + .002 and y0 - .002 <= pg.cy[n] <= y1 + .002))
+        a = "".join(testo_a)
+        if not a or "|" in a or "∣" in a:
+            continue
+
+        nuovo = senza_barre(blocchi[k])
+        if nuovo == blocchi[k]:
+            continue
+        if any(nuovo.count(c) < a.count(c) for c in "()"):
+            lasciati += 1
+            continue
+        fatti += nuovo.count("$") and (blocchi[k].count("|") - nuovo.count("|")) // 2
+        blocchi[k] = nuovo
+    if fatti or lasciati:
+        avvisi.append(f"barre di valore assoluto che il PDF non ha: {fatti} tolte, {lasciati} blocchi lasciati "
+                      "(togliendole si perdeva una parentesi del PDF)")
+
+
+def trattini_a_capo(blocchi: list[str], origini: list[dict], pdf: Path, pagine_idx: list[int]):
+    """MinerU ricompone le parole spezzate a fine riga, ma cosi' perde il trattino delle parole composte
+    ("two-" a capo "dimensional" diventa "twodimensional"). Il PDF segna il trattino di fine riga con un
+    carattere di servizio (\\x02). Per ognuno si guarda il testo del PDF di queste pagine: se la parola
+    composta compare altrove con il trattino in mezzo a una riga, e la parola unita non compare mai, il
+    trattino e' vero e nel blocco del .md la parola unita si riscrive con il trattino. E' la stessa regola
+    con cui la verifica decide i trattini a capo. In tutti gli altri casi resta com'e'."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from verifica import Pagina
+    doc = pdfium.PdfDocument(str(pdf))
+    parole, composte = set(), set()
+    for p in pagine_idx:
+        t = doc[p].get_textpage().get_text_range()
+        parole.update(w.lower() for w in re.findall(r"[^\W\d_]{2,}", t))
+        composte.update(w.lower() for w in re.findall(r"[^\W\d_]+-[^\W\d_]+", t))
+    pagine: dict = {}
+    fatti = 0
+    for k, o in enumerate(origini):
+        if o["tipo"] not in TIPI_PROSA or o["tipo"] == "tabella":
+            continue
+        vere = set()
+        for f in o["fonti"]:
+            if f["p"] not in pagine:
+                pagine[f["p"]] = Pagina(doc, f["p"])
+            pg = pagine[f["p"]]
+            x0, y0, x1, y1 = f["bbox"]
+            for n in range(len(pg.ch)):
+                if pg.originale[n] != "\x02" or not (x0 - .002 <= pg.cx[n] <= x1 + .002 and y0 - .002 <= pg.cy[n] <= y1 + .002):
+                    continue
+                i = n - 1
+                while i >= 0 and pg.originale[i].isalpha():
+                    i -= 1
+                sinistra = "".join(pg.originale[i + 1:n])
+                m = n + 1
+                while m < len(pg.originale) and pg.originale[m].isspace():
+                    m += 1
+                j = m
+                while j < len(pg.originale) and pg.originale[j].isalpha():
+                    j += 1
+                destra = "".join(pg.originale[m:j])
+                if sinistra and destra and (sinistra + "-" + destra).lower() in composte \
+                        and (sinistra + destra).lower() not in parole:
+                    vere.add((sinistra, destra))
+        if not vere:
+            continue
+        protetti = [m.span() for m in re.finditer(r"(?<!\\)\$(?:[^$\\]|\\.)+?(?<!\\)\$|\]\([^)]*\)", blocchi[k])]
+        for sinistra, destra in vere:
+            schema = re.compile(r"(?<![^\W\d_])" + re.escape(sinistra + destra) + r"(?![^\W\d_])")
+            testo, pezzi, fine = blocchi[k], [], 0
+            for m in schema.finditer(testo):
+                if any(s <= m.start() < e for s, e in protetti):
+                    continue
+                pezzi.append(testo[fine:m.start()] + sinistra + "-" + destra)
+                fine = m.end()
+                fatti += 1
+            if pezzi:
+                blocchi[k] = "".join(pezzi) + testo[fine:]
+                protetti = [m.span() for m in re.finditer(r"(?<!\\)\$(?:[^$\\]|\\.)+?(?<!\\)\$|\]\([^)]*\)", blocchi[k])]
+    if fatti:
+        avvisi.append(f"trattini di parole composte persi a fine riga e rimessi (li decide il testo del PDF): {fatti}")
+
+
+PEDICE_ZERO = re.compile(r"(?<![\\A-Za-z])([A-Z])_(?:\{[0o]\}|[0o])(?![A-Za-z0-9_^])")
+
+
+def sigle_in_linea(blocchi: list[str], origini: list[dict], pdf: Path):
+    """I numeri con un nome di due lettere (Fo, il numero di Fourier) MinerU li scrive a volte come una
+    lettera con pedice zero: "$F_{0}>0.2$" dove il PDF scrive Fo. Lo decide il testo del PDF del blocco:
+    se la maiuscola e' seguita da una «o» lettera, della stessa grandezza e sulla stessa riga, che chiude la
+    parola, tante volte quante nel .md, e mai da un pedice (o oppure 0 piccolo), si scrive "Fo"."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from verifica import Pagina
+    doc = pdfium.PdfDocument(str(pdf))
+    pagine: dict = {}
+    fatti = lasciati = 0
+    for k, o in enumerate(origini):
+        if o["tipo"] not in TIPI_PROSA or o["tipo"] == "tabella" or "$" not in blocchi[k]:
+            continue
+        formule = [m for m in FORMULA_IN_LINEA.finditer(blocchi[k]) if PEDICE_ZERO.search(m.group(1))]
+        if not formule:
+            continue
+        richiesti = collections.Counter(x for m in formule for x in PEDICE_ZERO.findall(m.group(1)))
+        in_linea, pedice = collections.Counter(), collections.Counter()
+        for f in o["fonti"]:
+            if f["p"] not in pagine:
+                pagine[f["p"]] = Pagina(doc, f["p"])
+            pg = pagine[f["p"]]
+            x0, y0, x1, y1 = f["bbox"]
+            for n in range(len(pg.ch) - 1):
+                if pg.ch[n] not in richiesti or pg.ch[n + 1] not in ("o", "0") \
+                        or not (x0 - .002 <= pg.cx[n] <= x1 + .002 and y0 - .002 <= pg.cy[n] <= y1 + .002):
+                    continue
+                if pg.taglia[n + 1] < 0.85 * pg.taglia[n]:
+                    pedice[pg.ch[n]] += 1
+                elif pg.ch[n + 1] == "o" and abs(pg.base[n + 1] - pg.base[n]) < 0.08 * pg.taglia[n] \
+                        and not (n > 0 and pg.ch[n - 1].isalpha()) \
+                        and not (n + 2 < len(pg.ch) and pg.ch[n + 2].isalnum()):
+                    in_linea[pg.ch[n]] += 1
+        buone = {x for x, q in richiesti.items() if in_linea[x] >= q and not pedice[x]}
+        lasciati += sum(q for x, q in richiesti.items() if x not in buone)
+        if not buone:
+            continue
+
+        def scrivi(m):
+            corpo = PEDICE_ZERO.sub(lambda s: s.group(1) + "o" if s.group(1) in buone else s.group(0), m.group(1))
+            return f"${corpo}$"
+        nuovo = FORMULA_IN_LINEA.sub(scrivi, blocchi[k])
+        fatti += sum(richiesti[x] for x in buone)
+        blocchi[k] = nuovo
+    if fatti or lasciati:
+        avvisi.append(f"sigle di due lettere scritte con pedice zero (Fo): {fatti} riscritte come nel PDF, "
+                      f"{lasciati} lasciate (nel PDF del blocco non c'e' la sigla, o c'e' anche un pedice)")
+
+
+CODA_FORMULA = re.compile(r"(?<![\\$])\$(?!\$)((?:[^$\\]|\\.)+?)\s*([.,;:])\s*\$( ?[.,;:])?(?= ?([^$\n]{0,40}))")
+PAROLA = re.compile(r"\d+(?:[.,]\d+)*|[^\W\d_]+")
+
+
+def punteggiatura_formule(blocchi: list[str], origini: list[dict], pdf: Path):
+    """MinerU a volte sbaglia il segno di punteggiatura in coda a una formula in linea: lo raddoppia
+    ("$x = 0,0.25.$ , and" dove il PDF scrive "x = 0, 0.25, and") o mette un punto prima di una parola
+    minuscola ("$\\alpha = 0.2, 0.9.$ and 0.8" dove il PDF ha la virgola). Solo in questi due casi si
+    guarda il testo del PDF del blocco: tra l'ultima lettera o cifra della formula e le due parole che la
+    seguono, che punteggiatura c'e'? Se nel blocco quel punto si trova, e sempre con la stessa
+    punteggiatura, si scrive quella, fuori dalla formula. Se il PDF li' ha una parentesi chiusa che alla
+    formula manca (il «.» era una «)» letta male), si rimette la parentesi. Altrimenti resta com'e'."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from verifica import Pagina, latex_visibile
+    doc = pdfium.PdfDocument(str(pdf))
+    pagine: dict = {}
+    fatti = lasciati = 0
+    for k, o in enumerate(origini):
+        if o["tipo"] not in TIPI_PROSA or o["tipo"] == "tabella" or "$" not in blocchi[k]:
+            continue
+        candidati = [m for m in CODA_FORMULA.finditer(blocchi[k])
+                     if m.group(3) or (m.group(2) == "." and re.match(r"[a-z]", m.group(4) or ""))]
+        if not candidati:
+            continue
+        testo_a = []
+        for f in o["fonti"]:
+            if f["p"] not in pagine:
+                pagine[f["p"]] = Pagina(doc, f["p"])
+            pg = pagine[f["p"]]
+            x0, y0, x1, y1 = f["bbox"]
+            testo_a.append("".join(pg.ch[n] for n in range(len(pg.ch))
+                                   if x0 - .002 <= pg.cx[n] <= x1 + .002 and y0 - .002 <= pg.cy[n] <= y1 + .002))
+        a = " ".join(testo_a)
+        if not a.strip():
+            continue
+        testo, pezzi, fine = blocchi[k], [], 0
+        for m in candidati:
+            corpo, p1, p2 = m.group(1), m.group(2), (m.group(3) or "").strip()
+            vis = [c for c in latex_visibile(corpo) if c.isalnum()]
+            parole = PAROLA.findall(m.group(4) or "")[:2]
+            if not vis or not parole or len("".join(parole)) < 3:
+                lasciati += 1
+                continue
+            schema = re.compile(re.escape(vis[-1]) + r"([)\]]?)\s*([.,;:]*)\s*" + r"[.,;:]?\s+".join(re.escape(x) for x in parole)
+                                + r"(?![^\W_])")
+            esiti = {(mm.group(1), mm.group(2)) for mm in schema.finditer(a)}
+            if len(esiti) != 1:
+                lasciati += 1
+                continue
+            chiusa, segno = esiti.pop()
+            if chiusa and corpo.count("(") + corpo.count("[") <= corpo.count(")") + corpo.count("]"):
+                chiusa = ""
+            if not chiusa and segno == p1 + p2:
+                continue  # gia' come nel PDF
+            if not chiusa and segno == "." and not p2:
+                continue  # punto nel PDF e punto nel .md: niente da cambiare
+            pezzi.append(testo[fine:m.start()] + f"${corpo.rstrip()}{chiusa}${segno}")
+            fine = m.end()
+            fatti += 1
+        blocchi[k] = "".join(pezzi) + testo[fine:]
+    if fatti or lasciati:
+        avvisi.append(f"punteggiatura in coda alle formule in linea: {fatti} sistemate come nel PDF, {lasciati} "
+                      "lasciate com'erano (il punto non si trova nel testo del PDF, o non in modo unico)")
+
+
+def apici_pedici(blocchi: list[str], origini: list[dict], pdf: Path):
+    """MinerU scrive gli esponenti del testo normale come cifre piatte ("kg/m3", "CO2").
+    Il PDF dice quali cifre sono piccole e alzate (o abbassate): quelle si scrivono ³ e ₂.
+    Si cambia un "m3" del .md solo se nello stesso blocco il PDF non ha mai "m3" scritto piatto;
+    le formule ($...$) e i collegamenti non si toccano."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from verifica import Pagina  # stesse misure dei caratteri usate dalla verifica
+    doc = pdfium.PdfDocument(str(pdf))
+    pagine: dict = {}
+    fatti = lasciati = inseriti = 0
+    for k, o in enumerate(origini):
+        if o["tipo"] not in TIPI_PROSA:
+            continue
+        corse, testo_a = [], []
+        for f in o["fonti"]:
+            if f["p"] not in pagine:
+                pagine[f["p"]] = Pagina(doc, f["p"])
+            pg = pagine[f["p"]]
+            x0, y0, x1, y1 = f["bbox"]
+            idx = [n for n in range(len(pg.ch))
+                   if x0 - .002 <= pg.cx[n] <= x1 + .002 and y0 - .002 <= pg.cy[n] <= y1 + .002]
+            corse += corse_alzate(pg, idx)
+            testo_a.append("".join(pg.ch[n] for n in idx))
+        if not corse:
+            continue
+        a = " ".join(testo_a)
+        protetti = [m.span() for m in re.finditer(r"(?<!\\)\$(?:[^$\\]|\\.)+?(?<!\\)\$|\]\([^)]*\)", blocchi[k])]
+        for (prima, cifre_, verso), quante in collections.Counter(corse).items():
+            lettera = cifre_[0] in LETTERE_SU
+            if lettera and not prima:
+                # a inizio blocco: solo se il blocco comincia proprio con quella lettera
+                schema = r"^" + re.escape(cifre_)
+            else:
+                schema = re.escape(prima) + re.escape(cifre_) + r"(?![\d⁰¹²³⁴⁵⁶⁷⁸⁹₀₁₂₃₄₅₆₇₈₉])"
+            if len(re.findall(schema, a)) > quante:  # nel PDF c'e' anche scritto piatto: non si decide
+                lasciati += quante
+                continue
+            nuovo = "".join(LETTERE_SU.get(c, c) for c in cifre_) if lettera \
+                else cifre_.translate(APICI if verso == "su" else PEDICI)
+            testo, fine, pezzi = blocchi[k], 0, []
+            for m in re.finditer(schema, testo):
+                if any(s <= m.start() < e for s, e in protetti):
+                    continue
+                pezzi.append(testo[fine:m.start() + len(prima)] + nuovo)
+                fine = m.end()
+                fatti += 1
+            if not pezzi and not lettera and verso == "su" and len(prima) >= 2:
+                # apice perso da MinerU ("2700 kg/m" dove il PDF ha kg/m³; il numero di una nota a piè di
+                # pagina sparito): si rimette solo se il testo che lo precede compare nel blocco, sia nel
+                # PDF sia nel .md, esattamente tante volte quanti sono gli apici, e nel .md non e' seguito
+                # da una cifra o da una lettera
+                # niente se subito dopo c'e' gia' l'apice scritto come formula ("kg/m$^{3}$", "10$^{-3}$")
+                schema2 = re.escape(prima) + r"(?![\d⁰¹²³⁴⁵⁶⁷⁸⁹₀₁₂₃₄₅₆₇₈₉A-Za-z^_]|\s*\$\s*[\^_{])"
+                liberi = [m for m in re.finditer(schema2, testo) if not any(s <= m.start() < e for s, e in protetti)]
+                if len(re.findall(re.escape(prima), a)) == quante and len(liberi) == quante \
+                        and testo.count(prima) == quante:
+                    for m in liberi:
+                        pezzi.append(testo[fine:m.end()] + nuovo)
+                        fine = m.end()
+                        inseriti += 1
+            if pezzi:
+                blocchi[k] = "".join(pezzi) + testo[fine:]
+                protetti = [m.span() for m in re.finditer(
+                    r"(?<!\\)\$(?:[^$\\]|\\.)+?(?<!\\)\$|\]\([^)]*\)", blocchi[k])]
+    if fatti or lasciati or inseriti:
+        avvisi.append(f"apici e pedici nel testo: {fatti} scritti come ² o ₂, {inseriti} apici persi rimessi, "
+                      f"{lasciati} lasciati come nel .md (nello stesso blocco il PDF ha anche cifre piatte uguali)")
+
+
+# ---------------------------------------------------------------- lo spazio prima di una virgola o di un punto
+
+# La virgola e il punto si attaccano al carattere che li precede, anche dove il PDF porta lo spazio: e' una regola fissa,
+# che la pagina non conferma, nei soli posti che spazi_prima_del_segno dice. La applica la verifica, che per ogni posto
+# apre un punto con la correzione e lo chiude nel registro con il nome della regola (Verifica.spazi_prima_del_segno);
+# qui sta il riconoscimento dei posti. Le correzioni non lo usano: una correzione il cui prima, scritto quando il .md
+# portava ancora lo spazio, non si trova piu' torna alla persona come ogni altra, perche' il prima senza lo spazio puo'
+# stare in un posto che la persona non ha approvato. Gli spazi che si tolgono sono quelli della riga, anche quelli che non si
+# separano; l'a capo no
+SPAZI_DI_RIGA = "[ \t\u00a0\u2000-\u200a\u202f\u205f\u3000]"
+SPAZI_E_SEGNO = re.compile(SPAZI_DI_RIGA + r"+([,.])")
+RECINTO_DI_CODICE = re.compile(r"[ ]{0,3}(`{3,}|~{3,})")
+CODICE_IN_LINEA = re.compile(r"(`+)(?!`)[^\n]*?(?<!`)\1(?!`)")
+COMMENTO_MD = re.compile(r"<!--.*?-->", re.S)
+FORMULA_A_PARTE = re.compile(r"(?<!\\)\$\$.+?(?<!\\)\$\$", re.S)
+INDIRIZZO_DI_COLLEGAMENTO = re.compile(r"\]\((?:[^()\s]|\([^()\s]*\))*(?:\s+\"[^\"]*\")?\)")
+INDIRIZZI = re.compile(r"<(?:[A-Za-z][A-Za-z0-9+.\-]*:[^\s<>]*|[^\s<>@]+@[^\s<>]+)>"
+                       r"|(?:[A-Za-z][A-Za-z0-9+.\-]*://|www\.)\S+"
+                       r"|(?:\b[Dd][Oo][Ii]:\s?)?\b10\.\d{4,9}/\S+"
+                       r"|[\w.+\-]+@[\w\-]+(?:\.[\w\-]+)+")
+# in testa alla riga, i segni del Markdown che non sono testo: la citazione, il titolo, il punto di un elenco
+SEGNI_IN_TESTA = re.compile(r"[ \t]*(?:>[ \t]*)*(?:#{1,6}|[-+*]|\d{1,9}[.)])?")
+# in testa a una riga, dopo i segni della citazione e degli elenchi, un numero di una a nove cifre: con il punto
+# attaccato e uno spazio dopo diventa per il Markdown la voce di un elenco numerato («1. Introduction»), che il PDF non ha.
+# La regola toglie solo spazi prima di una virgola o di un punto, e cosi' la «)» di «N)» non la tocca mai
+NUMERO_IN_TESTA = re.compile(r"[ \t]*(?:>[ \t]*)*(?:(?:[-+*]|\d{1,9}[.)])[ \t]+)*\d{1,9}")
+# un segno attaccato a cio' che lo segue - una lettera, una cifra, una barra, una formula, un codice - apre un numero
+# («.5»), un nome o un'estensione («.NET», «.md»), un percorso: non e' la punteggiatura della parola prima
+ATTACCATO_DOPO = re.compile(r"[\w/\\$`]")
+
+
+def parti_protette(testo: str) -> list[tuple[int, int, str]]:
+    """Le parti del testo dove la regola dello spazio prima di una virgola o di un punto non guarda, (inizio, fine,
+    genere): i recinti e il codice in linea («codice»), i commenti, le formule a parte e in linea («formula»),
+    l'indirizzo fra le tonde di un collegamento («collegamento») e gli indirizzi scritti nel testo, i collegamenti
+    automatici, i DOI e la posta («indirizzo»). Il codice e i commenti si prendono per primi: un «$» che sta dentro
+    di loro non apre una formula; e una parte che ne attraversa una gia' presa non si prende."""
+    coperto = list(testo)
+    out: list[tuple[int, int, str]] = []
+
+    def prendi(a: int, b: int, genere: str):
+        out.append((a, b, genere))
+        coperto[a:b] = "\x00" * (b - a)
+
+    aperto, inizio, pos = None, 0, 0
+    for riga in testo.split("\n"):
+        m = RECINTO_DI_CODICE.match(riga)
+        if aperto is None and m:
+            aperto, inizio = m.group(1), pos
+        elif aperto is not None and m and m.group(1)[0] == aperto[0] and len(m.group(1)) >= len(aperto) \
+                and riga.strip() == m.group(1):
+            prendi(inizio, pos + len(riga), "codice")
+            aperto = None
+        pos += len(riga) + 1
+    if aperto is not None:
+        prendi(inizio, len(testo), "codice")
+    for espressione, genere, da in ((CODICE_IN_LINEA, "codice", 0), (COMMENTO_MD, "commento", 0),
+                                    (FORMULA_A_PARTE, "formula", 0), (FORMULA_IN_LINEA, "formula", 0),
+                                    (INDIRIZZO_DI_COLLEGAMENTO, "collegamento", 1), (INDIRIZZI, "indirizzo", 0)):
+        for m in list(espressione.finditer("".join(coperto))):
+            if "\x00" not in m.group():
+                prendi(m.start() + da, m.end(), genere)
+    return sorted(out)
+
+
+def spazi_prima_del_segno(testo: str) -> list[tuple[int, int, int]]:
+    """I posti dove la regola fissa toglie gli spazi prima di una virgola o di un punto: (inizio del tratto che
+    precede, inizio degli spazi, il segno). Il tratto che precede e' la formula, il codice o il collegamento che finisce
+    subito prima degli spazi, oppure la parola. Restano come sono: cio' che sta dentro una parte protetta
+    (parti_protette); il segno dopo un commento o dopo un indirizzo scritto nel testo, dove lo spazio lo separa da cio'
+    che un lettore copierebbe con lui; il segno in testa a una riga, a una cella di tabella o dopo i segni del Markdown
+    in testa alla riga, che non si attacca alla riga prima, alla barra della cella o al segno della citazione; il punto
+    dopo un numero in testa alla riga, anche dopo i segni della citazione o di un elenco (NUMERO_IN_TESTA), che
+    attaccato farebbe del testo una voce di un elenco numerato e cambierebbe la struttura del .md; il segno attaccato a
+    cio' che lo segue (ATTACCATO_DOPO); i puntini di sospensione, anche spaziati («...», «. . .»)."""
+    parti = parti_protette(testo)
+    coperto = [False] * len(testo)
+    fine_di = {}
+    for a, b, genere in parti:
+        coperto[a:b] = [True] * (b - a)
+        fine_di[b] = (a, genere)
+    out = []
+    for m in SPAZI_E_SEGNO.finditer(testo):
+        a, z = m.start(), m.start(1)
+        if a == 0 or testo[a - 1] == "\n" or any(coperto[a:z + 1]):
+            continue
+        testa = testo.rfind("\n", 0, a) + 1
+        if testo[a - 1] == "|" or SEGNI_IN_TESTA.fullmatch(testo, testa, a):
+            continue
+        if ATTACCATO_DOPO.match(testo, z + 1):
+            continue
+        if testo[z] == "." and NUMERO_IN_TESTA.fullmatch(testo, testa, a):
+            continue
+        if testo[z] == "." and (testo[a - 1] == "." or re.match(SPAZI_DI_RIGA + r"*\.", testo[z + 1:])):
+            continue
+        if coperto[a - 1]:
+            u, genere = fine_di.get(a, (None, None))
+            if u is None or genere in ("commento", "indirizzo"):
+                continue
+            u = max(u, testa)
+        else:
+            u = a
+            while u > testa and not testo[u - 1].isspace() and not coperto[u - 1] and testo[u - 1] != "|":
+                u -= 1
+        out.append((u, a, z))
+    return out
+
+
+def senza_spazi_prima_del_segno(testo: str) -> str:
+    """Il testo con gli spazi tolti in ogni posto di spazi_prima_del_segno."""
+    for _, a, z in reversed(spazi_prima_del_segno(testo)):
+        testo = testo[:a] + testo[z:]
+    return testo
+
+
+def leggi_correzioni(f: Path):
+    """Un file delle correzioni, correzioni[-nome].json o correzioni-esito[-nome].json, letto come JSON. Tutti i
+    programmi li leggono da qui, con utf-8-sig: un file risalvato da un editor che mette il segno iniziale si legge
+    uguale, come lo legge il controllo dei conflitti della verifica, che lo lascia passare."""
+    return json.loads(f.read_text(encoding="utf-8-sig"))
+
+
+def applica_correzioni(blocchi: list[str], origini: list[dict], raw: Path, suffisso: str, libere=None):
+    """Applica le correzioni confermate da una persona (_raw/correzioni[-nome].json, scritto da verifica.py).
+    libere, se c'e', e' il giro delle correzioni libere ancora in attesa (CorrezioniLibere.giro): si fa dopo il primo
+    giro del registro, e di nuovo quando un giro del registro non ne applica nessuna, perche' una correzione del
+    registro confermata dopo una libera ha il prima copiato dal .md che porta gia' la libera.
+    Ogni correzione sostituisce il testo "prima" con "dopo" nel blocco che viene da quella pagina.
+    Un "prima" che compare piu' volte nei blocchi della pagina si sostituisce solo dentro il tratto "intorno", se la
+    correzione lo porta: il tratto del .md che contiene il prima una volta sola e che sta una volta sola nei blocchi
+    della pagina, scritto dalla verifica dal punto da cui la correzione nasce. Se il .md porta gia' quel tratto con il
+    dopo, la correzione e' gia' fatta, e il prima che resta altrove, che e' di un altro posto, non si tocca.
+    Se "prima" non si trova, o si trova piu' volte e il tratto intorno manca o non lo rende unico, la correzione
+    non si applica e finisce in
+    _raw/correzioni-esito[-nome].json: la verifica la rimette tra i punti da guardare. Il .md si rigenera dalla
+    lettura, senza le correzioni che la verifica ha tolto perche' annullate nel registro: dopo, l'elenco "tolte"
+    del file si svuota, perche' il .md non le porta piu'."""
+    f = raw / f"correzioni{suffisso}.json"
+    giro_libere = libere or (lambda: False)
+    if not f.exists():
+        giro_libere()
+        return
+    applicate, non_applicate = [], []
+    dati = leggi_correzioni(f)
+
+    def prova(c: dict) -> tuple[bool, dict]:
+        """Applica la correzione se si puo': (fatta, la correzione com'e' stata letta)."""
+        pg = int(c["pagina"]) - 1
+        # correzioni scritte quando il .md aveva ancora le barre che barre_spurie ora toglie, o il «\left|» che
+        # barre_di_valutazione scrive «\left.»: se il "prima" non si trova piu', si prova con le barre trattate allo
+        # stesso modo
+        # ogni pulizia parte dal testo della persona, e vale solo se ne cambia il prima: un prima che resta uguale non si
+        # trova lo stesso, e la correzione torna alla persona
+        scritta = c
+        for pulizia in (senza_barre, lambda t: barre_di_valutazione(t)[0]):
+            if any(any(x["p"] == pg for x in o["fonti"]) and c["prima"] in blocchi[k] for k, o in enumerate(origini)):
+                break
+            p2 = pulizia(scritta["prima"])
+            if p2 != scritta["prima"]:
+                c = {**scritta, "prima": p2, "dopo": pulizia(scritta["dopo"]),
+                     **({"intorno": pulizia(scritta["intorno"])} if scritta.get("intorno") else {})}
+        # un prima che si ritrova, con il tratto intorno scritto quando il .md portava ancora il «\left|»: si tratta il
+        # solo tratto intorno, e il prima e il dopo, che si ritrovano, restano come la persona li ha confermati
+        if c.get("intorno") and not any(c["intorno"] in b for b in blocchi):
+            t2 = barre_di_valutazione(c["intorno"])[0]
+            if t2 != c["intorno"] and any(t2 in b for b in blocchi):
+                c = {**c, "intorno": t2}
+        cand = [k for k, o in enumerate(origini)
+                if any(x["p"] == pg for x in o["fonti"]) and c["prima"] in blocchi[k]]
+        gia = [k for k, o in enumerate(origini)
+               if any(x["p"] == pg for x in o["fonti"]) and c["dopo"] in blocchi[k]]
+        # il tratto intorno vale solo se porta il prima una volta sola e sta una volta sola in un solo blocco
+        tratto = c.get("intorno") or ""
+        dove = [k for k in cand if tratto in blocchi[k]] if tratto and tratto.count(c["prima"]) == 1 else []
+        fatta = tratto and not dove and tratto.count(c["prima"]) == 1 and any(
+            any(x["p"] == pg for x in o["fonti"]) and tratto.replace(c["prima"], c["dopo"]) in blocchi[k]
+            for k, o in enumerate(origini))
+        if fatta:
+            # il suo posto porta gia' il dopo: un'altra correzione nello stesso posto ha fatto lo stesso. Il prima che
+            # resta altrove e' di un altro posto, e non si tocca
+            return True, c
+        elif len(cand) == 1 and blocchi[cand[0]].count(c["prima"]) == 1 and "\n\n" not in c["dopo"]:
+            # il posto che legge gia' il dopo e' gia' corretto, da un'altra correzione che chiedeva lo stesso
+            if not gia_nel_posto(blocchi[cand[0]], blocchi[cand[0]].find(c["prima"]), c["prima"], c["dopo"]):
+                blocchi[cand[0]] = blocchi[cand[0]].replace(c["prima"], c["dopo"])
+            return True, c
+        elif len(dove) == 1 and blocchi[dove[0]].count(tratto) == 1 and "\n\n" not in c["dopo"]:
+            b = blocchi[dove[0]]
+            if not gia_nel_posto(b, b.find(tratto) + tratto.find(c["prima"]), c["prima"], c["dopo"]):
+                blocchi[dove[0]] = b.replace(tratto, tratto.replace(c["prima"], c["dopo"]))
+            return True, c
+        elif not cand and gia:
+            # il testo sbagliato in quella pagina non c'e' piu' e quello giusto c'e': un'altra correzione, o una
+            # regola generale arrivata dopo (per esempio i trattini delle parole composte), ha gia' fatto lo stesso
+            return True, c
+        return False, c
+
+    attese = []
+    for c in dati.get("correzioni", []):
+        fatta, c = prova(c)
+        if fatta:
+            applicate.append(c["id"])
+        else:
+            attese.append(c)
+    # le correzioni si applicano una dopo l'altra: una che non trova il suo testo perche' un'altra, piu' avanti
+    # nell'elenco, non l'ha ancora scritto, o ha gia' scritto cio' che lei vuole, si riprova a giro finito, finche'
+    # un giro ne applica qualcuna. Senza, diventerebbe una voce che chiede di correggere un testo che il .md non ha, e
+    # la risposta della persona, che cerca lo stesso testo, un'altra voce uguale. Lo stesso vale fra il registro e
+    # le correzioni libere: una del registro che non trova il suo testo si riprova dopo un giro delle libere che ne
+    # applica qualcuna
+    giro_libere()
+    while attese:
+        ancora = []
+        for c in attese:
+            fatta, c = prova(c)
+            if fatta:
+                applicate.append(c["id"])
+            else:
+                ancora.append(c)
+        if len(ancora) == len(attese) and not giro_libere():
+            break
+        attese = ancora
+    for c in attese:
+        pg = int(c["pagina"]) - 1
+        cand = [k for k, o in enumerate(origini)
+                if any(x["p"] == pg for x in o["fonti"]) and c["prima"] in blocchi[k]]
+        non_applicate.append({**c, "motivo": "testo non trovato" if not cand else "testo trovato piu' volte"})
+        avvisi.append(f"correzione {c['id']} non applicata: {non_applicate[-1]['motivo']}")
+    (raw / f"correzioni-esito{suffisso}.json").write_text(json.dumps(
+        {"applicate": applicate, "non_applicate": non_applicate}, ensure_ascii=False, indent=1), encoding="utf-8")
+    if dati.get("tolte"):
+        f.write_text(json.dumps({k: v for k, v in dati.items() if k != "tolte"}, ensure_ascii=False, indent=1),
+                     encoding="utf-8")
+
+
+def libere_ritirate(dati: dict) -> set:
+    """Gli id delle correzioni libere che la persona ha ritirato: le righe di «ritirate» del registro delle libere, che
+    controllo.py correggi aggiunge senza togliere la correzione, perche' il registro si scrive solo in aggiunta."""
+    righe = dati.get("ritirate") or []
+    return {r.get("id") for r in righe if isinstance(r, dict)} if isinstance(righe, list) else set()
+
+
+class CorrezioniLibere:
+    """Le correzioni libere che una persona ha approvato vedendo il prima, il dopo e la pagina del PDF
+    (_raw/correzioni-libere[-nome].json, scritto da controllo.py correggi): il residuo fuori dal tratto di ogni punto.
+    Una correzione libera non ha un punto che dica il posto: il prima deve stare una volta sola in tutti i blocchi del
+    testo, e nella pagina che la correzione dice, se la dice. Si provano a giri, insieme a quelle del registro: il
+    prima di ognuna e' stato copiato dal .md che portava le correzioni registrate prima di lei, del registro e libere,
+    e il registro e le libere non portano un ordine comune piu' fine del giorno; una correzione che non si applica
+    oggi si riprova dopo un giro che ne ha applicata un'altra. Una il cui prima si e' trovato piu' volte non si
+    riprova: se un'altra le togliesse l'ambiguita', entrerebbe nell'occorrenza che resta, che la persona non ha
+    approvato. Alla fine, una che non c'e', o c'e' piu' volte, o sta in un'altra pagina, o porta nel dopo una riga
+    vuota, finisce fra le non applicate di _raw/correzioni-libere-esito[-nome].json e negli avvisi. Una correzione
+    ritirata (controllo.py correggi --codice <id> --esito ritira, una riga di «ritirate» nel registro) non si prova
+    e non conta. Per una non applicata la persona la ritira e ne registra una nuova, con piu' contesto."""
+
+    def __init__(self, blocchi: list[str], origini: list[dict], raw: Path, suffisso: str):
+        self.blocchi, self.origini, self.raw, self.suffisso = blocchi, origini, raw, suffisso
+        f = raw / f"correzioni-libere{suffisso}.json"
+        dati = leggi_correzioni(f) if f.exists() else None
+        ritirate = libere_ritirate(dati or {})
+        self.attese = ([c for c in dati.get("correzioni", []) if c.get("id") not in ritirate]
+                       if dati is not None else None)
+        self.applicate = []
+        # le correzioni il cui prima si e' trovato piu' volte in un giro: restano non applicate
+        self.ambigue = set()
+
+    def motivo(self, c: dict) -> str | None:
+        """Applica la correzione se si puo': None se e' entrata, altrimenti perche' no."""
+        blocchi = self.blocchi
+        prima, dopo = c.get("prima") or "", c.get("dopo") or ""
+        dove = [(k, b.count(prima)) for k, b in enumerate(blocchi) if prima and prima in b]
+        n = sum(x for _, x in dove)
+        pagine = {int(p) - 1 for p in c.get("pagine") or []}
+        if n > 1 or c.get("id") in self.ambigue:
+            self.ambigue.add(c.get("id"))
+            return "testo trovato piu' volte"
+        if n == 0:
+            # un prima che non c'e' non dice che la correzione e' gia' fatta: il dopo, corto o dentro il prima, si
+            # trova anche dove la persona non l'ha messo
+            return "testo non trovato"
+        k = dove[0][0]
+        if pagine and not any(x["p"] in pagine for x in self.origini[k]["fonti"]):
+            return "testo trovato in un'altra pagina"
+        if "\n\n" in dopo:
+            return "il dopo porta una riga vuota"
+        if gia_nel_posto(blocchi[k], blocchi[k].find(prima), prima, dopo):
+            # il suo posto legge gia' il dopo: un'altra correzione, del registro o libera, ha scritto lo stesso. E'
+            # fatta, e non si sostituisce: scriverebbe due volte cio' che la persona ha chiesto una volta
+            return None
+        blocchi[k] = blocchi[k].replace(prima, dopo)
+        return None
+
+    def giro(self) -> bool:
+        """Prova, nell'ordine in cui sono state scritte, le correzioni ancora in attesa; dice se ne e' entrata una."""
+        if not self.attese:
+            return False
+        ancora = []
+        for c in self.attese:
+            if self.motivo(c) is None:
+                self.applicate.append(c["id"])
+            else:
+                ancora.append(c)
+        fatte = len(ancora) < len(self.attese)
+        self.attese = ancora
+        return fatte
+
+    def chiudi(self):
+        """I giri finche' ne entra qualcuna, poi l'esito: le applicate e le non applicate con il loro perche'."""
+        if self.attese is None:
+            return
+        while self.giro():
+            pass
+        non_applicate = []
+        for c in self.attese:
+            motivo = self.motivo(c)
+            non_applicate.append({**c, "motivo": motivo})
+            avvisi.append(f"correzione libera {c.get('id')} non applicata: {motivo}")
+        (self.raw / f"correzioni-libere-esito{self.suffisso}.json").write_text(json.dumps(
+            {"applicate": self.applicate, "non_applicate": non_applicate}, ensure_ascii=False, indent=1),
+            encoding="utf-8")
+
+
+def applica_correzioni_libere(blocchi: list[str], origini: list[dict], raw: Path, suffisso: str):
+    """Applica le sole correzioni libere (CorrezioniLibere), senza il registro."""
+    CorrezioniLibere(blocchi, origini, raw, suffisso).chiudi()
+
+
+def applica_le_correzioni(blocchi: list[str], origini: list[dict], raw: Path, suffisso: str):
+    """Applica le correzioni del registro e le libere insieme, a giri, finche' un giro non ne applica nessuna: cosi'
+    ognuna trova il suo prima qualunque sia l'ordine in cui la persona le ha confermate."""
+    libere = CorrezioniLibere(blocchi, origini, raw, suffisso)
+    applica_correzioni(blocchi, origini, raw, suffisso, libere=libere.giro)
+    libere.chiudi()
+
+
+def impronta_md(md: Path) -> str:
+    """L'impronta del testo di un .md, uguale su ogni macchina: si calcola sul testo letto, con le fini riga
+    tradotte, e non sui byte del file."""
+    return hashlib.sha256(md.read_text(encoding="utf-8").encode("utf-8")).hexdigest()
+
+
+def da_rifare(s: dict) -> tuple[str, str]:
+    """Le due righe con cui pdf2md dice che lo stato s non vale per il .md di adesso: lo stato non dice su quale .md
+    si basa, o il .md e' cambiato."""
+    return (f"da rifare: lo stato dell'ultima verifica ({s.get('data', '?')}) non dice su quale .md si basa",
+            f"da rifare: dopo l'ultima verifica ({s.get('data', '?')}) il .md risulta cambiato")
+
+
+def righe_di_stato(raw: Path, suffisso: str) -> list[str]:
+    """Ogni riga di stato che l'ultimo stato della verifica puo' aver messo in index.md: la sua, scritta dalla
+    verifica, e le due che pdf2md scrive al suo posto. Vuota se lo stato non c'e' o non si legge."""
+    try:
+        s = json.loads((raw / f"stato-verifica{suffisso}.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(s, dict) or not isinstance(s.get("riga"), str) or not s["riga"]:
+        return []
+    return [" ".join(s["riga"].splitlines()), *da_rifare(s)]
+
+
+def riga_verifica(raw: Path, suffisso: str, md: Path) -> str | None:
+    """La riga di stato scritta da verifica.py, se c'e', quando vale per questo .md: lo stato porta l'impronta
+    del .md su cui la verifica l'ha calcolato. Se il .md non e' piu' quello, o lo stato non dice quale fosse, la
+    riga non ripete uno stato calcolato su un altro testo: dice che la verifica e' da rifare."""
+    f = raw / f"stato-verifica{suffisso}.json"
+    if not f.exists():
+        return None
+    s = json.loads(f.read_text(encoding="utf-8"))
+    if not s.get("riga"):
+        return None
+    if not s.get("md_sha256"):
+        return da_rifare(s)[0]
+    if not md.exists() or impronta_md(md) != s["md_sha256"]:
+        return da_rifare(s)[1]
+    return s["riga"]
+
+
+MARCATORE_CONFLITTO = r"^(?:<{7}|>{7})(?: .*)?$"
+# le etichette delle righe che il programma scrive nella testata di index.md, in ogni lingua
+ETICHETTE_INDICE = {"Authors", "Source", "DOI", "Bibliographic data", "Original file name", "SHA-256"} | {
+    x[k] for x in LABELS.values() for k in ("pdf", "pages", "text", "figures", "converted", "verification")}
+
+
+def righe_fuori_dai_recinti(righe: list[str]) -> list[bool]:
+    """Per ogni riga, vero se sta fuori da un recinto di codice («```» o «~~~»): dentro un recinto il testo e'
+    citato, e una sua riga non e' un titolo, un'etichetta o il marcatore di un conflitto. Il recinto si chiude
+    con una riga degli stessi segni, almeno tanti quanti, e nient'altro; mai chiuso, vale fino in fondo."""
+    fuori, aperto = [], None
+    for r in righe:
+        if aperto:
+            fuori.append(False)
+            if re.fullmatch(rf" {{0,3}}{re.escape(aperto[0])}{{{len(aperto)},}}[ \t]*", r):
+                aperto = None
+            continue
+        m = re.match(r" {0,3}(`{3,}(?=[^`]*$)|~{3,})", r)
+        aperto = m.group(1) if m else None
+        fuori.append(not m)
+    return fuori
+
+
+def testata_con_le_righe_della_persona(vecchio: str, nuovo: str, di_prima: list[str] | None = None,
+                                      scritto: str | None = None) -> tuple[str, list[str]]:
+    """index.md rigenerato, con le righe che una persona ha scritto nella testata di quello di prima, e le righe
+    della testata di prima che la riscrittura toglie e che vanno salvate. La testata va dal titolo al primo titolo
+    di sezione; sono del programma il titolo e le righe «- Etichetta: ...» con una delle sue etichette, e ogni altra
+    riga e' della persona: torna sotto la riga del programma sotto cui stava - sotto quella della verifica, per
+    esempio - o in fondo alla testata se quella riga non c'e' piu'. Il sommario, dal primo titolo di sezione in giu',
+    e' del programma e si riscrive.
+    Della riga dello stato della verifica e' del programma la sola coda che riconosce come sua: una delle righe di
+    stato di prima (di_prima, da righe_di_stato), o quella che la riga porta nell'indice di ora o in quello scritto
+    l'ultima volta (scritto, o None). Cio' che la riga porta dopo quella coda l'ha scritto una persona, e torna
+    dietro la riga nuova, come fa la verifica quando aggiorna la riga. Una coda che non si riconosce non si sa dove
+    finisca: la riga di prima, intera, e' fra quelle da salvare; e cosi' una seconda riga dello stato che porta
+    qualcosa oltre la coda del programma, perche' la riga nuova ne tiene una sola."""
+    def chiave(riga: str) -> str | None:
+        if riga.startswith("# "):
+            return "#"
+        m = re.match(r"- ([^:]+): ", riga + " ")
+        return m.group(1) if m and m.group(1) in ETICHETTE_INDICE else None
+
+    def testata(testo: str) -> tuple[list[str], list[bool], list[str]]:
+        righe = testo.split("\n")
+        fuori = righe_fuori_dai_recinti(righe)
+        fine = next((k for k, r in enumerate(righe) if fuori[k] and r.startswith("## ")), len(righe))
+        return righe[:fine], fuori[:fine], righe[fine:]
+
+    righe_v, fuori_v, _ = testata(vecchio)
+    righe_n, fuori_n, coda = testata(nuovo)
+    # la riga dello stato della verifica: la coda del programma, e cio' che la persona ha scritto dopo
+    verifiche = {x.get("verification", "Verification") for x in LABELS.values()}
+
+    def stato(riga: str) -> str | None:
+        m = re.match(r"- ([^:]+): (.*)", riga)
+        return m.group(2) if m and m.group(1) in verifiche else None
+    sue = set(di_prima or [])
+    for righe, fuori in ((righe_n, fuori_n), testata(scritto)[:2] if scritto is not None else ((), ())):
+        sue |= {s for k, r in enumerate(righe) if fuori[k] and (s := stato(r)) is not None}
+    sue = sorted((x for x in sue if x), key=len, reverse=True)
+    # il posto della nota: la riga nuova dello stato, finche' non ne porta gia' una
+    dove = next((k for k, r in enumerate(righe_n) if fuori_n[k] and stato(r) is not None), None)
+    salvate: list[str] = []
+    for k, r in enumerate(righe_v):
+        resto = stato(r) if fuori_v[k] else None
+        if resto is None:
+            continue
+        sua = next((x for x in sue if resto.startswith(x)), None)
+        if sua is None:
+            if resto.strip():
+                salvate.append(r)
+        elif resto[len(sua):].strip():
+            # la nota della persona torna dietro la riga nuova: la prima che si trova, perche' la riga e' una sola
+            if dove is not None:
+                righe_n[dove] += resto[len(sua):]
+                dove = None
+            else:
+                salvate.append(r)
+    blocchi: list[tuple[str | None, list[str]]] = []
+    ancora, blocco = None, []
+
+    def chiudi():
+        while blocco and not blocco[-1].strip():
+            blocco.pop()
+        if blocco:
+            blocchi.append((ancora, list(blocco)))
+        blocco.clear()
+    for k, r in enumerate(righe_v):
+        c = chiave(r) if fuori_v[k] else None
+        if c:
+            chiudi()
+            ancora = c
+        else:
+            blocco.append(r)
+    chiudi()
+    if not blocchi:
+        return "\n".join(righe_n + coda), salvate
+    # le righe vuote in fondo alla testata restano in fondo: cio' che non trova la sua riga va prima di loro
+    fondo = len(righe_n)
+    while fondo and not righe_n[fondo - 1].strip():
+        fondo -= 1
+    vuote = righe_n[fondo:]
+    righe_n = righe_n[:fondo]
+    for ancora, blocco in reversed(blocchi):
+        posto = next((k + 1 for k, r in enumerate(righe_n) if chiave(r) == ancora), None) if ancora else 0
+        if posto is None:
+            posto = len(righe_n)
+        righe_n[posto:posto] = blocco
+    return "\n".join(righe_n + vuote + coda), salvate
+
+
+RIGA_DI_SEZIONE = r"- \[(.+)\.md\]\(\1\.md\) — PDF p\. .*"   # la riga di una sezione nel sommario di un libro
+INDICE_SCRITTO = "indice-scritto.md"        # in _raw: index.md come il programma l'ha generato l'ultima volta
+RIGHE_TOLTE = "index-righe-tolte.txt"       # accanto a index.md: le righe che la riscrittura del sommario toglie
+
+
+def righe_del_sommario(testo: str) -> list[str]:
+    """Le righe di un index.md dal primo titolo di sezione in giu': la parte che il programma riscrive."""
+    righe = testo.split("\n")
+    fuori = righe_fuori_dai_recinti(righe)
+    return righe[next((k for k, r in enumerate(righe) if fuori[k] and r.startswith("## ")), len(righe)):]
+
+
+def _coda_della_verifica(riga: str) -> tuple[str, str]:
+    """La riga di una sezione divisa in due: cio' che pdf2md scrive, e la coda « · Verifica: ...» che la verifica
+    aggiorna dopo di lui (vuota se non c'e')."""
+    ver = "|".join(re.escape(x.get("verification", "Verification")) for x in LABELS.values())
+    m = re.search(rf" · (?:{ver}): .*$", riga)
+    return (riga[:m.start()], m.group(0)) if m else (riga, "")
+
+
+def code_della_verifica(raw: Path) -> dict[str, set[str]]:
+    """Per ogni sezione, la coda « · Verifica: ...» che la verifica ha scritto in index.md l'ultima volta: la riga del
+    suo stato, in ognuna delle lingue delle etichette. Uno stato che non si legge non da' una coda."""
+    code: dict[str, set[str]] = {}
+    for f in sorted(raw.glob("stato-verifica-*.json")) if raw.is_dir() else []:
+        try:
+            riga = json.loads(f.read_text(encoding="utf-8"))["riga"]
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if isinstance(riga, str):
+            code[f.stem[len("stato-verifica-"):]] = {f" · {x.get('verification', 'Verification')}: {riga}"
+                                                     for x in LABELS.values()}
+    return code
+
+
+def righe_non_del_programma(vecchio: str, nuovo: str, scritto: str | None,
+                            code_verifica: dict[str, set[str]] | None = None) -> list[str]:
+    """Le righe del sommario di un index.md che il programma non ha scritto, e che riscrivendolo si perdono: nel
+    sommario una riga in mezzo all'elenco non ha un posto sicuro quando l'elenco cambia, e per questo non si tiene
+    li': si dice e si salva. Sono del programma le righe vuote, quelle che scrive ora, quelle che ha scritto
+    l'ultima volta (scritto: l'indice generato allora, o None se non c'e') e, in un libro, la riga di una sezione
+    che la verifica ha aggiornato dopo di lui: la parte che lui scrive e' quella di ora o dell'ultima volta, e la coda
+    della verifica e' quella che la riga di ora porta, quella che la verifica ha scritto l'ultima volta
+    (code_verifica, dal suo stato), o non c'e'. Una riga nella stessa forma che non e' di una
+    sezione del programma, o una nota in coda a quella di una sezione, sono della persona. Un recinto di codice nel sommario l'ha scritto una persona, perche' il
+    programma non ne scrive: le sue righe, e quelle che lo aprono e lo chiudono, si salvano tutte, anche quando
+    sono uguali a una riga del programma. Senza l'indice dell'ultima volta il confronto e' con le sole righe di
+    ora: un titolo che il programma oggi scrive in un altro modo risulta fra le righe da salvare, e non si perde."""
+    sue = set(righe_del_sommario(nuovo)) | (set(righe_del_sommario(scritto)) if scritto is not None else set())
+    sezioni = [x for x in sue if re.fullmatch(RIGA_DI_SEZIONE, x)]
+    teste = {_coda_della_verifica(x)[0] for x in sezioni}
+    # la coda della verifica che ogni sezione porta ora: e' quella che la verifica ha scritto l'ultima volta
+    code = {n: set(c) for n, c in (code_verifica or {}).items()}
+    for x in righe_del_sommario(nuovo):
+        if re.fullmatch(RIGA_DI_SEZIONE, x):
+            code.setdefault(re.match(r"- \[(.+?)\.md\]", x).group(1), set()).add(_coda_della_verifica(x)[1])
+
+    def sezione_del_programma(r: str) -> bool:
+        if not re.fullmatch(RIGA_DI_SEZIONE, r):
+            return False
+        testa, coda = _coda_della_verifica(r)
+        return testa in teste and (not coda or coda in code.get(re.match(r"- \[(.+?)\.md\]", r).group(1), set()))
+    righe = righe_del_sommario(vecchio)
+    fuori = righe_fuori_dai_recinti(righe)
+    return [r for k, r in enumerate(righe)
+            if not fuori[k] or (r.strip() and r not in sue and not sezione_del_programma(r))]
+
+
+def scrivi_indice(cartella: Path, index: str):
+    """Scrive index.md senza perdere cio' che una persona vi ha scritto: le sue righe nella testata tornano al
+    loro posto, e una nota in coda alla riga dello stato della verifica torna dietro la riga nuova; quelle nel
+    sommario, che si riscrive, e una riga dello stato che porta testo non del programma e che il programma non sa
+    rimettere, si dicono fra gli avvisi e si salvano in un file accanto prima di riscrivere; e un index.md che porta
+    i marcatori di un conflitto, o che non si legge come UTF-8, resta com'era, con un avviso: riscriverlo ne
+    cambierebbe le due parti."""
+    f = cartella / "index.md"
+    f_scritto = cartella / "_raw" / INDICE_SCRITTO
+    generato = index
+    if f.exists():
+        try:
+            vecchio = f.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            avvisi.append("index.md non si legge come UTF-8: resta com'era")
+            return
+        righe = vecchio.split("\n")
+        fuori = righe_fuori_dai_recinti(righe)
+        if any(fuori[k] and re.fullmatch(MARCATORE_CONFLITTO, r) for k, r in enumerate(righe)):
+            avvisi.append("index.md porta i marcatori di un conflitto: resta com'era, e va risolto a mano")
+            return
+        illeggibile = False
+        try:
+            scritto = f_scritto.read_text(encoding="utf-8") if f_scritto.exists() else None
+        except (OSError, UnicodeDecodeError):
+            scritto, illeggibile = None, True
+        tolte = righe_non_del_programma(vecchio, index, scritto, code_della_verifica(cartella / "_raw"))
+        if tolte:
+            # prima si salvano, poi si riscrive: in coda al file, che puo' gia' portare le righe di un altro giro
+            with open(cartella / RIGHE_TOLTE, "a", encoding="utf-8", newline="\n") as h:
+                h.write("\n".join(tolte) + "\n")
+            avvisi.append(f"index.md: righe del sommario che non sono del programma, e che la riscrittura toglie: "
+                          f"{len(tolte)}, salvate in coda a {RIGHE_TOLTE}, accanto a index.md"
+                          + ("" if scritto is not None else
+                             (" (l'indice scritto l'ultima volta c'e' e non si legge" if illeggibile
+                              else " (manca l'indice scritto l'ultima volta")
+                             + ": il confronto e' con le sole righe di ora, e fra le salvate puo' esserci un titolo che "
+                               "ora si scrive in un altro modo)")
+                          + f"; la prima: {tolte[0].strip()[:80]}")
+        index, dalla_testata = testata_con_le_righe_della_persona(
+            vecchio, index, righe_di_stato(cartella / "_raw", ""), scritto)
+        if dalla_testata:
+            with open(cartella / RIGHE_TOLTE, "a", encoding="utf-8", newline="\n") as h:
+                h.write("\n".join(dalla_testata) + "\n")
+            avvisi.append(f"index.md: righe dello stato della verifica nella testata che portano testo non del "
+                          f"programma, e che la riscrittura toglie: {len(dalla_testata)}, salvate in coda a "
+                          f"{RIGHE_TOLTE}, accanto a index.md; la prima: {dalla_testata[0].strip()[:80]}")
+    f.write_text(index, encoding="utf-8")
+    if f_scritto.parent.is_dir():
+        f_scritto.write_text(generato, encoding="utf-8")
+
+
+def ultimo_paragrafo(blocchi: list[str]) -> int | None:
+    """Indice dell'ultimo paragrafo di testo, saltando figure, didascalie, formule e segni di pagina.
+    Si ferma ai titoli: un paragrafo non continua mai oltre un titolo."""
+    for k in range(len(blocchi) - 1, -1, -1):
+        if blocchi[k].startswith("#"):
+            return None
+        if not blocchi[k].startswith(SPECIALI):
+            return k
+    return None
+
+
+def converti(pdf: Path, rifai: bool, intervallo: str | None = None, nome: str | None = None):
+    cartella = pdf.parent
+    raw = cartella / "_raw"
+    out = esegui_mineru(pdf, raw, rifai, intervallo, nome)
+    middle = json.loads((out / "middle_json.json").read_text(encoding="utf-8"))
+    pagine = middle["pages"]
+    file_testo = f"{nome}.md" if nome else "testo.md"
+    suffisso = f"-{nome}" if nome else ""
+
+    tutto = " ".join(inline(b.get("content")) for p in pagine for b in p.get("blocks", [])
+                     if b["type"] == "text")
+    L = LABELS[lingua(tutto)]
+    # parole del documento: servono a decidere i trattini a fine colonna (vedi unisci)
+    parole = set(re.findall(r"[^\W\d_]{2,}", tutto.lower()))
+    composte = set(re.findall(r"[^\W\d_]+-[^\W\d_]+", tutto.lower()))
+
+    # toglie i ritagli vecchi, ma solo quelli delle pagine convertite ora
+    # (i ritagli degli altri capitoli restano)
+    mie = {p["page_idx"] + 1 for p in pagine}
+    for sotto in ("figures", "formulas", "tables"):
+        for f in (cartella / sotto).glob("p*.png") if (cartella / sotto).exists() else []:
+            m = re.match(r"p(\d+)-", f.name)
+            if m and int(m.group(1)) in mie:
+                f.unlink()
+    rit = Ritagli(pdf, cartella)
+
+    blocchi: list[str] = []
+    # Mappa per la verifica: per ogni blocco del .md, il tipo e le zone del PDF da cui viene.
+    origini: list[dict] = []
+    scarti_mappa: list[dict] = []
+
+    def fonte(pg: int, i: int, b: dict, s: int | None = None) -> dict:
+        x = b if s is None else b["content"][s]
+        return {"p": pg, "i": i, "s": s, "bbox": x.get("bbox") or b["bbox"]}
+
+    def agg(testo: str, tipo: str, fonti=()):
+        blocchi.append(testo)
+        origini.append({"tipo": tipo, "fonti": list(fonti)})
+
+    titoli: list[tuple[int, str]] = []
+    titolo_doc = middle.get("metadata", {}).get("document", {}).get("title") or pdf.stem
+    conta = {"fig": 0, "tab": 0, "eq": 0}
+
+    # Testi da considerare intestazioni/pie' di pagina: quelli che MinerU marca come tali,
+    # piu' i testi nelle fasce di margine che si ripetono (a meno delle cifre) in almeno 2 pagine.
+    testi_margine = set()
+    pagine_per_chiave: dict[str, set[int]] = {}
+    for p in pagine:
+        for b in p.get("blocks", []):
+            if b["type"] in ("image", "chart", "table", "code", "equation"):
+                continue
+            t = paragrafo(inline(b.get("content")))
+            if b["type"] in DROP_TYPES and t:
+                testi_margine.add(chiave(t))
+            elif b["type"] in ("text", "paragraph_title") and margine(b) and len(t) < 200:
+                pagine_per_chiave.setdefault(chiave(t), set()).add(p["page_idx"])
+    testi_margine |= {k for k, pp in pagine_per_chiave.items() if len(pp) >= 2}
+
+    didascalia_tabella_in_sospeso: list[str] = []
+    fonti_in_sospeso: list[dict] = []
+    ultimo_tipo = None
+    capitolo = bool(nome)
+    if capitolo:
+        # titolo del capitolo dall'indice interno del PDF (segnalibro che punta alla prima pagina)
+        prima = pagine[0]["page_idx"]
+        for t in pdfium.PdfDocument(str(pdf)).get_toc(max_depth=1):
+            dest = t.get_dest()
+            if t.level == 0 and dest and dest.get_index() == prima:
+                agg("# " + paragrafo(t.get_title()), "titolo-capitolo")
+                break
+        else:
+            avvisi.append("titolo del capitolo non trovato nell'indice del PDF")
+
+    for p in pagine:
+        pg = p["page_idx"]
+        chiudi_figure_senza_didascalia(blocchi, L)
+        agg(f"<!-- p. {pg + 1} -->", "pagina")
+        equazioni = [b for b in p.get("blocks", []) if b["type"] == "equation"]
+        numeri_extra: dict[int, list[str]] = {}
+        fonti_extra: dict[int, list[dict]] = {}
+        usati = set()
+        for bi, b in enumerate(p.get("blocks", [])):
+            if b["type"] != "text":
+                continue
+            t = paragrafo(inline(b.get("content")))
+            m = re.fullmatch(r"\(\s*(\d+[a-z]?)\s*\)", t)
+            if m:
+                dove = next((e for e in equazioni if dentro(b["bbox"], e["bbox"])), None)
+                if dove is None:
+                    # il numero puo' cadere appena sotto il riquadro della formula (a destra, nella
+                    # stessa colonna): va alla formula subito sopra, se quella non ha gia' un numero
+                    x0, y0, x1, _ = b["bbox"]
+                    sopra = [e for e in equazioni
+                             if 0 <= y0 - e["bbox"][3] <= 0.02 and e["bbox"][0] - 0.01 <= x0
+                             and x1 <= e["bbox"][2] + 0.03 and x0 >= (e["bbox"][0] + e["bbox"][2]) / 2]
+                    if len(sopra) == 1:
+                        e = sopra[0]
+                        c = e.get("content", "")
+                        if not (TAG_RE.search(c) or NUM_TEXT_RE.search(c) or numeri_extra.get(id(e))):
+                            dove = e
+                if dove is not None:
+                    numeri_extra.setdefault(id(dove), []).append(m.group(1))
+                    fonti_extra.setdefault(id(dove), []).append(fonte(pg, bi, b))
+                    usati.add(id(b))
+
+        for bi, b in enumerate(p.get("blocks", [])):
+            tipo = b["type"]
+            qui = [fonte(pg, bi, b)]
+            testo = paragrafo(inline(b.get("content"))) if not isinstance(b.get("content"), list) \
+                or all(isinstance(x, dict) and x.get("type") in ("text", "equation_inline", "hyperlink")
+                       for x in b["content"]) else ""
+
+            if id(b) in usati:
+                scartati.append(f"p.{pg + 1} numero di formula spostato nella formula: {testo}")
+                continue
+            if tipo in DROP_TYPES:
+                scartati.append(f"p.{pg + 1} {tipo}: {testo or '(non testuale)'}")
+                scarti_mappa.append({**qui[0], "tipo": tipo, "motivo": "tipo", "testo": testo})
+                continue
+            if tipo in ("text", "paragraph_title") and len(testo) < 200 and margine(b) and (
+                    chiave(testo) in testi_margine or re.fullmatch(r"[\d\s/\-–]+", testo)):
+                scartati.append(f"p.{pg + 1} {tipo} (intestazione o pie' di pagina): {testo}")
+                scarti_mappa.append({**qui[0], "tipo": tipo, "motivo": "margine", "testo": testo})
+                continue
+            if tipo in ("text", "paragraph_title") and margine(b):
+                avvisi.append(f"p.{pg + 1} testo nella fascia di margine tenuto (non si ripete): {testo[:80]}")
+
+            if tipo == "doc_title":
+                if ultimo_tipo == "doc_title" and blocchi and blocchi[-1].startswith("# "):
+                    blocchi[-1] = blocchi[-1] + " " + testo
+                    origini[-1]["fonti"] += qui
+                else:
+                    agg(f"# {testo}", "titolo", qui)
+                titolo_doc = blocchi[-1][2:]
+            elif tipo == "paragraph_title":
+                testo = testo.lstrip("■▪•◆ ").strip()
+                m = re.match(r"(\d+(?:\.\d+)*)\.?\s", testo)
+                if re.fullmatch(r"[\w ]{1,30}:", testo):
+                    # "Assumptions:", "Analysis:" ... sono etichette, non titoli
+                    agg(f"**{testo}**", "titolo", qui)
+                    ultimo_tipo = tipo
+                    continue
+                if capitolo:
+                    # nei capitoli le sezioni sono "1.2" (##), "1.2.1" (###); il resto e' minore
+                    livello = min(m.group(1).count(".") + 1, 6) if m and "." in m.group(1) else 4
+                elif m:
+                    livello = min(m.group(1).count(".") + 2, 6)
+                else:
+                    livello = min(int(b.get("level", 1) or 1) + 1, 6)
+                agg("#" * livello + " " + testo, "titolo", qui)
+                titoli.append((livello, testo))
+            elif tipo == "text":
+                k = ultimo_paragrafo(blocchi) if b.get("continues_prev") else None
+                if k is not None:
+                    blocchi[k] = unisci(blocchi[k], testo, parole, composte)
+                    origini[k]["fonti"] += qui
+                else:
+                    agg(testo, "testo", qui)
+            elif tipo == "page_footnote":
+                agg("> " + testo, "nota", qui)
+            elif tipo == "ref_text":
+                agg(testo, "rif", qui)
+            elif tipo == "equation":
+                parti = formula(b.get("content", ""), numeri_extra.get(id(b), []))
+                for latex, n in parti:
+                    conta["eq"] += 1
+                    tag = f"\n\\tag{{{n}}}" if n and "," not in n else ""
+                    agg(f"$$\n{latex}{tag}\n$$", "formula", qui + fonti_extra.get(id(b), []))
+                ritaglio = rit.salva(pg, b["bbox"], "eq", "formulas")
+                nums = [n for _, n in parti if n]
+                rif = f"({nums[0]})" if len(nums) == 1 else (f"({nums[0]})–({nums[-1]})" if nums else "")
+                agg(f"[{rif + ': ' if rif else ''}{L['crop']}]({ritaglio})", "ritaglio", qui)
+            elif tipo in ("image", "chart", "table"):
+                corpo = next((x for x in b["content"] if x["type"].endswith("_body")), None)
+                didascalie = [paragrafo(inline(x.get("content"))) for x in b["content"]
+                              if x["type"].endswith("_caption")]
+                note = [paragrafo(inline(x.get("content"))) for x in b["content"]
+                        if x["type"].endswith("_footnote")]
+                # per la mappa: da quale zona viene ogni didascalia, nota e corpo
+                fd: dict[str, list[dict]] = {}
+                fonti_note: list[list[dict]] = []
+                f_corpo = qui
+                for s, x in enumerate(b["content"]):
+                    if x["type"].endswith("_caption"):
+                        fd.setdefault(paragrafo(inline(x.get("content"))), []).append(fonte(pg, bi, b, s))
+                    elif x["type"].endswith("_footnote"):
+                        fonti_note.append([fonte(pg, bi, b, s)])
+                    elif x["type"].endswith("_body") and x is corpo:
+                        f_corpo = [fonte(pg, bi, b, s)]
+
+                def ff(testi: list[str]) -> list[dict]:
+                    return [f for d in dict.fromkeys(testi) for f in fd.get(d, [])]
+                if tipo == "table":
+                    conta["tab"] += 1
+                    # una didascalia "Fig. N" attaccata a una tabella appartiene alla figura precedente
+                    di_figura = [d for d in didascalie if re.match(FIG_RE.pattern, d.strip(), re.I)]
+                    if di_figura and len(di_figura) < len(didascalie) or \
+                            di_figura and any(PEZZO_RE.match(x) for x in blocchi[-6:]):
+                        risolvi_pezzi(blocchi, " ".join(di_figura))
+                        for d in di_figura:
+                            agg(f"*{d}*", "didascalia", fd.get(d, []))
+                        didascalie = [d for d in didascalie if d not in di_figura]
+                        avvisi.append(f"p.{pg + 1} didascalia '{di_figura[0][:30]}' spostata dalla tabella alla figura precedente")
+                    didascalia = " ".join(didascalia_tabella_in_sospeso + didascalie)
+                    f_did = fonti_in_sospeso + ff(didascalie)
+                    didascalia_tabella_in_sospeso = []
+                    fonti_in_sospeso = []
+                    ritaglio = rit.salva(pg, corpo["bbox"] if corpo else b["bbox"], "tab", "tables")
+                    if didascalia:
+                        agg(f"*{didascalia}*", "didascalia", f_did)
+                    html_tab = corpo.get("content", "") if corpo else ""
+                    if corpo and isinstance(html_tab, str) and f_corpo:
+                        rifatta = tabella_dal_pdf(pdf, pg, f_corpo[0]["bbox"], html_tab)
+                        if rifatta:
+                            html_tab, titolo_tab, _, _, _, righe_gruppi = rifatta
+                            # il titolo stampato sopra l'intestazione (in corsivo) sta fuori dalla tabella. E' testo
+                            # del PDF; la verifica lo conta insieme alla tabella, per questo il blocco non ha fonti
+                            if titolo_tab:
+                                agg(f"*{titolo_tab}*", "didascalia", [])
+                            for riga_gruppo in righe_gruppi:
+                                agg(riga_gruppo, "didascalia", [])
+                            avvisi.append(f"p.{pg + 1} tabella ricostruita dal testo del PDF: la lettura di MinerU "
+                                          "aveva cifre o punti decimali diversi dal PDF")
+                    md = tabella_md(html_tab) if corpo else ""
+                    if md:
+                        agg(md, "tabella", f_corpo)
+                    etich = etichetta(didascalia, L["tnocap"])
+                    agg(f"[{etich}: {L['crop']}]({ritaglio})", "ritaglio", f_corpo)
+                else:
+                    # una didascalia "Table N" finita sotto una figura appartiene alla tabella seguente
+                    di_tabella = [d for d in didascalie if re.match(r"\s*Tab(?:le|ella)?\.?\s*\d", d, re.I)]
+                    if not (di_tabella and len(di_tabella) < len(didascalie)):
+                        di_tabella = []
+                    if di_tabella:
+                        didascalia_tabella_in_sospeso += di_tabella
+                        fonti_in_sospeso += ff(di_tabella)
+                        didascalie = [d for d in didascalie if d not in di_tabella]
+                        avvisi.append(f"p.{pg + 1} didascalia '{di_tabella[0][:30]}' spostata dalla figura alla tabella seguente")
+                    # didascalie sia sopra sia sotto l'immagine: quelle sopra appartengono alla
+                    # figura precedente (MinerU le attacca alla figura piu' vicina)
+                    pos_corpo = next((i for i, x in enumerate(b["content"]) if x["type"].endswith("_body")), 0)
+                    sopra = [paragrafo(inline(x.get("content"))) for i, x in enumerate(b["content"])
+                             if x["type"].endswith("_caption") and i < pos_corpo]
+                    sotto = [paragrafo(inline(x.get("content"))) for i, x in enumerate(b["content"])
+                             if x["type"].endswith("_caption") and i > pos_corpo]
+                    sopra = [d for d in sopra if d not in di_tabella]
+                    if sopra and sotto and any(FIG_RE.search(d) for d in sopra):
+                        risolvi_pezzi(blocchi, " ".join(sopra))
+                        for d in sopra:
+                            agg(f"*{d}*", "didascalia", fd.get(d, []))
+                        didascalie = [d for d in didascalie if d not in sopra]
+                        avvisi.append(f"p.{pg + 1} didascalia '{sopra[0][:30]}' assegnata alla figura precedente")
+                    didascalia = " ".join(didascalie)
+                    conta["fig"] += 1
+                    riquadro = corpo["bbox"] if corpo else b["bbox"]
+                    if corpo:
+                        # il ritaglio comprende le etichette del disegno rimaste fuori dal riquadro di MinerU
+                        riquadro = figura_con_etichette(pdf, pg, p, (bi, b["content"].index(corpo)), riquadro)
+                    ritaglio = rit.salva(pg, riquadro, "fig", "figures")
+                    etich = risolvi_pezzi(blocchi, didascalia) if didascalia else None
+                    if etich:
+                        agg(f"![{etich}]({ritaglio})", "figura", f_corpo)
+                    else:
+                        m = PANNELLO_RE.match(didascalia)
+                        agg(f"{segnaposto(m.group(1) if m else '')}({ritaglio})", "figura", f_corpo)
+                    if didascalia:
+                        agg(f"*{didascalia}*", "didascalia", ff(didascalie))
+                for n, fn in zip(note, fonti_note):
+                    if n:
+                        agg(f"*{n}*", "nota", fn)
+            elif tipo == "code":
+                righe = []
+                for x in b["content"]:
+                    righe += inline(x.get("content")).split("\n")
+                for r in righe:
+                    if r.strip():
+                        agg(paragrafo(r), "codice", qui)
+            else:
+                avvisi.append(f"p.{pg + 1} blocco di tipo sconosciuto '{tipo}': reso come testo")
+                if testo:
+                    agg(testo, "testo", qui)
+            ultimo_tipo = tipo
+
+    chiudi_figure_senza_didascalia(blocchi, L)
+    if didascalia_tabella_in_sospeso:
+        avvisi.append(f"didascalie di tabella senza tabella: {didascalia_tabella_in_sospeso}")
+    apici_pedici(blocchi, origini, pdf)  # prima delle correzioni: il loro "prima" e' scritto cosi'
+    barre_spurie(blocchi, origini, pdf)
+    punteggiatura_formule(blocchi, origini, pdf)
+    sigle_in_linea(blocchi, origini, pdf)
+    trattini_a_capo(blocchi, origini, pdf, [p["page_idx"] for p in pagine])
+    capilettera(blocchi, origini, pdf)
+    accenti_sopra(blocchi, origini, pdf, raw)
+    applica_le_correzioni(blocchi, origini, raw, suffisso)
+    for k, t in enumerate(blocchi):
+        if "\n\n" in t:  # una riga vuota dentro un blocco romperebbe la corrispondenza con la mappa
+            blocchi[k] = re.sub(r"\n{2,}", "\n", t)
+            avvisi.append(f"blocco {k}: tolta una riga vuota interna")
+    assert len(blocchi) == len(origini), "mappa non allineata al testo"
+    (cartella / file_testo).write_text("\n\n".join(blocchi) + "\n", encoding="utf-8")
+    (raw / f"mappa{suffisso}.json").write_text(json.dumps(
+        {"file": file_testo, "mineru": out.name, "pagine": [p["page_idx"] for p in pagine],
+         "elementi": origini, "scartati": scarti_mappa}, ensure_ascii=False), encoding="utf-8")
+
+    sha = hashlib.sha256(pdf.read_bytes()).hexdigest()
+    prod = middle.get("metadata", {}).get("producer", {})
+    oggi = datetime.date.today().isoformat()
+    base = min((lv for lv, _ in titoli), default=2)
+    sommario = "\n".join("  " * (lv - base) + f"- {t}" for lv, t in titoli)
+    biblio = ""
+    f_scheda = raw / "scheda.json"
+    if f_scheda.exists():
+        s = json.loads(f_scheda.read_text(encoding="utf-8"))
+        righe = []
+        c = s.get("crossref")
+        if c:
+            titolo_doc = c.get("titolo") or titolo_doc
+            rif = ", ".join(x for x in [c.get("rivista"), f"vol. {c['volume']}" if c.get("volume") else "",
+                                         f"n. {c['numero']}" if c.get("numero") else "",
+                                         c.get("pagine"), c.get("anno")] if x)
+            righe += [f"- Authors: {'; '.join(c.get('autori', []))}", f"- Source: {rif}"]
+        if s.get("doi"):
+            righe.append(f"- DOI: [{s['doi']}](https://doi.org/{s['doi']})")
+        if c:
+            righe.append("- Bibliographic data: Crossref")
+        if s.get("nome_originale") and s["nome_originale"] != pdf.name:
+            righe.append(f"- Original file name: `{s['nome_originale']}`")
+        biblio = "\n".join(righe) + "\n"
+    prima_p, ultima_p = pagine[0]["page_idx"] + 1, pagine[-1]["page_idx"] + 1
+    if nome:
+        # libro: index.md elenca i capitoli gia' convertiti; ogni capitolo ha la sua scheda
+        capitoli = json.loads((raw / "capitoli.json").read_text(encoding="utf-8")) \
+            if (raw / "capitoli.json").exists() else {}
+        capitoli[nome] = {"pagine": f"{prima_p}-{ultima_p}", "figure": conta["fig"],
+                          "tabelle": conta["tab"], "formule": conta["eq"], "sommario": sommario,
+                          "convertito": oggi}
+        (raw / "capitoli.json").write_text(json.dumps(capitoli, ensure_ascii=False, indent=1),
+                                           encoding="utf-8")
+        if re.fullmatch(r"[\d\-X]{10,17}", titolo_doc or ""):  # il "titolo" e' un ISBN
+            titolo_doc = cartella.name
+        elenco = "\n".join(
+            f"- [{n}.md]({n}.md) — PDF p. {c['pagine']} · {L['figures']}: {c['figure']} · "
+            f"{L['tables']}: {c['tabelle']} · {L['equations']}: {c['formule']}"
+            + (f" · {L['verification']}: {v}" if (v := riga_verifica(raw, f'-{n}', cartella / f'{n}.md')) else "")
+            for n, c in sorted(capitoli.items()))
+        index = f"""# {titolo_doc}
+
+{biblio}- {L['pdf']}: [{pdf.name}]({pdf.name})
+- SHA-256: `{sha}`
+- {L['pages']}: {len(pdfium.PdfDocument(str(pdf)))}
+- {L['converted']}: {prod.get('name', 'mineru')} {prod.get('version', '')}, tier {TIER}
+
+## {L['contents']}
+
+{elenco}
+"""
+    else:
+        index = f"""# {titolo_doc}
+
+{biblio}- {L['pdf']}: [{pdf.name}]({pdf.name})
+- SHA-256: `{sha}`
+- {L['pages']}: {len(pagine)}
+- {L['text']}: [{file_testo}]({file_testo})
+- {L['figures']}: {conta['fig']} · {L['tables']}: {conta['tab']} · {L['equations']}: {conta['eq']}
+- {L['converted']}: {oggi}, {prod.get('name', 'mineru')} {prod.get('version', '')}, tier {TIER}
+""" + (f"- {L['verification']}: {v}\n" if (v := riga_verifica(raw, suffisso, cartella / file_testo)) else "") + f"""
+## {L['contents']}
+
+{sommario}
+"""
+    scrivi_indice(cartella, index)
+    (raw / f"scartati{suffisso}.txt").write_text("\n".join(scartati) + "\n", encoding="utf-8")
+    (raw / f"avvisi{suffisso}.txt").write_text("\n".join(avvisi) + "\n", encoding="utf-8")
+    print(f"Fatto: {conta}  scartati: {len(scartati)}  avvisi: {len(avvisi)}")
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description="PDF nativo -> Markdown con MinerU")
+    ap.add_argument("pdf", type=Path)
+    ap.add_argument("--rifai", action="store_true", help="rilancia MinerU anche se l'uscita esiste")
+    ap.add_argument("--pagine", help="solo queste pagine del PDF, es. 25-82 (per i capitoli dei libri)")
+    ap.add_argument("--nome", help="nome del file .md da produrre, es. 01-introduction (per i capitoli)")
+    a = ap.parse_args()
+    if bool(a.pagine) != bool(a.nome):
+        ap.error("--pagine e --nome vanno usati insieme")
+    converti(a.pdf.resolve(), a.rifai, a.pagine, a.nome)

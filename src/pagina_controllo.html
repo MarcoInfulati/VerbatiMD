@@ -1,0 +1,588 @@
+<title>Controllo VerbatiMD</title>
+<style>
+/* Una voce per schermata: il ritaglio in alto con la riga che dice come è segnato, il testo del .md, le risposte
+   sotto, l'anteprima di ciò che entra, la nota facoltativa; il riepilogo alla fine */
+:root{
+  --bg:#ffffff; --fg:#111418; --muted:#5b6470; --line:#d6dce4; --accent:#00468b;
+  --page:#fbfbf8; --ink:#1a1a1a; --mark:#c8102e; --ok:#1f7a4d; --okbg:#e6f3ec; --no:#b3362b; --nobg:#fbe9e7; --onno:#ffffff;
+  --sans:"Source Sans 3",system-ui,sans-serif; --serif:"Source Serif 4",Georgia,serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#14171b; --fg:#e8ebef; --muted:#9aa3ae; --line:#2c333b; --accent:#6fa8e6;
+  --page:#f4f3ee; --ink:#1a1a1a; --ok:#5cc495; --okbg:#173326; --no:#f08a7e; --nobg:#3a1d1a; --onno:#14171b; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#14171b; --fg:#e8ebef; --muted:#9aa3ae; --line:#2c333b; --accent:#6fa8e6;
+  --page:#f4f3ee; --ink:#1a1a1a; --ok:#5cc495; --okbg:#173326; --no:#f08a7e; --nobg:#3a1d1a; --onno:#14171b; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:17px;line-height:1.45;margin:0}
+.wrap{max-width:640px;margin:0 auto;padding-block:20px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:18px;box-sizing:border-box}
+.stack{display:flex;flex-direction:column;gap:16px}
+header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;border-bottom:2px solid var(--accent);padding-bottom:8px;flex-wrap:wrap}
+header h1{font-size:18px;margin:0;font-weight:700;overflow-wrap:anywhere}
+.prog{font-variant-numeric:tabular-nums;color:var(--muted);font-size:15px}
+.tag{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+/* il ritaglio esce dalla colonna, fino alla larghezza dello schermo: un ritaglio largo quanto la colonna del PDF,
+   stretto nei 640 pixel della colonna, porta lettere troppo piccole. Un clic lo mostra a grandezza vera */
+.crop{background:var(--page);border:1px solid var(--line);border-radius:4px;padding:14px;overflow-x:auto;color:var(--ink);
+  align-self:center;width:min(1200px,calc(100vw - 24px));box-sizing:border-box}
+.crop img{display:block;max-width:100%;height:auto;margin:0 auto;cursor:zoom-in}
+.crop[data-vera="si"] img{max-width:none;cursor:zoom-out}
+.crop-hint{margin:-12px 0 0;font-size:13px;color:var(--muted);text-align:center}
+.crop p{margin:0;font-size:15px}
+.segno{margin:-8px 0 0;font-size:15px;display:flex;flex-direction:column;gap:2px}
+.segno strong{font-weight:600}
+.segno[hidden]{display:none}
+.q{display:flex;flex-direction:column;gap:6px;min-width:0}
+.md{font-family:ui-monospace,Consolas,monospace;font-size:18px;border-left:3px solid var(--line);padding:4px 10px;white-space:pre-wrap;word-break:break-word}
+.md.prop{border-left-color:var(--ok)}
+.formula{margin:0;border-left:3px solid var(--line);padding:6px 10px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.formula.prop{border-left-color:var(--ok)}
+.formula[hidden]{display:none}
+.disegno{overflow-x:auto;font-size:21px}
+.disegno math{font-family:"Latin Modern Math","STIX Two Math","Cambria Math",math}
+.formula figcaption{font-size:13px;color:var(--muted)}
+.ask{font-weight:600;margin:0}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button{font:inherit;font-weight:600;font-size:17px;padding:14px 10px;border-radius:6px;border:2px solid var(--line);background:var(--bg);color:var(--fg);cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+#ok{border-color:var(--ok);color:var(--ok)}
+#no{border-color:var(--no);color:var(--no)}
+#no[aria-pressed="true"],#descrivo[aria-pressed="true"]{background:var(--nobg)}
+/* la terza risposta prende la riga intera, sotto le prime due */
+#descrivo{grid-column:1 / -1;border-color:var(--no);color:var(--no)}
+.descr{display:flex;flex-direction:column;gap:8px}
+.descr[hidden]{display:none}
+.descr label{font-weight:600}
+#descrizione{font:inherit;font-size:17px;padding:10px;border:2px solid var(--no);border-radius:6px;background:var(--bg);color:var(--fg);min-width:0}
+.write{display:flex;flex-direction:column;gap:8px}
+.write label{font-weight:600}
+#testo{font-family:ui-monospace,Consolas,monospace;font-size:18px;padding:10px;border:2px solid var(--no);border-radius:6px;background:var(--bg);color:var(--fg);min-width:0;flex:1 1 12em}
+.campo{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}
+.campo[hidden],.livelli[hidden]{display:none}
+.livelli{display:flex;gap:8px}
+.livelli button{font-size:15px;padding:8px 12px}
+.nota{display:flex;flex-direction:column;gap:6px}
+.nota label{font-weight:600}
+#nota{font:inherit;font-size:16px;padding:8px 10px;border:2px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);min-height:2.6em;resize:vertical}
+.save{background:var(--no);color:var(--onno);border-color:var(--no)}
+.prev{display:flex;flex-direction:column;gap:8px;border:2px solid var(--accent);border-radius:6px;padding:10px 12px}
+.prev p{margin:0}
+#anteprima-testo{font-family:ui-monospace,Consolas,monospace;font-size:18px;white-space:pre-wrap;word-break:break-word}
+.hint{font-size:14px;color:var(--muted)}
+.err{color:var(--no);font-size:15px;font-weight:600;margin:0}
+.warn{border:2px solid var(--no);background:var(--nobg);color:var(--fg);border-radius:6px;padding:10px 12px;margin:0;font-size:15px}
+.where{font-size:14px;color:var(--muted)}
+.avvisi{display:flex;flex-direction:column;gap:4px;font-size:15px}
+.avvisi[hidden]{display:none}
+.avvisi p{margin:0}
+.nav{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.nav button{font-size:15px;padding:8px 12px;font-weight:400}
+ol.sum{margin:0;padding-left:1.3em;display:flex;flex-direction:column;gap:8px;overflow-wrap:anywhere}
+.sum a{color:var(--accent)}
+.pill{display:inline-block;font-size:13px;font-weight:700;padding:1px 8px;border-radius:99px;margin-right:6px}
+.p-ok{background:var(--okbg);color:var(--ok)} .p-no{background:var(--nobg);color:var(--no)} .p-miss{border:1px dashed var(--no);color:var(--no)}
+.done{color:var(--ok);font-weight:600;margin:0}
+</style>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&family=Source+Serif+4:opsz,wght@8..60,400&display=swap">
+
+<div class="wrap">
+  <header><h1 id="titolo">Controllo</h1><span class="prog" id="prog"></span></header>
+  <p class="warn" id="avviso" hidden></p>
+  <section id="voce" class="stack" hidden>
+    <div class="tag" id="tag"></div>
+    <div class="crop" id="crop"></div>
+    <p class="crop-hint" id="crop-hint" hidden>Un clic sul ritaglio, o Invio quando è selezionato, lo mostra a grandezza vera; un altro lo riporta.</p>
+    <p class="segno" id="segno"><span id="dove"></span><strong id="simbolo"></strong></p>
+    <div class="q" id="q">
+      <span class="hint" id="md-hint">Il .md dice:</span>
+      <figure class="formula" id="md-formula" hidden><div class="disegno" id="md-disegno"></div><figcaption>la formula come la legge il programma; correggi sotto, a parole</figcaption></figure>
+      <div class="md" id="md"></div>
+      <span class="hint" id="prop-hint" hidden>Correzione proposta:</span>
+      <figure class="formula prop" id="prop-formula" hidden><div class="disegno" id="prop-disegno"></div><figcaption>la formula come la legge il programma; correggi sotto, a parole</figcaption></figure>
+      <div class="md prop" id="prop" hidden></div>
+      <span class="hint" id="senza-disegno" hidden></span>
+      <span class="where" id="where"></span>
+      <div class="avvisi" id="avvisi" hidden></div>
+    </div>
+    <p class="ask" id="ask"></p>
+    <div class="btns" id="btns">
+      <button id="ok" type="button">È corretto</button>
+      <button id="no" type="button" aria-pressed="false">È sbagliato, riscrivo il testo</button>
+      <button id="descrivo" type="button" aria-pressed="false">È sbagliato, descrivo il problema senza riscrivere il testo</button>
+    </div>
+    <div class="descr" id="descr" hidden>
+      <label for="descrizione">Descrivi il problema: che cosa non va</label>
+      <input id="descrizione" type="text" autocomplete="off">
+      <span class="hint" id="descrivo-dice"></span>
+      <p class="err" id="err-descr" hidden></p>
+      <button class="save" id="salva-descr" type="button">Registra la descrizione e vai avanti</button>
+    </div>
+    <div class="write" id="write" hidden>
+      <label for="testo" id="testo-label">Scrivi il testo che vedi sulla pagina</label>
+      <div class="campo">
+        <input id="testo" type="text" autocomplete="off" spellcheck="false">
+        <div class="livelli" id="livelli"><button id="apice" type="button">Apice</button><button id="pedice" type="button">Pedice</button></div>
+      </div>
+      <span class="hint" id="livelli-hint">Per un apice o un pedice seleziona nel campo il tratto e premi «Apice» o «Pedice», oppure scrivilo così: T[apice 4], Q[pedice c].</span>
+      <p class="err" id="err" hidden></p>
+      <button class="save" id="save" type="button">Registra e vai avanti</button>
+      <button id="nc" type="button" hidden>Non è un carattere del testo</button>
+      <div class="prev" id="anteprima" hidden>
+        <p class="hint" id="anteprima-titolo" hidden></p>
+        <figure class="formula" id="anteprima-formula" hidden><div class="disegno" id="anteprima-disegno"></div></figure>
+        <p id="anteprima-testo" role="status"></p>
+        <p class="hint">È un'anteprima: la correzione vera la compone il programma (<span id="chi-compone">controllo.py leggi</span>) quando registra le risposte.</p>
+        <div class="btns"><button class="save" id="si" type="button">Sì, è così</button><button id="correggo" type="button">Correggo</button></div>
+      </div>
+    </div>
+    <div class="nota">
+      <label for="nota">Nota (facoltativa)</label>
+      <span class="hint" id="nota-hint">Per spiegare la risposta a chi legge il controllo: la nota non entra mai nel testo. Scrivila prima di scegliere la risposta.</span>
+      <textarea id="nota" autocomplete="off"></textarea>
+    </div>
+    <p class="err" id="errsalva" role="alert" hidden></p>
+    <div class="nav"><button id="prev" type="button">← voce prima</button><button id="next" type="button">salta, la riprendo dopo →</button></div>
+  </section>
+  <section id="fine" class="stack" hidden>
+    <h2 style="margin:0;font-size:20px">Riepilogo</h2>
+    <ol class="sum" id="sum"></ol>
+    <p class="err" id="mancano" hidden></p>
+    <p class="done" id="finito" hidden>Ogni voce ha una risposta: il controllo è finito.</p>
+    <button class="save" id="invio" type="button" disabled>Invio</button>
+    <p class="hint" id="esito-invio" role="status"></p>
+  </section>
+</div>
+
+<!-- KaTeX disegna le formule delle voci di formula, in MathML, che il browser mostra senza il foglio di stile di KaTeX -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js" integrity="sha384-XjKyOOlGwcjNTAIQHIpgOno0Hl1YQqzUOEleOLALmuqehneUG+vnGctmUb0ZY0l8" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script type="application/json" id="voci">/*VOCI DEL CONTROLLO*/</script>
+<script>
+// I dati delle voci li scrive controllo.py pagina; i testi entrano sempre con textContent, mai come HTML. Il solo HTML
+// che la pagina inserisce e' la formula che KaTeX genera dal LaTeX del .md (disegna).
+const $ = id => document.getElementById(id);
+const DATI = JSON.parse($("voci").textContent);
+const V = DATI.voci;
+const R = V.map(() => null);
+let i = 0, db = null, pronto = false, scrivendo = false, inviato = false, inAttesa = null;
+$("titolo").textContent = "Controllo · " + DATI.documento;
+document.title = "Controllo · " + DATI.documento;
+
+function attivi() {
+  // i pulsanti che scrivono valgono solo con la base dati pronta e nessuna scrittura in corso
+  const si = pronto && !!db && !scrivendo;
+  ["ok", "no", "descrivo", "salva-descr", "save", "nc", "si"].forEach(id => { $(id).disabled = !si; });
+}
+
+function show() {
+  $("voce").hidden = false; $("fine").hidden = true;
+  const v = V[i], r = R[i];
+  $("prog").textContent = `voce ${i + 1} di ${V.length}`;
+  $("tag").textContent = v.parte + " · " + v.voce;
+  const crop = $("crop"); crop.replaceChildren(); crop.setAttribute("data-vera", "no");
+  $("crop-hint").hidden = !v.immagine;
+  if (v.immagine) {
+    const img = document.createElement("img");
+    img.src = v.immagine; img.alt = "ritaglio della pagina";
+    let vera = false;
+    img.onclick = () => { vera = !vera; crop.setAttribute("data-vera", vera ? "si" : "no"); };
+    // anche da tastiera: il ritaglio si raggiunge con il tasto di tabulazione, e Invio o lo spazio lo allargano
+    img.tabIndex = 0; img.setAttribute("role", "button");
+    img.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); img.onclick(); } };
+    crop.append(img);
+  } else {
+    const p = document.createElement("p");
+    p.textContent = "Il ritaglio non c'è: guarda il punto nel PDF, al posto indicato sotto.";
+    crop.append(p);
+  }
+  // sotto il ritaglio, come e' segnato - il giallo dove leggere, la riga rossa dove guardare - o perche' non lo e', e i
+  // caratteri del punto
+  $("dove").textContent = v.dove || "";
+  $("simbolo").textContent = v.simbolo || "";
+  $("simbolo").hidden = !v.simbolo;
+  $("segno").hidden = !(v.dove || v.simbolo);
+  // le scritte sopra i due testi: una correzione dei giudici porta le sue, che dicono se il .md porta il testo di prima
+  $("md-hint").textContent = v.etichetta_md || "Il .md dice:";
+  $("prop-hint").textContent = v.etichetta_proposta || "Correzione proposta:";
+  $("md-hint").hidden = $("md").hidden = !v.md;
+  // in una voce di formula il testo si mostra a parole, come nella parte D; md resta la forma del .md, che l'anteprima
+  // e le risposte usano dietro
+  $("md").textContent = v.md_parole || v.md || "";
+  $("prop-hint").hidden = $("prop").hidden = !v.proposta;
+  $("prop").textContent = v.proposta_parole || v.proposta || "";
+  // una voce di formula: sopra il testo, e sopra la proposta, la formula disegnata; senza, il solo testo, e una riga
+  // dice perche'
+  const disegni = [disegna($("md-formula"), $("md-disegno"), v.md ? v.latex : null),
+                   disegna($("prop-formula"), $("prop-disegno"), v.proposta ? v.latex_proposta : null)];
+  const manca = disegni.includes("senza katex") ? "senza katex" : disegni.includes("non si disegna") ? "non si disegna" : "";
+  $("senza-disegno").textContent = SENZA_DISEGNO[manca] || "";
+  $("senza-disegno").hidden = !manca;
+  $("where").textContent = v.posto || "";
+  const avvisi = $("avvisi"); avvisi.replaceChildren();
+  (v.avvisi || []).forEach(t => {
+    const p = document.createElement("p");
+    p.textContent = t;
+    avvisi.append(p);
+  });
+  avvisi.hidden = !(v.avvisi && v.avvisi.length);
+  $("chi-compone").textContent = v.codice.startsWith("r:") ? "revisione.py, quando rispondi-pagina registra le risposte" : "controllo.py leggi";
+  $("ask").textContent = v.domanda || "";
+  // un carattere del PDF senza proposta non ha niente da dire corretto: si scrive il simbolo, o si dice che non e' un
+  // carattere del testo
+  const libero = !v.ha_corretto;
+  $("btns").hidden = libero;
+  $("nc").hidden = !libero;
+  // i due tasti: una voce puo' portare i suoi nomi, quando la sua domanda si risponde con «Sì» e «No»
+  $("ok").textContent = v.tasto_ok || "È corretto";
+  $("no").textContent = v.tasto_no || "È sbagliato, riscrivo il testo";
+  // «descrivo il problema» non c'e' dove la domanda si risponde con «Sì» e «No»; che cosa fa lo dice la voce, perche'
+  // cambia da una parte all'altra
+  $("descrivo").hidden = !!v.senza_descrizione;
+  $("descrivo-dice").textContent = v.descrivo_dice || "";
+  $("testo-label").textContent = libero ? "Scrivi il simbolo che vedi" : (v.chiedi || "Scrivi il testo che vedi sulla pagina");
+  // gli apici e i pedici si scrivono solo nel testo di un punto e di una correzione dei giudici: un carattere del PDF e
+  // il campione non li hanno
+  $("livelli").hidden = $("livelli-hint").hidden = !conLivelli(v);
+  const isNo = !!(r && r.esito === "sbagliato");
+  $("no").setAttribute("aria-pressed", isNo ? "true" : "false");
+  $("write").hidden = !(libero || isNo);
+  $("testo").value = isNo ? r.testo : "";
+  // la descrizione gia' data a questa voce si rivede nel suo campo
+  const isDescr = !libero && !!(r && r.esito === "descritto");
+  $("descrivo").setAttribute("aria-pressed", isDescr ? "true" : "false");
+  $("descr").hidden = !isDescr;
+  $("descrizione").value = isDescr ? r.testo : "";
+  $("err-descr").hidden = true;
+  $("nota").value = r && r.nota ? r.nota : "";
+  $("err").hidden = true; $("errsalva").hidden = true;
+  chiudiAnteprima();
+  $("prev").disabled = i === 0;
+  attivi();
+}
+
+const SENZA_DISEGNO = {
+  "senza katex": "La formula disegnata non c'è: KaTeX, che la disegna, non si è caricato. Vale il testo.",
+  "non si disegna": "La formula disegnata non c'è: KaTeX non la sa disegnare. Vale il testo."};
+function disegna(box, dentro, tex) {
+  // la formula in MathML, che il browser mostra da se': innerHTML porta la sola uscita di KaTeX, generata dal LaTeX, mai
+  // il testo della persona. Rende «disegnata», o perche' non lo e'; senza una formula da disegnare, niente
+  box.hidden = true; dentro.replaceChildren();
+  if (!tex) return "";
+  const k = window.katex;
+  if (!k || typeof k.renderToString !== "function") return "senza katex";
+  let uscita;
+  try { uscita = k.renderToString(tex, {output: "mathml", throwOnError: false, displayMode: true}); }
+  catch (e) { return "non si disegna"; }
+  // con throwOnError false una formula che KaTeX non legge torna come il suo LaTeX in rosso, con la classe katex-error
+  if (typeof uscita !== "string" || !uscita || uscita.includes("katex-error")) return "non si disegna";
+  dentro.innerHTML = uscita; box.hidden = false;
+  return "disegnata";
+}
+
+function conLivelli(v) { return v.codice.startsWith("p:") || v.codice.startsWith("r:"); }
+
+function prossima() {
+  let k = R.findIndex((r, j) => j > i && r === null);
+  if (k < 0) k = R.findIndex(r => r === null);
+  if (k >= 0) { i = k; show(); } else fine();
+}
+
+function pill(r) {
+  const s = document.createElement("span");
+  if (!r) { s.className = "pill p-miss"; s.textContent = "senza risposta"; }
+  else if (r.esito === "corretto") { s.className = "pill p-ok"; s.textContent = "corretto"; }
+  else if (r.esito === "commento") { s.className = "pill p-no"; s.textContent = "commento"; }
+  else if (r.esito === "descritto") { s.className = "pill p-no"; s.textContent = "problema descritto"; }
+  else { s.className = "pill p-no"; s.textContent = "da correggere"; }
+  return s;
+}
+
+function fine() {
+  $("voce").hidden = true; $("fine").hidden = false;
+  $("prog").textContent = "fine del giro";
+  const sum = $("sum"); sum.replaceChildren();
+  V.forEach((v, k) => {
+    const r = R[k], li = document.createElement("li");
+    li.append(pill(r), document.createTextNode(v.voce + (v.md ? " «" + (v.md_parole || v.md) + "»" : "")));
+    if (r && r.esito === "descritto") li.append(document.createTextNode(" → il problema: «" + r.testo + "»"));
+    else if (r && r.esito !== "corretto") li.append(document.createTextNode(" → «" + r.testo + "»"));
+    if (r && r.nota) li.append(document.createTextNode(" · nota, fuori dal testo: «" + r.nota + "»"));
+    li.append(document.createTextNode(" · "));
+    const a = document.createElement("a");
+    a.href = "#"; a.textContent = "rivedi";
+    a.onclick = e => { e.preventDefault(); i = k; show(); };
+    li.append(a);
+    sum.append(li);
+  });
+  const m = R.filter(r => r === null).length;
+  $("mancano").hidden = !m;
+  $("mancano").textContent = m ? `Mancano ${m} risposte: il controllo non è finito.` : "";
+  $("finito").hidden = !!m;
+  $("invio").disabled = m > 0 || inviato;
+}
+
+const attesa = ms => new Promise(f => setTimeout(f, ms));
+
+async function salva(esito, testo) {
+  const v = V[i], k = i;
+  scrivendo = true; attivi(); $("errsalva").hidden = true;
+  // la nota sta in un campo suo: il testo della correzione e' il solo «testo», su una riga
+  const nota = $("nota").value.trim();
+  const corpo = { codice: v.codice, esito, testo, nota, quando: new Date().toISOString() };
+  try {
+    try {
+      await db.doc("risposte/" + v.id).set(corpo);
+    } catch (e) {
+      // un intoppo passeggero della piattaforma si riprova una volta; il resto si dice sulla voce
+      if (!e || e.code !== "unavailable") throw e;
+      await attesa(400 + Math.random() * 600);
+      await db.doc("risposte/" + v.id).set(corpo);
+    }
+  } catch (e) {
+    scrivendo = false; attivi();
+    $("errsalva").textContent = "La risposta non si è salvata" + (e && e.code ? ` (${e.code})` : "") +
+      ": la voce resta senza risposta. Riprova.";
+    $("errsalva").hidden = false;
+    return;
+  }
+  // una risposta nuova, anche a una voce rivista, chiede un invio nuovo
+  scrivendo = false; inviato = false;
+  R[k] = { esito, testo, nota };
+  prossima();
+}
+
+$("ok").onclick = () => salva("corretto", "");
+$("no").onclick = () => {
+  $("descrivo").setAttribute("aria-pressed", "false"); $("descr").hidden = true;
+  $("no").setAttribute("aria-pressed", "true"); $("write").hidden = false; $("testo").focus();
+};
+// «È sbagliato, descrivo il problema»: la persona dice che cosa non va, senza riscrivere il testo. La descrizione e'
+// obbligatoria, su una riga come il testo; non c'e' anteprima, perche' nel .md non entra niente
+$("descrivo").onclick = () => {
+  $("no").setAttribute("aria-pressed", "false"); $("write").hidden = true; chiudiAnteprima();
+  $("descrivo").setAttribute("aria-pressed", "true"); $("descr").hidden = false; $("descrizione").focus();
+};
+$("salva-descr").onclick = () => {
+  const t = $("descrizione").value.trim();
+  if (!t) {
+    $("err-descr").textContent = "Scrivi che cosa non va: senza la descrizione la risposta non si registra.";
+    $("err-descr").hidden = false; return;
+  }
+  $("err-descr").hidden = true;
+  salva("descritto", t);
+};
+// La stessa traduzione di livelli_nel_md in controllo.py, che scrive la correzione: gli apici e i pedici scritti a
+// parole, «T[apice 4]», «Q[pedice c]», nella forma del .md, in LaTeX in una formula e nel testo con i caratteri di
+// Unicode delle tabelle che la pagina riceve, o con una formula dove un carattere non ne ha uno. La prova confronta le
+// due sugli stessi esempi, messaggi compresi.
+const LIVELLO = /\[(apice|pedice) ?/iy;
+function livelli(t, i, livello, da) {
+  let nodi = [], buf = "";
+  while (i < t.length) {
+    LIVELLO.lastIndex = i;
+    const m = LIVELLO.exec(t);
+    if (m) {
+      if (buf) { nodi.push(buf); buf = ""; }
+      const l = m[1].toLowerCase(), [figli, j] = livelli(t, i + m[0].length, l, i);
+      nodi.push([l, figli]); i = j; continue;
+    }
+    const c = t[i];
+    if (livello && c === "]") {
+      if (buf) nodi.push(buf);
+      if (nodi.length && typeof nodi[0] === "string") nodi[0] = nodi[0].trimStart();
+      if (nodi.length && typeof nodi[nodi.length - 1] === "string") nodi[nodi.length - 1] = nodi[nodi.length - 1].trimEnd();
+      // il trattino corto fra due cifre e' quello lungo degli intervalli, come in livelli_nel_md
+      nodi = nodi.filter(n => n !== "").map(n => typeof n === "string" ? n.replace(/(?<=[0-9])-(?=[0-9])/g, "–") : n);
+      if (!nodi.length) throw new Error(`«[${livello}]» e' vuoto: fra «[${livello} » e «]» va cio' che si vede in ${livello}`);
+      return [nodi, i + 1];
+    }
+    if (livello && "$[{}".includes(c))
+      throw new Error(`dentro «[${livello} …]» «${c}» non vale: si scrive cio' che si vede, e un apice o un pedice ` +
+        "dentro un altro con «[apice …]» o «[pedice …]»");
+    buf += c; i++;
+  }
+  if (livello) throw new Error(`«${t.slice(da)}» non si chiude: manca la «]» in fondo`);
+  if (buf) nodi.push(buf);
+  return [nodi, i];
+}
+function inUnicode(tratto, livello) {
+  const tab = DATI.nel_testo[livello], ha = c => Object.prototype.hasOwnProperty.call(tab, c);
+  if (!tratto || ![...tratto.replace(/,/g, "")].every(ha)) return null;
+  if (tratto.includes(",") && !(livello === "apice" && /^[a-z](?:,[a-z])+$/.test(tratto))) return null;
+  return [...tratto].map(c => ha(c) ? tab[c] : c).join("");
+}
+function scritti(nodi, inFormula) {
+  return nodi.map(n => {
+    if (typeof n === "string") return n;
+    const [livello, figli] = n, segno = livello === "apice" ? "^" : "_";
+    if (inFormula) return segno + "{" + scritti(figli, true) + "}";
+    const u = figli.every(f => typeof f === "string") ? inUnicode(figli.join(""), livello) : null;
+    return u !== null ? u : "$" + segno + "{" + scritti(figli, true) + "}$";
+  }).join("");
+}
+function nelMd(t, inFormula) {
+  try { return { testo: scritti(livelli(t, 0, null, 0)[0], inFormula), errore: "" }; }
+  catch (e) { return { testo: null, errore: e.message }; }
+}
+
+function anteprima(v, t, disegnata) {
+  // cio' che la risposta portera', come la persona lo legge: un punto con il testo al posto del pezzo, nel tratto della
+  // riga del .md che la voce porta, con gli apici e i pedici gia' nella forma del .md; un carattere del PDF per tutto
+  // il documento; nel campione la frase scritta
+  if (v.codice.startsWith("s:")) return `Il carattere vale «${t}» in tutto il documento.`;
+  // nel campione la correzione la costruisce verifica.py (correzione_della_riga): cambia nel .md le sole parole diverse
+  // dalla frase mostrata; un pezzo della frase la fa uscire dal campione; se la correzione non e' sicura la voce torna;
+  // in una formula, in una riga di tabella o in una chiusura dei giudici il .md non cambia, e la voce resta un errore
+  if (v.codice.startsWith("c:")) return `Si registra la frase che hai scritto: «${t}». In una frase di testo nel .md ` +
+    "cambiano solo le parole diverse da quelle della frase mostrata, e se il programma non può farlo con sicurezza " +
+    "la voce ti torna; se hai scritto solo un pezzo della frase, la frase esce dal campione; in una formula a sé, in una " +
+    "riga di tabella o in una chiusura dei giudici il .md non cambia da sé, e la voce resta un errore da correggere.";
+  // una correzione dei giudici: in una formula il testo resta nella forma che si legge, come il pezzo mostrato, e il
+  // LaTeX lo scrive revisione.py; una correzione gia' entrata non cambia il .md, che si cambia annullandola
+  if (v.codice.startsWith("r:")) {
+    const scritto = v.in_formula ? t : nelMd(t, false).testo;
+    if (v.tipo !== "proposta")
+      return `Si registra che sulla pagina leggi «${scritto}»: la correzione dei giudici resta nel .md finché non la si ` +
+        "annulla, con revisione.py annulla.";
+    const a = v.intorno;
+    return `Al posto di «${v.md}» entrerà «${scritto}»` + (a ? `: «${a.prima}${scritto}${a.dopo}»` : ".") +
+      " Se è il testo che il .md porta già, il .md resta com'è.";
+  }
+  // una voce di formula mostrata a parole: il testo della persona nel tratto della riga a parole; sopra, se si
+  // disegna, la formula che verra'
+  if (typeof v.md_parole === "string") {
+    const a = v.intorno_parole;
+    return (disegnata ? "A parole: «" : "Nel .md diventerà, a parole: «") + (a ? a.prima + t + a.dopo : t) + "»";
+  }
+  const a = v.intorno, md = nelMd(t, !!v.in_formula).testo;
+  return (disegnata ? "Come si scrive nel .md: «" : "Nel .md diventerà: «") + (a ? a.prima + md + a.dopo : md) + "»";
+}
+
+function formulaDopo(v, t) {
+  // il LaTeX della formula che la risposta portera', da disegnare nell'anteprima: in un punto il testo della persona
+  // nella sua formula, fra il LaTeX che gli sta attorno; in una correzione dei giudici da approvare la formula intera
+  const scritto = nelMd(t, true).testo;
+  if (scritto === null) return null;
+  if (v.codice.startsWith("p:") && v.formula_attorno) return v.formula_attorno.prima + scritto + v.formula_attorno.dopo;
+  if (v.codice.startsWith("r:") && v.latex && v.tipo === "proposta") return scritto;
+  return null;
+}
+
+function mostraAnteprima(v, t) {
+  const disegnata = disegna($("anteprima-formula"), $("anteprima-disegno"), formulaDopo(v, t)) === "disegnata";
+  $("anteprima-titolo").textContent = disegnata ? (v.codice.startsWith("r:") ? "Entrerà:" : "Nel .md diventerà:") : "";
+  $("anteprima-titolo").hidden = !disegnata;
+  $("anteprima-testo").textContent = anteprima(v, t, disegnata);
+}
+
+function avvolgi(livello) {
+  // il tratto scelto nel campo va fra «[apice » e «]»; senza un tratto scelto la pagina scrive le due parti al cursore,
+  // e il cursore resta fra loro, dove si scrive
+  const f = $("testo"), apre = `[${livello} `;
+  const a = typeof f.selectionStart === "number" ? f.selectionStart : f.value.length;
+  const b = typeof f.selectionEnd === "number" ? f.selectionEnd : a;
+  const scelto = f.value.slice(a, b);
+  f.value = f.value.slice(0, a) + apre + scelto + "]" + f.value.slice(b);
+  const k = scelto ? a + apre.length + scelto.length + 1 : a + apre.length;
+  f.focus();
+  if (typeof f.setSelectionRange === "function") f.setSelectionRange(k, k);
+  if (inAttesa !== null) chiudiAnteprima();
+}
+$("apice").onclick = () => avvolgi("apice");
+$("pedice").onclick = () => avvolgi("pedice");
+// premere il pulsante non toglie al campo il tratto scelto
+$("apice").onmousedown = $("pedice").onmousedown = e => e.preventDefault();
+
+function chiudiAnteprima() { inAttesa = null; $("anteprima").hidden = true; $("save").hidden = false; }
+
+$("save").onclick = () => {
+  const t = $("testo").value.trim();
+  if (!t) {
+    $("err").textContent = V[i].ha_corretto ? `Scrivi il testo, oppure scegli «${$("ok").textContent}».`
+      : "Scrivi il simbolo, oppure scegli «Non è un carattere del testo».";
+    $("err").hidden = false; return;
+  }
+  // un apice o un pedice a parole che non si legge si dice qui, come lo direbbe il programma, e non si salva
+  const letto = conLivelli(V[i]) ? nelMd(t, !!V[i].in_formula) : { errore: "" };
+  if (letto.errore) { $("err").textContent = letto.errore + "."; $("err").hidden = false; return; }
+  // la risposta non si salva ancora: la persona vede prima che cosa entrerà, e la conferma con «Sì, è così»
+  $("err").hidden = true;
+  inAttesa = t;
+  mostraAnteprima(V[i], t);
+  $("anteprima").hidden = false; $("save").hidden = true;
+  attivi(); $("si").focus();
+};
+$("si").onclick = () => { if (inAttesa !== null) salva("sbagliato", inAttesa); };
+$("correggo").onclick = () => { chiudiAnteprima(); $("testo").focus(); };
+// un testo cambiato dopo l'anteprima non e' piu' quello mostrato: l'anteprima si chiude, e si rifa' con il pulsante
+$("testo").oninput = () => { if (inAttesa !== null) chiudiAnteprima(); };
+$("invio").onclick = async () => {
+  // l'invio porta alla sessione che ha pubblicato la pagina un commento: e' lui che la sveglia, e la sessione rilegge
+  // le risposte salvate nella base dati
+  const e = $("esito-invio"), b = $("invio");
+  b.disabled = true; e.className = "hint"; e.textContent = "Invio…";
+  const fallito = motivo => {
+    e.className = "err"; e.textContent = `Non inviato (${motivo}): scrivi «fatto» in chat.`; b.disabled = false;
+  };
+  let c = null;
+  try {
+    c = window.claude && typeof window.claude.use === "function" ? await window.claude.use("comments") : null;
+  } catch (err) { c = null; }
+  if (!c) { fallito("i commenti non sono disponibili qui"); return; }
+  let stato;
+  try { stato = await c.canSendToClaude(); } catch (err) { stato = (err && err.code) || "errore"; }
+  if (stato !== "available") { fallito(stato); return; }
+  const n = R.filter(r => r !== null).length;
+  const text = `CONTROLLO FINITO: ${DATI.documento}, ${n} risposte salvate. Rileggi la raccolta «risposte» e ` +
+    "registrale con controllo.py rispondi-pagina.";
+  try {
+    await c.sendToClaude({ anchor: await c.anchorFor($("fine")), text });
+  } catch (err) { fallito((err && err.code) || "errore"); return; }
+  inviato = true;
+  e.textContent = "Inviato. La sessione registra le risposte: puoi chiudere la pagina.";
+};
+$("nc").onclick = () => salva("commento", "non è un carattere del testo");
+$("prev").onclick = () => { if (i > 0) { i--; show(); } };
+$("next").onclick = () => {
+  const k = R.findIndex((r, j) => j > i && r === null);
+  if (k >= 0) { i = k; show(); } else fine();
+};
+
+function avvisa(testo) { $("avviso").textContent = testo; $("avviso").hidden = false; }
+
+async function avvia() {
+  if (!V.length) {
+    $("prog").textContent = "";
+    avvisa("Non ci sono voci da guardare: il controllo non ha domande aperte.");
+    return;
+  }
+  show();
+  try {
+    db = window.claude && typeof window.claude.use === "function" ? await window.claude.use("db") : null;
+  } catch (e) { db = null; }
+  pronto = true;
+  if (!db) {
+    avvisa("Le risposte non si possono salvare da qui: apri la pagina su claude.ai, dove è pubblicata.");
+    attivi();
+    return;
+  }
+  // all'apertura si riprendono le risposte gia' date: quelle voci si saltano
+  try {
+    const snap = await db.collection("risposte").get();
+    snap.docs.forEach(d => {
+      const x = d.exists ? d.data() : null;
+      if (!x) return;
+      const k = V.findIndex(v => v.codice === x.codice);
+      if (k >= 0 && ["corretto", "sbagliato", "descritto", "commento"].includes(x.esito))
+        R[k] = { esito: x.esito, testo: typeof x.testo === "string" ? x.testo : "",
+                 nota: typeof x.nota === "string" ? x.nota : "" };
+    });
+  } catch (e) {
+    avvisa("Le risposte già date non si sono potute leggere" + (e && e.code ? ` (${e.code})` : "") +
+      ": le voci ripartono dalla prima.");
+  }
+  i = 0;
+  if (R[0] !== null) prossima(); else show();
+}
+avvia();
+</script>
