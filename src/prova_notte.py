@@ -13,8 +13,9 @@ Poi le prove sul giro della notte, sempre con i passi sostituiti, cosi' che ness
 parta: una cartella rotta non ferma le altre ne' il riepilogo; --solo si scrive come dice l'uso, e
 lavora la sola cartella nominata; un secondo giro dello stesso giorno non cancella il riepilogo del
 primo; --solo con un nome che non c'e' lo dice ed esce con 1; uno stato della verifica rotto, nelle sue
-nove forme, va fra gli errori; un PDF sciolto che non si sposta va fra gli errori senza doppioni; una
-barra di avanzamento non sposta le colonne della tabella, e la durata conta i giorni. E due prove
+forme, va fra gli errori; un PDF sciolto che non si sposta va fra gli errori senza doppioni; una
+barra di avanzamento non sposta le colonne della tabella, e la durata conta i giorni; la stima
+dell'errore che sfugge conta anche gli errori corretti dopo, e dice chi ha guardato. E due prove
 sulle funzioni: il limite dell'errore su un archivio grande, e la forma dello stato che verifica.py
 scrive.
 
@@ -236,6 +237,27 @@ with tempfile.TemporaryDirectory() as t:
     if not bene:
         print("      " + testo[-400:])
 
+# e quelli che la persona ha trovato e corretto; e dice quante voci ha guardato l'assistente, nelle due parti del campione
+with tempfile.TemporaryDirectory() as t:
+    lavoro = Path(t) / "lavoro"
+    cartelle(lavoro)
+    shutil.rmtree(lavoro / "a-rotto")
+    (lavoro / "b-buono" / "_raw" / "stato-verifica.json").write_text(json.dumps(
+        {"riga": "verificato", "campione": {"estratti": 60, "rivisti": 60, "errori": 0, "corretti": 1, "corretti_dalla_persona": 3, "dall_assistente": 20,
+                                            "giudici_estratti": 10, "giudici_rivisti": 10, "giudici_corretti_dalla_persona": 2, "giudici_dall_assistente": 4}}), encoding="utf-8")
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("VERBATIMD_")}
+    env.update(VERBATIMD_LAVORO=str(lavoro))
+    r = subprocess.run([sys.executable, "-I", "-B", "-c", GUIDA_NOTTE, str(QUI), str(lavoro)], capture_output=True, env=env)
+    f = riepilogo(lavoro)
+    testo = f.read_text(encoding="utf-8") if f.exists() else ""
+    bene = (r.returncode == 0 and "Elementi confermati rivisti: 60 (20 dall'assistente, 40 da una persona); errori trovati: 4 (di cui 1 corretti poi con una "
+            "regola generale, 3 corretti poi dalla persona). " in testo and "sotto il 14.61%" in testo
+            and "Chiusure dei giudici del campione riviste: 10 di 10 (4 dall'assistente, 6 da una persona); errori trovati: 2 (di cui 2 corretti poi dalla persona)." in testo)
+    ESITI.append(bene)
+    print(("ok    " if bene else "FALLITA ") + "la stima dell'errore che sfugge conta anche gli errori che la persona ha trovato e corretto, e dice quante voci ha guardato l'assistente")
+    if not bene:
+        print("      " + testo[-700:])
+
 # le chiusure dei giudici del campione si contano a parte: la stima dell'errore che sfugge alle letture resta sugli
 # elementi confermati, e le chiusure dei giudici hanno la loro
 with tempfile.TemporaryDirectory() as t:
@@ -449,7 +471,11 @@ for stato_rotto, che in ("[]", "non e' un oggetto"), ('{"campione": []}', "campi
         ('{"campione": {"rivisti": 2, "errori": 0, "corretti": 5}}', "i corretti superano i rivisti"), \
         ('{"campione": {"rivisti": 3.5}}', "un conteggio ha i decimali"), ('{"campione": {"rivisti": true}}', "un conteggio e' un vero"), \
         ('{"campione": {"giudici_rivisti": 1, "giudici_errori": 2}}', "gli errori dei giudici superano le loro riviste"), \
-        ('{"campione": {"giudici_estratti": "10"}}', "un conteggio dei giudici e' un testo"):
+        ('{"campione": {"giudici_estratti": "10"}}', "un conteggio dei giudici e' un testo"), \
+        ('{"campione": {"rivisti": 1, "dall_assistente": 2}}', "le voci dell'assistente superano le riviste"), \
+        ('{"campione": {"giudici_rivisti": 1, "giudici_dall_assistente": 2}}', "le voci dell'assistente superano le riviste dei giudici"), \
+        ('{"campione": {"rivisti": 2, "errori": 1, "corretti_dalla_persona": 2}}', "gli errori, con quelli corretti dalla persona, superano i rivisti"), \
+        ('{"rilettura": []}', "rilettura non e' un oggetto"), ('{"rilettura": {"letti": "3"}}', "un conteggio della rilettura e' un testo"):
     with tempfile.TemporaryDirectory() as t:
         lavoro = Path(t) / "lavoro"
         cartelle(lavoro)
@@ -485,7 +511,13 @@ GUIDA_APERTO = GUIDA_NOTTE.replace("import notte", "import notte, pathlib" + chr
     + "def rinomina(self, d):" + chr(10)
     + "    if self.name == 'sciolto.pdf': raise PermissionError('aperto in un altro programma')" + chr(10)
     + "    return _rinomina(self, d)" + chr(10)
-    + "pathlib.Path.rename = rinomina")
+    + "pathlib.Path.rename = rinomina" + chr(10)
+    + "_togli = pathlib.Path.rmdir" + chr(10)
+    + "def togli(self, volte=[]):" + chr(10)
+    + "    volte.append(1)" + chr(10)
+    + "    if len(volte) == 1: raise PermissionError('la cartella vuota si rifiuta una volta')" + chr(10)
+    + "    return _togli(self)" + chr(10)
+    + "pathlib.Path.rmdir = togli")
 with tempfile.TemporaryDirectory() as t:
     lavoro = Path(t) / "lavoro"
     cartelle(lavoro)
@@ -496,10 +528,13 @@ with tempfile.TemporaryDirectory() as t:
     r = subprocess.run([sys.executable, "-I", "-B", "-c", GUIDA_APERTO, str(QUI), str(lavoro)], capture_output=True, env=env)
     f = riepilogo(lavoro)
     testo = f.read_text(encoding="utf-8") if f.exists() else ""
+    # la notte dopo l'altro programma lo tiene per un istante solo
+    r2 = subprocess.run([sys.executable, "-I", "-B", "-c", GUIDA_APERTO.replace("if self.name == 'sciolto.pdf':", "if self.name == 'sciolto.pdf' and not sys.argv[3:] and not sys.argv.append(1):"),
+                         str(QUI), str(lavoro)], capture_output=True, env=env)
     bene = (r.returncode == 0 and "sciolto.pdf`: non si mette nella sua cartella" in testo and "| b-buono | verifica |" in testo
-            and (lavoro / "sciolto.pdf").exists() and not (lavoro / "sciolto").exists())
+            and r2.returncode == 0 and (lavoro / "sciolto" / "sciolto.pdf").exists() and not (lavoro / "sciolto.pdf").exists())
     ESITI.append(bene)
-    print(("ok    " if bene else "FALLITA ") + "un PDF sciolto che non si sposta va fra gli errori, senza doppioni, e la notte prosegue")
+    print(("ok    " if bene else "FALLITA ") + "un PDF sciolto che non si sposta va fra gli errori, senza doppioni, e la notte prosegue; tenuto per un istante solo, si sposta")
     if not bene:
         print("      uscita " + str(r.returncode) + "; " + (r.stdout + r.stderr).decode("utf-8", "replace").strip()[-600:])
 

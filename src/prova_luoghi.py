@@ -15,7 +15,10 @@ l'installazione del Python che gira.
 
 In coda lancia le prove degli altri programmi, src/prova_*.py, ognuna nel suo processo: cosi' chi lancia
 questo file - una persona o un'azione automatica - fa girare tutte le prove dei programmi con un comando
-solo. Le lancia con -B, perche' la prova dell'installazione non scrive accanto ai programmi.
+solo. Le lancia con -B, perche' la prova dell'installazione non scrive accanto ai programmi. Ne tiene in corso
+alcune insieme, le piu' lunghe per prime, e di ognuna che finisce scrive una riga con quante ne mancano: in fila
+durano piu' di dieci minuti, e un terminale che tace a lungo a chi installa sembra fermo. Di una prova che cade
+scrive anche tutto cio' che ha detto; di una che passa la sola ultima riga.
 
 Una prova di questo file che cade lo dice con una riga «FALLITA», come le prove degli altri programmi.
 L'ultima riga dice l'esito di tutto, ed e' quella che il README fa leggere a chi installa:
@@ -32,17 +35,28 @@ prima di lanciare niente, con 2 e una riga «PROVE - » che dice perche'.
 Uso:  python -I -B prova_luoghi.py                      esce con 1 se una prova non passa, sua o di un altro programma
       python -I -B prova_luoghi.py --solo <nome> ...    le sole prove nominate
 """
+import io
 import json
+import locale
 import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
+import tokenize
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 ESITI = []
+# quante prove insieme: la meta' dei processori, perche' chi installa sta usando il computer, e otto al piu'
+INSIEME = max(2, min(8, (os.cpu_count() or 2) // 2))
+# una prova bloccata non deve bloccare il giro. Il tetto e' largo: insieme alle altre, su un computer lento, la piu' lunga ne usa una buona parte
+TETTO = 1800
+# ogni quanti secondi il giro dice che cosa sta facendo, se intanto non finisce niente
+OGNI = 30
 # prova_errori.py non e' la prova di un programma: e' la prova con gli errori inseriti (METODO X3), che vuole i PDF
 # del corpus e MinerU, e gira sulla postazione di chi usa
 ESCLUSE = {Path(__file__).name, "prova_errori.py"}
@@ -249,19 +263,92 @@ prova("l'ambiente di MinerU porta la cartella dichiarata e le tre impostazioni",
       "ambiente di MinerU: HF_HUB_OFFLINE=1 MINERU_HOME=" + A + " MINERU_TELEMETRY_DISABLED=1 PYTHONIOENCODING=utf-8",
       voci={"mineru_home": A})
 
+
+
+def rifiutate_da_un_python_vecchio(sorgente: bytes) -> list[int]:
+    """Le righe di un programma con una f-string che Python prima della 3.12 rifiuta: fra le graffe una barra rovescia, un commento, o le virgolette che la aprono; o un a capo, in una di una
+    riga sola. Un programma che ne ha una non parte, e con lui chi lo importa; e il Python di MinerU puo' essere piu' vecchio di quello che lancia questa prova."""
+    if sys.version_info < (3, 12):   # lui le rifiuta da se'
+        try:
+            compile(sorgente, "programma", "exec")
+        except SyntaxError as e:
+            return [e.lineno or 0]
+        return []
+    out, aperte = [], []   # di ogni f-string aperta le virgolette, e quante graffe
+    for x in tokenize.tokenize(io.BytesIO(sorgente).readline):
+        nome = tokenize.tok_name[x.type]
+        if nome == "FSTRING_START":
+            segno = x.string.lstrip("rRfFbB")
+            out += [x.start[0]] if any(graffe and di_fuori in segno for di_fuori, graffe in aperte) else []
+            aperte.append([segno, 0])
+        elif nome == "FSTRING_END":
+            aperte.pop()
+        elif aperte and x.string in ("{", "}") and nome == "OP":
+            aperte[-1][1] += 1 if x.string == "{" else -1
+        else:   # di ogni f-string che gli sta intorno questo e' fra le graffe, anche se sta in un'altra dentro di lei; il testo di una f-string e' fra le graffe delle sole di fuori
+            intorno = [di_fuori for di_fuori, graffe in (aperte[:-1] if nome == "FSTRING_MIDDLE" else aperte) if graffe]
+            if intorno and ("\\" in x.string or nome == "COMMENT" or any(di_fuori in x.string or len(di_fuori) == 1 and nome in ("NL", "NEWLINE") for di_fuori in intorno)):
+                out.append(x.start[0])
+    return out
+
+
 if I_LUOGHI:
+    male = {f.name: x for f in sorted(QUI.glob("*.py")) if (x := rifiutate_da_un_python_vecchio(f.read_bytes()))}
+    ne_vede = [bool(rifiutate_da_un_python_vecchio(x.encode())) for x in (
+        "x = f\"{'\\n'.join(y)}\"\n", "x = f\"{', '.join(f'{a}\\n' for a in y)}\"\n", "x = f\"{f'{b[\"c\"]}'}\"\n", 'x = f"""{ """a""" }"""\n', "x = f\"{a} {b['c']!r:>{n}}\\n\"\n", "x = f\"\"\"{f'{a}' + \"b\"}\"\"\"\n")] == [True] * 4 + [False] * 2
+    ESITI.append(not male and ne_vede)
+    print(("ok      " if ESITI[-1] else "FALLITA ") + "nessun programma ha una f-string che Python prima della 3.12 rifiuta" + ("" if ESITI[-1] else f"\n      {male or 'la prova non le riconosce'}"), flush=True)
     print(f"PROVE DEI LUOGHI: {sum(ESITI)} su {len(ESITI)} passate", flush=True)
 
-# le prove degli altri programmi, ognuna nel suo processo, perche' un errore di una non fermi le altre
-cadute = []
-for p in DA_LANCIARE:
-    # un tetto di tempo: una prova bloccata non deve bloccare il giro, anche sul remoto
+def in_testo(b: bytes) -> str:
+    """Cio' che una prova ha scritto: in UTF-8, o nella codifica della macchina se la prova non ne dichiara una."""
     try:
-        r = subprocess.run([sys.executable, "-I", "-B", str(p)], timeout=600)
-        if r.returncode != 0:
-            cadute.append(p.name)
-    except subprocess.TimeoutExpired:
-        cadute.append(p.name + " (oltre 600 secondi)")
+        return b.decode("utf-8")
+    except UnicodeDecodeError:
+        return b.decode(locale.getpreferredencoding(False), "replace")
+
+
+def lancia_la_prova(p: Path) -> tuple[str, str, float]:
+    """Il nome con cui la prova che cade si dice, niente se passa; cio' che ha scritto; e quanto e' durata."""
+    da = time.monotonic()
+    # in un file, e non in un tubo: un tubo lo tiene aperto anche un processo che la prova ha lanciato, e oltre il tetto il giro aspetterebbe la sua fine
+    with tempfile.TemporaryFile() as uscita:
+        try:
+            caduta = "" if subprocess.run([sys.executable, "-I", "-B", str(p)], stdout=uscita, stderr=subprocess.STDOUT, timeout=TETTO).returncode == 0 else p.name
+        except subprocess.TimeoutExpired:
+            caduta = f"{p.name} (oltre {TETTO} secondi)"
+        uscita.seek(0)
+        scritto = uscita.read()
+    return caduta, in_testo(scritto).rstrip(), time.monotonic() - da
+
+
+def durata(secondi: float) -> str:
+    return f"{secondi:.0f} s" if secondi < 90 else f"{secondi / 60:.0f} min"
+
+
+# le prove degli altri programmi, ognuna nel suo processo, perche' un errore di una non fermi le altre
+esito_di = {}
+if DA_LANCIARE:
+    # come gli altri programmi: cio' che una prova ha scritto si rilegge com'era anche se l'uscita va in un file
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    print(f"Prove degli altri programmi: {len(DA_LANCIARE)} file, fino a {INSIEME} insieme. Dura qualche minuto: ogni riga e' una prova finita, "
+          "e l'ultima riga di tutte dice l'esito.", flush=True)
+    with ThreadPoolExecutor(INSIEME) as gruppo:
+        # il file piu' lungo e', di solito, la prova che dura di piu': per ultima terrebbe il giro ad aspettare lei sola
+        in_corso = {gruppo.submit(lancia_la_prova, p): p for p in sorted(DA_LANCIARE, key=lambda p: (-p.stat().st_size, p.name))}
+        inizio = time.monotonic()
+        while in_corso:
+            finite, _ = wait(in_corso, timeout=OGNI, return_when=FIRST_COMPLETED)
+            if not finite:
+                ora = [nome_scelto(p) for f, p in in_corso.items() if f.running()]
+                print(f"  ... {durata(time.monotonic() - inizio)}: finite {len(esito_di)} di {len(DA_LANCIARE)}, in corso {', '.join(ora)}", flush=True)
+            for f in finite:
+                p = in_corso.pop(f)
+                esito_di[p], scritto, secondi = f.result()
+                detto = scritto.splitlines()[-1].strip() if scritto else ""
+                print(f"  {len(esito_di)} di {len(DA_LANCIARE)} - {nome_scelto(p)}, {durata(secondi)}: "
+                      + (f"CADUTA\n{scritto}" if esito_di[p] else detto or "passata"), flush=True)
+cadute = [esito_di[p] for p in DA_LANCIARE if esito_di[p]]
 if DA_LANCIARE or not SOLO:
     print(f"PROVE DEGLI ALTRI PROGRAMMI: {len(DA_LANCIARE) - len(cadute)} file su {len(DA_LANCIARE)} passati"
           + (f"; non passati: {', '.join(cadute)}" if cadute else "")

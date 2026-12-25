@@ -1165,7 +1165,10 @@ def solo_sosia(prima: str, dopo: str) -> bool:
 
 
 # i segni che cambiano un valore: un «md ok» con uno di loro solo nel testo del PDF non chiude il punto
-SEGNI_DI_VALORE = "".join(sorted(V.SEGNI_CHIAVE)) + "−–-%‰°′″"
+SEGNI_DI_VALORE = "".join(sorted(V.SEGNI_CHIAVE)) + "−–-%‰°′″‴/·~"
+# lo stesso segno scritto in modi diversi, anche con un comando
+UN_SEGNO = str.maketrans({"−": "-", "–": "-", "‐": "-", "∼": "~", "˜": "~", "⋅": "·", "∙": "·", "•": "·", "⁄": "/", "∕": "/", "'": "′", "’": "′", "″": "′′", "‴": "′′′", '"': "′′", "”": "′′", "“": "′′", "º": "°", "˚": "°"})
+COMANDI_DI_SEGNO = re.compile(r"\\(sim|cdot|prime|circ|degree)(?![A-Za-z])")
 
 
 def coppie_della_nota(nota: str) -> list[tuple[str, str]]:
@@ -1181,13 +1184,17 @@ def pezzi_solo_pdf(nota: str) -> list[str]:
     return re.findall(r"solo nel PDF: '(.*?)'(?=\s+solo nel \.md: |\s*$|\s+solo nel PDF|[;,)])", nota, re.S)
 
 
+def segni_uguali(testo: str) -> str:
+    """Un testo con ogni segno in un modo solo: i trattini e i meno, la tilde, il punto in mezzo, la barra, il grado, il primo, e il secondo, che vale due primi anche con le virgolette."""
+    return COMANDI_DI_SEGNO.sub(lambda m: {"sim": "~", "cdot": "·", "prime": "′", "circ": "°", "degree": "°"}[m[1]], testo).translate(UN_SEGNO)
+
+
 def letto_dai_giudici(pezzo: str, lettura: str) -> bool:
     """Un pezzo con lettere o cifre si cerca fra le lettere e cifre della lettura; un pezzo di soli segni (un meno)
-    si cerca com'e', con i trattini e i meno resi uguali."""
+    si cerca com'e', in qualunque modo sia scritto (segni_uguali)."""
     if re.search(r"\w", pezzo):
         return firma(pezzo)[0] in firma(lettura)[0]
-    uguali = str.maketrans({"−": "-", "–": "-", "‐": "-"})
-    return pezzo.translate(uguali) in lettura.translate(uguali)
+    return segni_uguali(pezzo) in segni_uguali(lettura)
 
 
 def volte_letto(pezzo: str, testo: str) -> int:
@@ -1195,8 +1202,7 @@ def volte_letto(pezzo: str, testo: str) -> int:
     if re.search(r"\w", pezzo):
         cerca, dove = firma(pezzo)[0], firma(testo)[0]
     else:
-        uguali = str.maketrans({"−": "-", "–": "-", "‐": "-"})
-        cerca, dove = pezzo.translate(uguali), testo.translate(uguali)
+        cerca, dove = segni_uguali(pezzo), segni_uguali(testo)
     return dove.count(cerca) if cerca else 0
 
 

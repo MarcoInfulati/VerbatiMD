@@ -10,9 +10,9 @@ una regola fissa della verifica; dove la regola aspetta - accanto alla proposta 
 la verifica non confronta - resta nel .md. Questo programma cerca le quattro forme nel .md e ne fa
 un elenco di candidati: un candidato non e' un errore - un nome proprio dopo una virgola ha la maiuscola, e un
 paragrafo in corsivo puo' esserlo anche nel PDF -. Lo lancia la sessione di Claude Code del prodotto quando la
-persona fa il controllo mirato, con lo stesso Python delle righe POI di go.py (VerbatiMD/CLAUDE.md, «La correzione
-libera»): la sessione confronta ogni candidato con il PDF, sulla sola pagina che il candidato dice, e la correzione
-la propone alla persona con controllo.py correggi.
+persona fa il controllo mirato, con lo stesso Python delle righe POI di go.py (VerbatiMD/CLAUDE.md, «Una correzione
+fuori dal controllo»): la sessione confronta ogni candidato con il PDF, sulla sola pagina che il candidato dice, e la
+correzione la fa nella copia del .md, che mostra alla persona con riscrivi.py.
 
 Che cosa cerca, sempre fuori dalle formule ($…$ e $$…$$), dalle tabelle, dai blocchi di codice, dai commenti, dagli
 indirizzi dei collegamenti e dagli indirizzi scritti nel testo. Un blocco di codice si riconosce sul file intero, prima
@@ -44,9 +44,9 @@ L'uscita e' un file Markdown, perche' lo legge una persona o la sessione che le 
 non un programma: sta nella cartella _raw accanto al .md, dove stanno i rapporti della verifica, con il nome
 candidati-<nome del .md>.md, e non fra i file del documento. Il conto per tipo si stampa.
 
-Il programma non cambia il .md e non scrive nel registro: un testo entra nel .md solo per la strada del registro, e
-un'uscita che e' il .md stesso si rifiuta, come un'uscita che c'e' gia' e non e' un file di candidati - l'indice,
-un'altra sezione, un file di _raw -: il programma riscrive solo cio' che ha scritto lui.
+Il programma non cambia il .md e non scrive nel registro: un testo entra nel .md solo al «sì» della persona, con
+riscrivi.py, e un'uscita che e' il .md stesso si rifiuta, come un'uscita che c'e' gia' e non e' un file di candidati -
+l'indice, un'altra sezione, un file di _raw -: il programma riscrive solo cio' che ha scritto lui.
 Riconosce le formule con le espressioni di pdf2md.py, che le scrive, e le mette a parole con revisione.py. Non apre il
 PDF: dove pypdfium2 non c'e', ne mette al suo posto uno che si ferma se qualcuno lo usa, cosi' verifica.py, che lo
 importa, si carica anche con un Python senza MinerU.
@@ -337,7 +337,7 @@ def scrivi(md: Path, trovati: list[dict], lasciati: int) -> str:
     """Il file dei candidati, per tipo."""
     r = [f"{TITOLO}{md.name}", "",
          "Ogni voce e' un candidato, non un errore: si confronta con la pagina del PDF che la voce dice, e solo dopo "
-         "il confronto si propone una correzione, che entra nel .md per la strada del registro. Questo file non "
+         "il confronto si propone una correzione, nella copia del .md, con riscrivi.py. Questo file non "
          "cambia il .md.", "",
          "La pagina e' quella del segno di pagina che precede il paragrafo: un paragrafo che continua nella pagina "
          "dopo porta la pagina dove comincia. «␣» e' lo spazio del punto. Il numero di riga in fondo a ogni voce "

@@ -255,9 +255,9 @@ if ponte:
             fatto = taratura.C.ritaglio_dei_giudici(d, Doc(), {}, ponte["campione"],
                                                     {ponte["riga"]["id"]: ponte["riga"]}, raw / "g.png")
         except Exception as e:
-            fatto = (False, f"SOLLEVA {type(e).__name__}: {e}", "")
-        out.append({"ritaglio": bool(fatto and fatto[0]), "frase": fatto[1] if fatto else None,
-                    "mostra": fatto[2] if fatto else None, "taglio": tagli[-1] if tagli else None,
+            fatto = (False, f"SOLLEVA {type(e).__name__}: {e}")
+        out.append({"ritaglio": bool(fatto and fatto[0]),
+                    "mostra": fatto[1] if fatto else None, "taglio": tagli[-1] if tagli else None,
                     "gialli": list(gialli), "segnato": bool(tagliate) and tagliate[-1] in segnate, "avvisi": [],
                     "simboli": list(viste)})
     # la taratura intera: ritagli() apre il PDF del documento e porta a ogni voce la tabella della sua sezione
@@ -936,8 +936,7 @@ with tempfile.TemporaryDirectory() as t:
               ponte_f.get("ritaglio") is True and contiene(ponte_f.get("taglio") or [0, 0, 0, 0], doppia_giu)
               and (ponte_f["taglio"][3] - ponte_f["taglio"][1]) - (fatti[14]["taglio"][3] - fatti[14]["taglio"][1])
               >= 2 * 0.012 * H_FINTO
-              and solo_su(ponte_f, doppia_giu) and ponte_f.get("frase") == SUL_TESTO
-              and ponte_f.get("mostra") == DOPPIA, json.dumps(ponte_f, ensure_ascii=False) + "\n" + uscita[-1500:])
+              and solo_su(ponte_f, doppia_giu) and ponte_f.get("mostra") == DOPPIA, json.dumps(ponte_f, ensure_ascii=False) + "\n" + uscita[-1500:])
 
     viste_voci = [x for f in fatti[:18] for x in (f.get("simboli") or [])]
     controlla("ritaglio: la tabella dei simboli arriva alla ricerca del posto da chi chiede il ritaglio: quella passata "

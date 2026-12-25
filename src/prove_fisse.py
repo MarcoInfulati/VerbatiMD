@@ -42,7 +42,9 @@ documento; poi tre confronti con la copia ferma:
      applicate o il suo dopo non c'e' piu' in tutto il .md; un tratto intorno che cambia, e un dopo che cala, o un
      prima che cresce, in una riga che cambia, anche se il testo torna com'era prima della correzione, sono DA
      LEGGERE, con il nome della correzione da guardare. Un dopo che si sposta senza che i conteggi cambino non si
-     nomina: la riga cambiata si legge comunque.
+     nomina: la riga cambiata si legge comunque. Una correzione firmata da una regola, fissa o generale, non l'ha
+     scritta una persona: se non e' piu' fra le applicate e il suo prima non c'e' piu' in tutto il .md, un'altra regola
+     ha cambiato quel testo, ed e' DA LEGGERE con la riga che cambia.
 Il riferimento porta l'impronta di ogni file della copia ferma, con il suo percorso: il PDF, la mappa, le letture, i
 registri, il .md. ROSSO, che ferma da solo: pdf2md o verifica cadono, o il loro .md, stato o rapporto non si leggono; si
 perde cio' che una persona ha scritto (il n. 3); un file della copia ferma non ha piu' la sua impronta; il riferimento
@@ -206,7 +208,7 @@ def scrivi_json(f: Path, dati) -> None:
     f.parent.mkdir(parents=True, exist_ok=True)
     nuovo = f.with_name(f.name + ".nuovo")
     nuovo.write_text(json.dumps(dati, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    os.replace(nuovo, f)
+    persona.sostituisci_file(nuovo, f)
 
 
 def suffisso(sezione: str | None) -> str:
@@ -289,7 +291,8 @@ def rigenera(doc: Path, pdf: str, sezione: str | None, env: dict) -> tuple[str, 
     ok, msg = lancia("pdf2md.py", doc / pdf, *extra, env=env)
     if not ok:
         return "pdf2md", msg
-    ok, msg = lancia("verifica.py", doc / pdf, *(["--nome", sezione] if sezione else []), "--aggiorna", env=env)
+    # senza --riapri un documento verificato resterebbe tale, e la prova non vedrebbe che cosa i programmi di adesso ci trovano
+    ok, msg = lancia("verifica.py", doc / pdf, *(["--nome", sezione] if sezione else []), "--aggiorna", "--riapri", env=env)
     return ("", "") if ok else ("verifica", msg)
 
 
@@ -457,7 +460,11 @@ def confronta(ferma: Path, nuova: Path, rif: dict) -> dict:
     tratti = tratti_cambiati(prima, dopo)
     for c in applicate(ferma / "_raw", sezione):
         if c.get("id") not in nuove:
-            rossi.append(f"la correzione {c['genere']} {c.get('id')} non e' piu' fra le applicate")
+            persa = f"la correzione {c['genere']} {c.get('id')} non e' piu' fra le applicate"
+            if persona.scritta_da_una_regola(c.get("chi")) and (c.get("prima") or "") not in dopo:
+                da_leggere.append(f"{persa}: l'ha scritta una regola, e il suo «prima», {c['prima']!r}, non c'e' piu' nel .md")
+            else:
+                rossi.append(persa)
         else:
             certo, dubbio = correzione_persa(c, prima, dopo, tratti)
             if certo:
@@ -611,7 +618,7 @@ def fissa(argomento: str) -> int:
         print(f"PROVE FISSE - {ROSSO}")
         return USCITA[ROSSO]
     scrivi_json(in_corso / "riferimento.json", rif)
-    os.replace(in_corso, voce)
+    persona.riprova(os.replace, in_corso, voce)
     print(f"Copia ferma: {voce}")
     print(f"  .md {rif['md']}, impronta {rif['md_sha256']}; PDF {rif['pdf_sha256']}")
     print(f"  stato: {(rif['stato'] or {}).get('riga') if isinstance(rif['stato'], dict) else 'nessuno'}")
@@ -999,9 +1006,13 @@ def accetta(nome: str) -> int:
                 if x.exists():
                     shutil.rmtree(x)
             shutil.copytree(PROVE / e["conservata"], nuova)
-            os.replace(copia, vecchia)
-            os.replace(nuova, copia)
-            shutil.rmtree(vecchia)
+            persona.riprova(os.replace, copia, vecchia)
+            try:
+                persona.riprova(os.replace, nuova, copia)
+            except OSError:
+                persona.riprova(os.replace, vecchia, copia)   # senza la copia ferma al suo posto «accetta» non si potrebbe rilanciare
+                raise
+            shutil.rmtree(vecchia, ignore_errors=True)   # cio' che ne resta lo toglie l'accettazione dopo
             pdf = copia / rif["pdf"]
             rif.update({k: v for k, v in riferimento_di(copia, pdf, rif.get("sezione"), rif["md"],
                                                          dati["programmi"]).items() if k != "fissato"})

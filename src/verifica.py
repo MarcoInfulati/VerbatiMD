@@ -16,9 +16,19 @@ Che cosa produce, in _raw:
 
 Regole:
     - il testo del PDF che il .md non deve portare non apre punti, e i conteggi del rapporto lo contano: le testate,
-      i numeri di pagina e d'apertura di capitolo, il testo invisibile sulla pagina, il testo dentro una figura o
-      attaccato a una figura fuori dalle zone, e le zone che MinerU scarta quando si ripetono in due pagine a meno
-      delle cifre o sono numeri;
+      i numeri di pagina e d'apertura di capitolo, il testo invisibile sulla pagina, una filigrana, il testo che l'immagine salvata
+      di una figura mostra, e le zone che MinerU scarta quando si ripetono in due pagine a meno delle cifre o sono numeri. Dove il PDF non ha
+      caratteri uno scarto non si dice: una legenda che e' un'immagine, letta come un piede, puo' mancare in silenzio;
+    - un disegno della pagina che nessuna immagine del .md mostra e' un punto da guardare, e cosi' una figura che la lettura aveva
+      saltato e pdf2md.py ha aggiunto, o che resta divisa in piu' immagini, una scritta del disegno che l'immagine salvata non
+      mostra per intero, un'immagine che taglia quella del PDF, un pannello che puo' essere della figura accanto, un'immagine senza nome che ha
+      una didascalia, piu' immagini che didascalie con lo stesso nome, un'immagine fuori dal suo posto o in mezzo a un capoverso che le gira intorno, e una
+      didascalia che porta un testo della pagina (figure.py dice quali figure ha una pagina);
+    - un testo che continua un paragrafo, quando sulla pagina quello che gli sta subito sopra e' rimasto a meta', e' un punto: la lettura puo' aver
+      scambiato due pezzi di due colonne. Lo e' un testo che comincia a meta' di una frase, e che prima di se' non ha il suo inizio. E lo e' un testo che la lettura dice seguito di un altro, quando in mezzo c'e' una didascalia data come testo,
+      o comincia lui come una didascalia, e la conversione non sa di chi e' (pdf2md.py);
+    - un testo che la lettura aveva lasciato fuori, e che una persona ha fatto scrivere nel .md, si confronta con il PDF come ogni
+      altro: la mappa dice da quale riquadro della pagina viene (riscrivi.py);
     - dove il PDF non ha testo scritto (un'etichetta o una formula disegnata) il testo del PDF manca, e il .md si
       confronta con la lettura ottica C: se hanno le stesse lettere e cifre non si apre un punto, e i conteggi lo dicono;
     - nel testo che il .md porta nessuna tolleranza: ogni differenza di lettere o cifre e' un punto da guardare, salvo una parola intera
@@ -31,18 +41,40 @@ Regole:
       il testo del PDF scrive una formula nell'ordine in cui la disegna, non in quello del LaTeX: due cifre scambiate
       dentro una formula non fanno un punto;
     - questo programma non scrive nel .md: con --aggiorna lancia pdf2md.py, che lo rigenera applicando le
-      correzioni confermate; e a ogni giro completo, con o senza --aggiorna (non con --riga, che serve alle
+      correzioni confermate o, da quando la persona ha cominciato il controllo e il .md e' la fonte (riscrivi.py), le
+      porta nei suoi paragrafi senza rigenerarlo; e a ogni giro completo, con o senza --aggiorna (non con --riga, che serve alle
       prove), riscrive la riga della verifica in index.md, che sta accanto al .md, fuori da _raw, se
       index.md c'e' e ha il posto per quella riga, e se non l'ha lo dice;
+    - un documento verificato resta verificato finche' il suo testo e' quello: cio' che una verifica lanciata dopo ci trova lo stato e
+      index.md lo dicono accanto a «verificato il …», e non al suo posto. Torna in corso se lo riapre la persona, che ritira una risposta, ne
+      cambia il testo o chiede di riguardarlo: per lei i programmi lanciano la verifica con --riapri;
     - nessuna regola scritta per un singolo PDF.
 
 "Caratteri forti" sono lettere e cifre (comprese le lettere greche) e il punto o la virgola
 tra due cifre. Tutti gli altri segni sono "deboli": nel testo del PDF sono spesso codificati
 male, quindi si controllano a parte, con la tabella dei simboli. A parte si confrontano anche i segni che cambiano il
-significato, come «=» e il meno, e nel testo la punteggiatura, nell'ordine: un segno fra «. , ; : ( ) [ ] ? !» perso,
-cambiato o in piu' apre un punto «punteggiatura». Non contano gli spazi intorno a un segno, i segni dentro una formula,
+significato, come «=», «%», «°» e il meno, gli apici e i pedici delle formule, e nel testo la punteggiatura, nell'ordine: un segno fra
+«. , ; : ( ) [ ] ? !» perso, cambiato o in piu' apre un punto «punteggiatura». La percentuale, il grado, un meno che nel testo passa da un
+numero a un altro, nel testo la barra fra due cifre, due lettere sole o due unita' di misura che il programma conosce (UNITA), «3/4», «C/C₀», «kg/m³», il punto in mezzo fra due
+cifre, la tilde davanti a un numero, il primo e il secondo, e ogni segno di una cella si dicono solo dove la pagina e' chiara: il carattere del PDF e' proprio quel segno, o li' la
+pagina non ha niente, ne' un carattere ne' dell'inchiostro; un codice che non dice quale segno e', o un sosia del grado, «o» o «"», non smentisce
+il .md. La barra fra due parole, «and/or», non si confronta, ne' un punto in mezzo che ha solo il .md;
+e la barra, il punto in mezzo, la tilde e i primi non si confrontano dove la pagina va a capo, ne' fra una lettera e una formula, «T′ 10²». I segni di una formula in linea si contano, e non si collocano: lo strato
+di testo li scrive anche dopo le lettere; ma il meno di un esponente, che la pagina stampa in alto accanto a lui, deve stare sul suo, «10⁻³ to 10²» e non «10³ to 10⁻²». Dentro
+una formula sola gli esponenti si confrontano senza il loro ordine: due con le stesse cifre che si scambiano il meno, «10⁻³–10³», non si vedono, ne' uno scambio in una formula con un carattere che non dice quale segno e'. Il meno che nel testo passa da un
+numero a un altro si vede se gli altri segni del capoverso tornano. L'altezza di un carattere la dice la pagina: un indice
+grande quasi come le lettere, stampato dove il .md lo mette, non e' una differenza, e un trattino stampato in apice, «Cl–», e' il
+meno dell'apice nel .md; nel testo una cifra che la pagina stampa in linea attaccata a un'altra, «103», e il .md alza, «10³», si dice se l'inchiostro lo conferma; un numero
+che il .md alza tutto intero no. Fra le stesse due lettere un trattino e un meno sono lo stesso segno, «metal−organic», «SP−1», «a − b»; se la pagina ha un trattino, e non un meno,
+e il .md niente, conta solo fra due lettere attaccate, «hot-wire», davanti a un numero staccato, «-5», e fra due cifre, «10–20», nel testo e nelle celle di una
+tabella, anche a cavallo di due righe: se lo porta uno solo dei due, il numero e' un altro. Di una tabella si confronta quella che il .md porta, cella per cella, nella forma che la lettura le dava.
+Di ogni cella contano anche i segni che cambiano il significato e le parentesi, che mancano se mancano nel conto di tutta la tabella; di una
+che una persona ha cambiato contano tutti, e se la pagina non la lascia confrontare lo si dice.
+Non contano gli spazi intorno a un segno, i segni dentro una formula,
 le virgolette e gli apostrofi; un segno al bordo di una formula conta come fuori dalla formula, da tutte e due le
-parti, cosi' il punto perso dopo una formula si vede. Un segno solo fra «. , ; :» perso subito dopo una formula in
+parti, cosi' il punto perso dopo una formula si vede. Le parentesi di una formula in linea si contano tutte, e dentro la formula
+devono stare fra le stesse lettere: una che manca, o che sta altrove, apre un punto; quella che il PDF compone con dei pezzi, o disegna
+senza scriverla, conta come scritta. Un segno solo fra «. , ; :» perso subito dopo una formula in
 linea lo rimette una regola generale, dove le finestre del punto hanno la sua forma e la pagina e il blocco la
 confermano: il punto nasce con la correzione, il registro lo chiude con il nome della regola, e il segno entra nel .md
 per la via delle correzioni confermate. Allo stesso modo una regola generale toglie gli spazi fra il «$» che chiude una
@@ -55,6 +87,12 @@ l'a capo, e lascia com'e' il segno in testa a una riga, a una cella o dopo i seg
 numero in testa alla riga, il segno dopo un commento o un indirizzo, il segno attaccato a cio' che lo segue e i
 puntini di sospensione. Il punto «spazio prima della virgola o del punto» nasce con la correzione, il registro lo
 chiude con il nome della regola fissa, e gli spazi escono dal .md per la via delle correzioni confermate.
+Allo stesso modo una regola fissa scrive «f» al posto di «ƒ» (U+0192), nel testo, nelle tabelle e nelle formule, fuori
+dal codice, dai commenti e dagli indirizzi: in un testo scientifico la «ƒ» e' la lettura di una f corsiva, che il PDF
+disegna e che il suo strato di testo porta come «f». Il confronto le dice uguali; il punto «f con l'uncino» nasce con
+la correzione, il registro lo chiude con il nome della regola fissa, e la «f» entra nel .md per la stessa via.
+Di una tabella che il .md porta nella forma di una regola di prima si dicono le righe di dati rimaste fra i nomi delle colonne, e la cella
+che l'intestazione ha perso perche' ne aveva una uguale sopra: il conto dei caratteri della tabella non le vede.
 """
 
 import argparse
@@ -64,14 +102,17 @@ import csv
 import ctypes
 import datetime
 import difflib
+import functools
 import hashlib
 import html as html_mod
 import io
+import itertools
 import json
 import math
 import os
 import re
 import sys
+import types
 import unicodedata
 from pathlib import Path
 
@@ -81,8 +122,12 @@ import pypdfium2 as pdfium
 import pypdfium2.raw as raw
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import certificato  # noqa: E402  (la riga con cui un documento e' stato chiuso)
+import figure  # noqa: E402  (che cosa le immagini salvate mostrano della pagina, e che cosa no)
 import pdf2md  # noqa: E402  (stesse regole di pdf2md.py: tabelle e fasce di margine)
 import persona  # noqa: E402  (il registro si legge e si scrive da li')
+import riscrivi  # noqa: E402  (i punti che la persona ha visto approvando un testo)
+import sosia  # noqa: E402  (che cosa dice quale sia, fra due segni che a occhio si confondono)
 
 TOL_DENTRO = 0.002   # un carattere e' "dentro" una zona se il suo centro ci sta, con questa tolleranza
 TOL_VICINO = 0.006   # altrimenti va alla zona piu' vicina, se dista meno di cosi' (frazione di pagina)
@@ -109,11 +154,31 @@ def coreano(c: str) -> bool:
     return 0xAC00 <= o <= 0xD7A3 or 0x1100 <= o <= 0x11FF or 0x3130 <= o <= 0x318F
 
 
+def carattere_del_pdf(testo_pdf, n: int) -> str:
+    """Il carattere n dello strato di testo di una pagina. Una lettera matematica, U+1D400-U+1D7FF, e' la lettera che e', e il corsivo
+    «𝑥» vale «x». Dove una lettera del sistema ha 16 bit, la libreria rende un carattere fuori dai primi 65.536 in due meta' di una
+    coppia surrogata, con lo stesso riquadro: la prima e' il carattere intero, e la seconda niente. Una meta' rimasta sola non e' un
+    carattere, e nessun file la puo' portare: e' «\ufffd», come un carattere che non si legge."""
+    u = raw.FPDFText_GetUnicode(testo_pdf, n)
+    if 0xDC00 <= u <= 0xDFFF and n and 0xD800 <= raw.FPDFText_GetUnicode(testo_pdf, n - 1) <= 0xDBFF:
+        return ""
+    if 0xD800 <= u <= 0xDFFF:
+        altra = raw.FPDFText_GetUnicode(testo_pdf, n + 1)
+        u = 0x10000 + ((u - 0xD800) << 10) + altra - 0xDC00 if u <= 0xDBFF and 0xDC00 <= altra <= 0xDFFF else 0xFFFD
+    return unicodedata.normalize("NFKC", chr(u)) if 0x1D400 <= u <= 0x1D7FF else chr(u)
+
+
+# un «º» dopo una cifra, o prima della lettera di una scala, e' il segno del grado, «25 ºC»: quello di «nº» e' una «o»
+GRADO = re.compile(r"(?<=\d)º|(?<=\d )º|º(?= ?[CFK]\b)")
+
+
 def forti_di(testo: str) -> list[tuple[str, int]]:
     """Caratteri forti di un testo, ciascuno con la posizione nel testo d'origine.
     Punto e virgola contano solo se stanno attaccati tra due cifre."""
     out = []
     n = len(testo)
+    if "º" in testo:
+        testo = GRADO.sub("°", testo)
     for k, ch in enumerate(testo):
         if ch in ".," and 0 < k < n - 1 and testo[k - 1].isdigit() and testo[k + 1].isdigit():
             out.append((ch, k))
@@ -130,8 +195,27 @@ def forti_di(testo: str) -> list[tuple[str, int]]:
 # a parte no: li' il PDF spesso la disegna come una linea, senza carattere (vedi gruppo_formula)
 SEGNI_CHIAVE = set("=+±∓×<>≤≥≠≈|∣")
 MENO = set("−-–‐")
+MENO_IN_CELLA = MENO | set("‑\u00ad")   # e i codici che lo strato di testo da' al trattino che non va a capo, e a quello di sillabazione
+MENO_ANCHE_SU = MENO | set("⁻")
+# i segni che di certo non sono un meno: uno che non e' fra questi, come un carattere senza codice, puo' esserlo
+SEGNI_CHIARI = set("()[]{}.,;:/+=×·*'′″°\u2044±%<>≤≥≈~∼÷|&§†‡\"“”‘’•√∂∆∇→←↔⇌∞∝∑∏∫∈⋅∙≠≡")
+# altri segni che cambiano un numero, un'unita' o un simbolo: di ognuno come lo si puo' scrivere, e che cos'altro il .md puo' avere li' con lo stesso senso, o che un altro confronto gia' dice
+ALTRI_SEGNI = {"/": ("/∕⁄", ""), "·": ("·⋅∙", "•×*∗.,"), "~": ("~∼˜", "≈−-–‐‑—")}
+# quanti primi vale un segno: il primo e il secondo, e cio' con cui li si scrive, un apostrofo e le virgolette
+PRIMI, COME_PRIMI = {"′": 1, "″": 2, "‴": 3}, dict.fromkeys("'’‘`´ʹ", 1) | dict.fromkeys("\"”“ʺ", 2)
+IN_ALTRI_SEGNI = {*"".join(modi for modi, _ in ALTRI_SEGNI.values()), *PRIMI}
+# un'unita' di misura, con il suo prefisso o senza: fra due unita' una barra conta, «kg/m³». E' una barra fra due simboli anche quella fra due lettere sole, «C/C₀», e non quella
+# fra due parole, «and/or»
+UNITA = re.compile(r"[pnµμmcdhkMGT]?(?:mol|cal|bar|rad|Wh|Ah|Pa|Hz|eV|eq|[gmsWJNKLlVACFTSMΩΩ])|h|hr|min|t|day|days|yr|atm|ppm|ppb|wt|vol|lb|lbs|ft|Nm|cP|Da|kDa|U|IU")
+# in coda e in testa a un tratto del .md, le lettere di un'unita' o di un simbolo, senza l'esponente e l'indice
+_LETTERA = r"[^\W\d_⁰¹²³⁴⁵⁶⁷⁸⁹₀₁₂₃₄₅₆₇₈₉]"
+SIMBOLO_IN_CODA, SIMBOLO_IN_TESTA = re.compile(rf"({_LETTERA}+)[⁻⁰¹²³⁴⁵⁶⁷⁸⁹₀₁₂₃₄₅₆₇₈₉]*$"), re.compile(rf"({_LETTERA}+)")
+# i segni di un intervallo o di un identificativo fra due cifre, «10–20», «1234-5678», e la tilde con cui una lettura scrive il primo
+TRATTINO_FRA_CIFRE = re.compile("[-‐‑‒–—―−⁻₋~∼\u00ad]")
 SEGNI_SCRITTI = {"⁻": "−", "₋": "−", "⁺": "+", "₊": "+", "⁼": "=", "₌": "="}
 SCRITTI_PIATTI = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎", "0123456789+−=()0123456789+−=()")
+# una cifra che e' gia' un apice o un pedice dice da se' la sua altezza: sulla pagina il carattere sta alla riga degli altri, ed e' grande come loro
+ALTEZZA_SCRITTA = dict.fromkeys("⁰¹²³⁴⁵⁶⁷⁸⁹", "sup") | dict.fromkeys("₀₁₂₃₄₅₆₇₈₉", "sub")
 
 
 def segno(c: str, formula: bool, prima: str = "", dopo: str = "") -> str | None:
@@ -159,6 +243,75 @@ def segni_di(testo: str, formula: bool) -> list[tuple[str, int]]:
     return out
 
 
+def posti_dei_soli(tratto: str, altro: str, soli: str) -> list[int]:
+    """Dove stanno nel tratto del PDF i caratteri che l'altro testo non ha: soli li dice senza l'ordine, perche' dentro
+    una formula conta solo quali sono. Le tre prove, in ordine: tolti quelli che l'allineamento non ritrova, il resto si legge
+    nell'altro testo nello stesso ordine («12x1y2» contro «12xy»: gli indici, e non il coefficiente); se no, quelli che
+    mancano stanno di fila in un posto solo, e sono almeno tre («41,42», due rimandi, accanto a un esponente «1/2» che
+    porta le stesse cifre); se no, i soli che nel tratto ci sono tante volte quante ne mancano. Un carattere che resta in
+    dubbio non si indica."""
+    n = len(soli)
+    if not n:
+        return []
+    quanti = collections.Counter(soli)
+    trovati = []
+    for op, i1, i2, _, _ in difflib.SequenceMatcher(None, tratto, altro, autojunk=False).get_opcodes():
+        if op in ("delete", "replace"):
+            for i in range(i1, i2):
+                if quanti[tratto[i]] > 0:
+                    quanti[tratto[i]] -= 1
+                    trovati.append(i)
+    if not any(quanti.values()):
+        resto = iter(altro)
+        in_ordine = all(ch in resto for i, ch in enumerate(tratto) if i not in trovati)
+        # due uguali accanto, uno tolto e uno no: quale manchi non si sa
+        gemelli = any(0 <= j < len(tratto) and j not in trovati and tratto[j] == tratto[i]
+                      for i in trovati for j in (i - 1, i + 1))
+        if in_ordine and not gemelli:
+            return sorted(trovati)
+    quanti = collections.Counter(soli)
+    fila = [i for i in range(len(tratto) - n + 1) if collections.Counter(tratto[i:i + n]) == quanti] if n >= 3 else []
+    if len(fila) == 1:
+        return list(range(fila[0], fila[0] + n))
+    return [i for i, ch in enumerate(tratto) if ch in quanti and tratto.count(ch) == quanti[ch]]
+
+
+# il segno che prende un pezzo di una parentesi alta, e il vuoto, in corpi, che fra due pezzi non c'e': nelle fonti misurate
+# i pezzi si toccano entro 0,055 corpi, e due righe di testo ne distano almeno 0,08
+PEZZO = "\N{LEFT PARENTHESIS EXTENSION}"
+VUOTO_FRA_PEZZI = 0.06
+
+
+# i pezzi - testa, corpo e piede - di una tonda e di una quadra alta, con il loro codice Unicode e con quello privato che il font
+# Symbol gli da', e la parentesi che compongono
+PEZZI_DI_PARENTESI = {c: x for x, pezzi in {"(": "\u239b\u239c\u239d\uf8eb\uf8ec\uf8ed", ")": "\u239e\u239f\u23a0\uf8f6\uf8f7\uf8f8",
+                                            "[": "\u23a1\u23a2\u23a3\uf8ee\uf8ef\uf8f0", "]": "\u23a4\u23a5\u23a6\uf8f9\uf8fa\uf8fb"
+                                            }.items() for c in pezzi}
+
+
+def parentesi_del_tracciato(punti: list[tuple[float, float, bool]]) -> str:
+    """«(» o «)» se un tracciato e' il contorno di una parentesi tonda, "" se no: curvo, stretto e alto, con tutta la pancia in una
+    meta' della larghezza e i due capi nell'altra. Non lo sono una quadra, una barra, una graffa, che ha il gambo a mezzo. Di ogni
+    punto l'ascissa, l'ordinata e se e' di una curva."""
+    x0, y0 = min(x for x, _, _ in punti), min(y for _, y, _ in punti)
+    largo, alto = max(x for x, _, _ in punti) - x0, max(y for _, y, _ in punti) - y0
+    if sum(curva for _, _, curva in punti) < 4 or not 0 < 2 * largo <= alto:
+        return ""
+    dove = [((x - x0) / largo, (y - y0) / alto) for x, y, _ in punti]
+    pancia, capi = [x for x, y in dove if 0.25 < y < 0.75], [x for x, y in dove if not 0.1 < y < 0.9]
+    capi = sum(capi) / len(capi)
+    return "(" if pancia and max(pancia) < 0.5 and capi > 0.6 else ")" if pancia and min(pancia) > 0.5 and capi < 0.4 else ""
+
+
+def in_orizzontale(a: float, b: float, d: float) -> bool:
+    """La matrice di un carattere lo scrive da sinistra a destra, dritto? L'inclinazione di un corsivo sta in c, che non conta."""
+    return a > 0 and d > 0 and abs(b) <= 0.05 * a
+
+
+# da quante lettere e cifre un tratto del PDF che nel .md non c'e' e' un testo che manca, e non una lettera persa
+TESTO_CHE_MANCA = 6
+
+
 class Pagina:
     """Caratteri di una pagina del PDF: testo, centro (frazioni, origine in alto a sinistra), font."""
 
@@ -169,11 +322,13 @@ class Pagina:
         # le posizioni dei caratteri partono dall'angolo del foglio intero; la pagina visibile
         # (quella che MinerU ha letto) puo' essere un ritaglio spostato
         x_or, y_or, _, _ = pg.get_bbox()
+        self.y_or = y_or
         tp = pg.get_textpage()
         n = tp.count_chars()
         buf = ctypes.create_string_buffer(256)
         flags = ctypes.c_int()
         self.ch: list[str] = []
+        self.numero: list[int] = []    # il numero che il carattere ha per la libreria, che ne conta due per ogni coppia surrogata
         self.cx: list[float] = []
         self.cy: list[float] = []
         self.font: list[str] = []
@@ -183,16 +338,23 @@ class Pagina:
         self.alt: list[float] = []  # altezza della riga (frazione dell'altezza della pagina)
         self.taglia: list[float] = []  # grandezza vera del carattere, in punti
         self.base: list[float] = []    # linea di base del carattere, in punti (cresce verso l'alto)
+        self.dritto: list[bool] = []   # scritto in orizzontale, da sinistra a destra
+        # il centro e l'altezza dell'inchiostro, in frazioni della pagina, dei soli caratteri la cui scatola larga non e' credibile:
+        # un font di simboli la dichiara alta piu' righe, o spostata; un font di parentesi grandi ha l'origine in cima al disegno
+        self.inchiostro: dict[int, tuple[float, float]] = {}
         self.orx: list[float] = []     # origine orizzontale del carattere, in punti (serve per il testo di traverso)
         matrice = raw.FS_MATRIX()
         ox, oy = ctypes.c_double(), ctypes.c_double()
         for i in range(n):
-            u = raw.FPDFText_GetUnicode(tp, i)
+            c = carattere_del_pdf(tp, i)
+            if not c:
+                continue
             # scatola "larga": alta quanto la riga intera, cosi' un punto o una virgola
             # (che stanno sulla linea di base) cadono nella stessa zona delle lettere vicine
             l, b, r, t = tp.get_charbox(i, loose=True)
             k = raw.FPDFText_GetFontInfo(tp, i, buf, 256, ctypes.byref(flags))
-            self.ch.append(chr(u))
+            self.ch.append(c)
+            self.numero.append(i)
             self.cx.append(((l + r) / 2 - x_or) / self.w)
             self.cy.append(1 - ((b + t) / 2 - y_or) / self.h)
             self.x0.append((l - x_or) / self.w)
@@ -201,25 +363,48 @@ class Pagina:
             # la grandezza scritta nel PDF va moltiplicata per la scala della matrice del testo
             raw.FPDFText_GetMatrix(tp, i, ctypes.byref(matrice))
             self.taglia.append(raw.FPDFText_GetFontSize(tp, i) * math.hypot(matrice.c, matrice.d))
+            # scritto in orizzontale: una scritta di traverso sul margine ha le lettere una sopra l'altra. Un corsivo fatto
+            # inclinando le lettere e' orizzontale anche lui: l'inclinazione sta in c, e la riga la dicono a e b
+            self.dritto.append(in_orizzontale(matrice.a, matrice.b, matrice.d))
             raw.FPDFText_GetCharOrigin(tp, i, ctypes.byref(ox), ctypes.byref(oy))
             self.base.append(oy.value)
             self.orx.append(ox.value)
+            corpo = self.taglia[-1]
+            if corpo > 0 and self.dritto[-1] and (t - b > 1.8 * corpo or not 0.1 <= ((b + t) / 2 - oy.value) / corpo <= 0.7):
+                _, giu, _, su = tp.get_charbox(i, loose=False)
+                if su > giu:
+                    self.inchiostro[len(self.ch) - 1] = (1 - ((giu + su) / 2 - y_or) / self.h, (su - giu) / self.h)
             self.font.append(buf.raw[: max(k - 1, 0)].decode("utf-8", "replace") if k > 0 else "")
             self.err.append(bool(raw.FPDFText_HasUnicodeMapError(tp, i)))
         # Una lettera matematica (U+1D400-U+1D7FF: la beta grassetta corsiva e' U+1D737) arriva dal PDF con la
         # cifra davanti tagliata: U+D737, che e' una sillaba coreana. Se sta da sola in mezzo a testo non
         # coreano (le sillabe vere stanno in fila), si rimette la cifra e si legge la lettera
-        for i in range(n):
+        for i in range(len(self.ch)):
             if 0xD400 <= ord(self.ch[i]) <= 0xD7FF:
-                vicini = [self.ch[j] for j in (i - 1, i + 1) if 0 <= j < n and not self.ch[j].isspace()]
+                vicini = [self.ch[j] for j in (i - 1, i + 1) if 0 <= j < len(self.ch) and not self.ch[j].isspace()]
                 intera = unicodedata.normalize("NFKC", chr(ord(self.ch[i]) + 0x10000))
                 if not any(coreano(v) for v in vicini) and len(intera) == 1 and intera != chr(ord(self.ch[i]) + 0x10000):
                     self.ch[i] = intera
+        # i pezzi di una parentesi alta prendono il segno di un pezzo di parentesi, che nessun confronto conta: letti come
+        # lettere aprirebbero un punto dove il .md e' giusto. Una barra alta resta una barra sola, la prima
+        self.segna_i_pezzi(self.pezzi_di_delimitatore(tp))
         self.originale = list(self.ch)  # come li dice il PDF, prima della tabella dei simboli
         self.tradotti: set[int] = set()
         self.refusi_l = self.l_nei_numeri()
         self.legature = self.sciogli_legature()
         self.l_come_uno()
+
+    @functools.cached_property
+    def filigrana(self) -> set[int]:
+        """I caratteri di una filigrana, che nessun confronto conta, e il rapporto dice quanti sono: non e' testo della pagina. La misura e'
+        quella con cui figure.py la lascia fuori dalle scritte. In una pagina girata sono di traverso tutti, e non si guarda."""
+        return set() if self.ruotata else {n for n, c in enumerate(self.ch) if c.strip()} - set(figure.Foglio.scritte.func(types.SimpleNamespace(pg=self)))
+
+    @functools.cached_property
+    def citazioni(self) -> set[int]:
+        """I caratteri delle citazioni fra quadre, «[1–3]». In apice o in linea rimandano alla stessa nota: la loro altezza non si confronta."""
+        testo = "".join(c[:1] or " " for c in self.ch)
+        return {n for m in re.finditer(rf"\[\s*{riscrivi.NOTE_CITATE}\s*\]", testo) for n in range(m.start(), m.end())}
 
     VOCABOLARIO: set[str] = set()   # lo imposta Verifica: le parole lette da MinerU in tutto il documento
     LEGATURE = ("fi", "fl", "ff", "ffi", "ffl")
@@ -315,6 +500,11 @@ class Pagina:
                 elif self.tra_due_cifre(k):
                     out.append((c0, k))
                 continue
+            if c0 == "º":
+                # fino al carattere dopo la lettera della scala: «nº CTQ2010» non e' un grado, e la fine del pezzo guardato non e' la fine della parola
+                prima = "".join(ch[max(0, k - 2):k])
+                if GRADO.match(prima + "º" + "".join(ch[k + 1:k + 4]), len(prima)):
+                    continue
             for c in norm(c0) if len(c0) == 1 else "".join(norm(x) for x in c0):
                 if c.isalnum():
                     out.append((c, k))
@@ -354,13 +544,88 @@ class Pagina:
         (_, ax, ay, a), (_, bx, by, b) = vicini[0], vicini[1]
         return self.ch[a][-1:].isdigit() and self.ch[b][:1].isdigit() and ax * bx + ay * by < 0
 
+    def segna_i_pezzi(self, pile: list[list[int]]):
+        """Ogni pezzo di una parentesi alta prende PEZZO; di una barra a pezzi resta una barra, la prima della pila."""
+        # il codice che un pezzo aveva: uno senza un codice valido pdf2md lo scrive «�», e la verifica lo deve ritrovare
+        self.codici_dei_pezzi: dict[int, str] = {}
+        for pila in pile:
+            una_barra = False
+            for i in pila:
+                if self.ch[i] in "|∣" and not una_barra:
+                    una_barra = True
+                elif self.ch[i].isalnum() or self.ch[i].isascii() or self.ch[i] == "∣":
+                    self.codici_dei_pezzi[i] = self.ch[i]
+                    self.ch[i] = PEZZO
+
+    def con_l_accento(self, j: int) -> str:
+        """La lettera j con il segno diacritico che la pagina le stampa sopra o sotto e che il PDF scrive a parte, prima o
+        dopo di lei nel file: «Miloševi´c» mostra «ć». Il segno e' suo se il suo centro cade nella sua larghezza. La lettera
+        com'e' se non ne ha, o se i due non fanno una lettera sola."""
+        lettera = "i" if self.ch[j] == "\u0131" else self.ch[j]
+        for i in range(max(0, j - 3), min(len(self.ch), j + 4)):
+            segno_ = ACCENTI_SULLA_LETTERA.get(self.ch[i])
+            if segno_ and self.x0[j] <= (self.x0[i] + self.x1[i]) / 2 <= self.x1[j] \
+                    and abs(self.cy[i] - self.cy[j]) < self.alt[j]:
+                unita = unicodedata.normalize("NFC", lettera + segno_)
+                return unita if len(unita) == 1 else self.ch[j]
+        return self.ch[j]
+
+    def lettera_dell_accento(self, n: int) -> int | None:
+        """La lettera a cui la pagina stampa sopra o sotto il segno diacritico n, scritto a parte."""
+        if self.ch[n] not in ACCENTI_SULLA_LETTERA:
+            return None
+        m = (self.x0[n] + self.x1[n]) / 2
+        return next((j for j in range(max(0, n - 3), min(len(self.ch), n + 4)) if j != n and self.x0[j] <= m <= self.x1[j]
+                     and self.con_l_accento(j) != self.ch[j]), None)
+
+    def pezzi_di_delimitatore(self, tp) -> list[list[int]]:
+        """Le pile di caratteri, ognuna dall'alto in basso, che non sono caratteri ma pezzi di una parentesi, di una graffa o di una barra alta: molti font di
+        simboli la compongono con tre o piu' pezzi impilati - la testa, il corpo ripetuto, il piede -, e nel testo del
+        PDF ogni pezzo ha il codice di una lettera o di una cifra («i», «j», «k»; «8», «>», «:»), che la pagina non mostra.
+        Si riconoscono da come stanno, qualunque sia il font: tre o piu' caratteri dello stesso font con la stessa origine
+        orizzontale, uno sotto l'altro senza vuoto. Due righe di testo un vuoto lo hanno, anche fitte. E un carattere
+        che nella pagina compare soprattutto fuori da una pila e' una lettera, e la pila un caso; e cosi' una pila con una
+        lettera fuori dall'ASCII, perche' i codici dei pezzi scambiati per lettere sono ASCII."""
+        per: dict[tuple, list[int]] = collections.defaultdict(list)
+        quanti: collections.Counter = collections.Counter()
+        for i, ch in enumerate(self.ch):
+            if ch.strip() and self.taglia[i] > 0 and self.dritto[i]:
+                quanti[(self.font[i], ch)] += 1
+                per[(self.font[i], round(self.orx[i] * 10))].append(i)
+        pile = []
+        for colonna in per.values():
+            if len(colonna) < 3:
+                continue
+            scatole = {}
+            for i in colonna:
+                _, b, _, a = tp.get_charbox(self.numero[i], loose=False)
+                if a > b:
+                    scatole[i] = (b, a)
+            pila: list[int] = []
+            for i in sorted(scatole, key=lambda i: -scatole[i][1]) + [None]:
+                if i is not None and pila:
+                    sopra, qui = scatole[pila[-1]], scatole[i]
+                    if sopra[0] - qui[1] <= VUOTO_FRA_PEZZI * self.taglia[i] and sopra[0] - qui[0] >= 0.05 * self.taglia[i]:
+                        pila.append(i)
+                        continue
+                if len(pila) >= 3:
+                    pile.append(pila)
+                pila = [i] if i is not None else []
+        dentro = collections.Counter((self.font[i], self.ch[i]) for p in pile for i in p)
+        return [p for p in pile
+                if all((self.ch[j].isascii() or not self.ch[j].isalnum())
+                       and 2 * dentro[(self.font[j], self.ch[j])] >= quanti[(self.font[j], self.ch[j])] for j in p)]
+
     def zona(self, indici: list[int], quanti: int = 200) -> str:
         """Il testo dei soli caratteri indicati (non quello che li segue nella pagina)."""
         s = "".join(self.ch[k] if self.ch[k].isprintable() else " " for k in indici[:quanti])
         return re.sub(r"\s+", " ", s).strip()
 
     def contesto(self, k: int, prima: int = 30, dopo: int = 30) -> str:
-        s = "".join(self.ch[max(0, k - prima): k + dopo])
+        # un pezzo di una parentesi alta vi sta con il codice che il PDF gli da': dalla finestra nasce l'identificativo del punto, e
+        # il segno che la pagina gli mette lo cambierebbe, perdendo la risposta gia' data
+        codici = getattr(self, "codici_dei_pezzi", {})
+        s = "".join(codici.get(n, self.ch[n]) for n in range(max(0, k - prima), min(len(self.ch), k + dopo)))
         return re.sub(r"\s+", " ", "".join(c if c.isprintable() else "\u25a1" for c in s))
 
 
@@ -436,7 +701,7 @@ FUNZIONI = set("""ln log lg exp sin cos tan cot sec csc sinh cosh tanh coth arcs
 lim sup inf det arg deg dim gcd ker hom Pr mod bmod pmod erf""".split())
 SEGNI = {
     "times": "×", "pm": "±", "mp": "∓", "cdot": "·", "cdots": "…", "ldots": "…", "dots": "…", "vdots": "⋮",
-    "ddots": "⋱", "leq": "≤", "le": "≤", "geq": "≥", "ge": "≥", "neq": "≠", "ne": "≠", "approx": "≈",
+    "ddots": "⋱", "leq": "≤", "le": "≤", "geq": "≥", "ge": "≥", "leqslant": "≤", "geqslant": "≥", "neq": "≠", "ne": "≠", "approx": "≈",
     "sim": "∼", "simeq": "≃", "cong": "≅", "equiv": "≡", "propto": "∝", "infty": "∞", "partial": "∂",
     "nabla": "∇", "int": "∫", "oint": "∮", "iint": "∬", "prime": "′", "circ": "°", "degree": "°",
     "rightarrow": "→", "to": "→", "leftarrow": "←", "leftrightarrow": "↔", "Rightarrow": "⇒",
@@ -448,7 +713,7 @@ SEGNI = {
     "lbrace": "{", "rbrace": "}", "lbrack": "[", "rbrack": "]", "backslash": "\\", "ast": "*",
     "star": "⋆", "bullet": "•", "div": "÷", "oplus": "⊕", "otimes": "⊗", "ll": "≪", "gg": "≫",
     "gtrsim": "≳", "lesssim": "≲", "emptyset": "∅", "dagger": "†", "ddagger": "‡", "S": "§", "P": "¶",
-    "copyright": "©", "pounds": "£", "surd": "√", "top": "⊤", "bot": "⊥", "triangle": "△",
+    "copyright": "©", "circledR": "®", "textregistered": "®", "pounds": "£", "surd": "√", "top": "⊤", "bot": "⊥", "triangle": "△",
     "square": "□", "Box": "□", "checkmark": "✓", "colon": ":", "setminus": "∖", "lt": "<", "gt": ">",
     "sqrt": "√", "not": "/", "dag": "†", "textdegree": "°", "textmu": "μ", "micro": "μ",
     "textpm": "±", "texttimes": "×", "textminus": "−", "textendash": "–", "textemdash": "—",
@@ -592,10 +857,10 @@ DELIMITATORI = {"\\left", "\\right", "\\middle", "\\big", "\\Big", "\\bigg", "\\
                 "\\Biggm"}
 
 
-def livelli_latex(latex: str, display: bool) -> list[tuple[str, str]]:
+def livelli_latex(latex: str, display: bool, anche: str = "") -> list[tuple[str, str]]:
     """Lettere e cifre di una formula LaTeX con il loro livello: "base", "sup" (apice), "sub" (pedice),
     oppure "altro" (dentro una frazione piccola, un apice di un apice, una radice con indice...):
-    "altro" non si confronta."""
+    "altro" non si confronta. Con loro vanno i segni che `anche` nomina."""
     s = AMBIENTE.sub(lambda m: "" if m.group(1) in ("array", "tabular", "alignedat", "subarray") or not m.group(2)
                      else (m.group(2) or ""), latex)
     s = CON_ARGOMENTO_NASCOSTO.sub("", s)
@@ -608,7 +873,7 @@ def livelli_latex(latex: str, display: bool) -> list[tuple[str, str]]:
 
     def emetti(t: str, livello: str):
         nonlocal ultimo_grande
-        if t[0] != "\\":
+        if t[:1] != "\\":
             vis = t
         else:
             nome = t[1:]
@@ -622,7 +887,9 @@ def livelli_latex(latex: str, display: bool) -> list[tuple[str, str]]:
                 out.append(("*", livello, nucleo))
                 continue
             for x in norm(c):
-                if x.isalnum():
+                if x in anche:
+                    out.append((x, livello, None))
+                elif x.isalnum():
                     out.append((x, livello, nucleo))
                     if livello in ("base", "frac"):
                         ultimo_grande = len(out) - 1
@@ -659,8 +926,11 @@ def livelli_latex(latex: str, display: bool) -> list[tuple[str, str]]:
         elif t in FRAZIONI:
             # numeratore e denominatore: la loro posizione dipende dall'impaginazione, non si confronta;
             # si confrontano invece gli apici e i pedici al loro interno
+            binomio = "()" if t.endswith("binom") and anche else ("", "")
+            emetti(binomio[0], livello)
             argomento("frac" if livello in ("base", "frac") else "altro")
             argomento("frac" if livello in ("base", "frac") else "altro")
+            emetti(binomio[1], livello)
         elif t == "\\sqrt":
             if pos < len(toks) and toks[pos] == "[":
                 while pos < len(toks) and toks[pos] != "]":
@@ -672,6 +942,7 @@ def livelli_latex(latex: str, display: bool) -> list[tuple[str, str]]:
             argomento(livello)
         elif t in DELIMITATORI:
             if pos < len(toks):
+                emetti(toks[pos] if toks[pos] in anche else "", livello)
                 pos += 1  # il delimitatore che segue
         elif t[0] == "\\" and t[1:] in SENZA_SEGNO:
             # comandi di forma (\mathrm{in}, \text{out}, \hat{x}): l'argomento sta allo stesso livello,
@@ -741,14 +1012,43 @@ def livelli_pdf(pg: "Pagina", indici: list[int], normale: float | None = None) -
     return out
 
 
-def confronta_livelli(a: list[tuple], b: list[tuple]) -> list[tuple]:
+def livello_dal_vicino(pg, n: int) -> str:
+    """«sup» o «sub» se la pagina stampa il carattere n piu' in alto o piu' in basso della lettera, della cifra o della parentesi chiusa
+    che ha accanto, che non e' piu' piccola di lui; altrimenti niente. livelli_pdf dice in linea un carattere grande quasi come gli
+    altri, e un indice di corpo 8 fra lettere di corpo 9 e' un indice; e un trattino non dice da se' di stare in apice."""
+    for passo in (-1, 1):
+        qui, m = n, n + passo
+        while 0 <= m < len(pg.ch):
+            if pg.ch[m].strip():
+                corpo, alto, lettera = pg.taglia[m], pg.base[n] - pg.base[m], pg.ch[m][:1].isalnum()
+                vuoto = (pg.x0[max(qui, m)] - pg.x1[min(qui, m)]) * pg.w
+                opposto = lettera and 0.6 * corpo < abs(alto) <= corpo and abs(corpo - pg.taglia[n]) <= 0.1 * corpo
+                if opposto and -1.5 * corpo <= vuoto <= 0.5 * corpo:
+                    pass    # l'indice dall'altra parte della stessa lettera, «SO4» con «2–» sopra: si guarda la lettera
+                elif abs(vuoto) > 0.5 * corpo or abs(alto) > 0.6 * corpo:
+                    break   # piu' di uno spazio, un'altra colonna; o un'altra riga
+                elif (alto > 0.15 * corpo or alto < -0.08 * corpo) and (lettera or pg.ch[m] in ")]}"):
+                    if 0.99 * pg.taglia[n] <= corpo <= 2.2 * pg.taglia[n]:
+                        return "sup" if alto > 0 else "sub"
+                    break
+                qui = m   # alla stessa altezza e' lo stesso indice, o la stessa parola; un segno non dice dove sta la riga
+            m += passo
+    return ""
+
+
+def confronta_livelli(a: list[tuple], b: list[tuple], chiuse: set = frozenset()) -> list[tuple]:
     """Confronto di apici e pedici tra PDF (a: carattere, livello, chiave, chiave del nucleo) e .md
-    (b: carattere, livello, posizione del nucleo). Due prove:
+    (b: carattere, livello, posizione del nucleo). Tre prove:
     1. per ogni carattere grande comune ai due (il "nucleo"), gli apici del PDF non devono stare tra i
        pedici del .md, ne' i pedici tra gli apici (l'ordine dentro apici e pedici non conta: cosi' un
-       pedice e un apice uno sopra l'altro non danno falsi allarmi);
+       pedice e un apice uno sopra l'altro non danno falsi allarmi). L'abbinamento e' sicuro dove due di
+       fila coincidono, o dove la formula ne ha uno solo, «x²»;
     2. un carattere in linea nel PDF non deve stare ad apice o pedice nel .md, e viceversa (solo dove
-       le lettere coincidono per almeno tre di fila: li' l'abbinamento e' sicuro).
+       le lettere coincidono per almeno tre di fila: li' l'abbinamento e' sicuro). In una formula piu'
+       corta, con le stesse lettere, conta il solo indice che il .md porta in linea, «x2»: di uno grande
+       quasi come le lettere il livello del PDF dice «in linea», e da solo non basta;
+    3. dopo una parentesi di «chiuse», che sta sulla riga, un apice del PDF non deve essere un pedice del .md, ne' il contrario; e un
+       numero che la pagina stampa in un indice intero non deve stare a meta' in linea.
     Restituisce [(chiave del carattere nel PDF, lettere, livello nel PDF, livello nel .md)]."""
     out = []
     for c, lv, _ in b:
@@ -769,7 +1069,7 @@ def confronta_livelli(a: list[tuple], b: list[tuple]) -> list[tuple]:
             script_b[nj][lv][c] += 1
     sm = difflib.SequenceMatcher(None, [a[i][0] for i in grandi_a], [b[j][0] for j in grandi_b], autojunk=False)
     for t, i1, i2, j1, j2 in sm.get_opcodes():
-        if t != "equal" or i2 - i1 < 2:
+        if t != "equal" or i2 - i1 < 2 and not len(grandi_a) == len(grandi_b) == 1:
             continue
         for x in range(i2 - i1):
             ia, jb = grandi_a[i1 + x], grandi_b[j1 + x]
@@ -783,16 +1083,48 @@ def confronta_livelli(a: list[tuple], b: list[tuple]) -> list[tuple]:
     # 2. in linea contro apice/pedice
     sm = difflib.SequenceMatcher(None, [x[0] for x in a], [x[0] for x in b], autojunk=False)
     for t, i1, i2, j1, j2 in sm.get_opcodes():
-        if t != "equal" or i2 - i1 < 3:
+        corta = i2 - i1 < 3
+        if t != "equal" or corta and not i2 - i1 == len(a) == len(b):
             continue
         for k in range(i2 - i1):
             la, lb = a[i1 + k][1], b[j1 + k][1]
+            if corta and la == "base":
+                continue
             # l'asterisco si disegna gia' in alto: "T*" e "T^*" sulla pagina sono uguali, non si confronta
             if a[i1 + k][0] == "*" and {la, lb} <= {"base", "sup"}:
                 continue
             if "base" in (la, lb) and {la, lb} & {"sup", "sub"} and lb != "frac":
                 out.append((a[i1 + k][2], a[i1 + k][0], la, lb))
+    # 3. un numero che la pagina stampa tutto in alto, o tutto in basso, e il .md spezza al punto dei decimali, «Re^{0}.8»; e l'indice di una parentesi chiusa,
+    # che fra i nuclei non c'e'
+    interi = {a[i + 2][2]: a[i][2] for i in range(len(a) - 2) if a[i][0].isdigit() and a[i + 1][0] in ".," and a[i + 2][0].isdigit()
+              and a[i][1] == a[i + 1][1] == a[i + 2][1] in ("sup", "sub")}
+    a, b = ([x for x in lista if x[0] not in ".,"] for lista in (a, b))
+    for t, i1, i2, j1, j2 in difflib.SequenceMatcher(None, [x[0] for x in a], [x[0] for x in b], autojunk=False).get_opcodes():
+        if t != "equal" or i2 - i1 < 3 and not i2 - i1 == len(a) == len(b):
+            continue
+        for k in range(i2 - i1):
+            (c, la, chiave, nk), lb = a[i1 + k], b[j1 + k][1]
+            spezzato = k and interi.get(chiave) == a[i1 + k - 1][2] and lb == "base" and b[j1 + k - 1][1] == la
+            suoi = {x[1] for x in a if x[3] == nk} if nk in chiuse else set()
+            if (spezzato or suoi == {la} and {la, lb} == {"sup", "sub"}) and not any(x[0] == chiave for x in out):
+                out.append((chiave, c, la, lb))
     return out
+
+
+def chiuse_in_riga(pg, indici: list[int]) -> set[int]:
+    """Le parentesi chiuse che stanno sulla riga delle lettere, e grandi come loro: di una parentesi alta la base sta in cima, e non dice se un indice e' in
+    alto o in basso."""
+    return {n for n in indici if pg.ch[n] in tuple(")]}") and any(
+        pg.ch[m].isalnum() and abs(pg.base[m] - pg.base[n]) <= 0.05 * pg.taglia[m] and abs(pg.taglia[m] - pg.taglia[n]) <= 0.1 * pg.taglia[m]
+        for m in range(max(0, n - 4), n))}
+
+
+def posti_del_livello(a: list[tuple], nucleo, lettere: str, livello: str) -> list:
+    """Le chiavi, nel PDF, dei caratteri di cui confronta_livelli dice le lettere e il livello: gli apici o i pedici del
+    nucleo che rende, o il carattere stesso quando e' lui a cambiare livello."""
+    suoi = [k for c, lv, k, nk in a if lv == livello and nk == nucleo and k != nucleo and c in lettere]
+    return suoi or [k for c, lv, k, _ in a if k == nucleo and c in lettere and lv == livello]
 
 
 NOMI_LIVELLO = {"base": "in linea", "sup": "apice", "sub": "pedice"}
@@ -813,6 +1145,11 @@ SOSIA_LATEX = {
 ACCENTI_STACCATI = {"ˇ": "̌", "´": "́", "¨": "̈", "˜": "̃", "¸": "̧",
                     "˘": "̆", "˙": "̇", "˚": "̊", "¯": "̄", "˝": "̋",
                     "˛": "̨"}
+
+
+# gli stessi, con il grave e il circonflesso, dove a dire che il segno e' della lettera e' la posizione sulla pagina
+# (Pagina.con_l_accento)
+ACCENTI_SULLA_LETTERA = {**ACCENTI_STACCATI, "`": "\N{COMBINING GRAVE ACCENT}", "\u02c6": "\N{COMBINING CIRCUMFLEX ACCENT}"}
 
 
 def ricomponi_accenti(testo: str) -> str:
@@ -866,6 +1203,29 @@ def apici_e_pedici_come_nel_md(dopo: str, prima: str) -> str:
         if n and n in nel_md:
             pezzi[i] = w.replace(n, nel_md[n], 1)
     return "".join(pezzi)
+
+
+# i puntini a mezza altezza che i PDF e il Markdown scrivono l'uno per l'altro: il punto mediano, il punto del prodotto,
+# il puntino pieno
+PUNTINI_CENTRATI = "\u00b7\u22c5\u2219"
+
+
+def varianti_come_nel_md(dopo: str, prima: str) -> str:
+    """Il dopo di una proposta con i caratteri del prima dove i due portano due forme dello stesso carattere: una
+    proposta cambia cio' che differisce, e non quello che il confronto dice uguale. Dove, carattere per carattere, il
+    dopo mette al posto di un carattere del prima uno che ha la stessa forma unica (norm) - «Δ» per «∆» - o un altro
+    puntino centrato - «⋅» per «·» -, resta quello del prima: chi approva la proposta per il segno che manca non
+    vede quel cambio, che entrerebbe senza essere stato chiesto. La «ƒ» del prima non resta: nel .md si scrive «f»
+    (Verifica.f_con_uncino), e una proposta che porta «f» al suo posto la porta."""
+    out, sm = [], difflib.SequenceMatcher(None, prima, dopo, autojunk=False)
+    for t, i1, i2, j1, j2 in sm.get_opcodes():
+        if t == "replace" and i2 - i1 == j2 - j1:
+            out += [a if (norm(a) == norm(b) and a != pdf2md.F_CON_UNCINO)
+                    or (a in PUNTINI_CENTRATI and b in PUNTINI_CENTRATI) else b
+                    for a, b in zip(prima[i1:i2], dopo[j1:j2])]
+        else:
+            out.append(dopo[j1:j2])
+    return "".join(out)
 
 
 def tratti_per_ancora(xa: list[str], ancore_a: list, xb: list[str], ancore_b: list,
@@ -990,6 +1350,40 @@ def testo_visibile(md: str) -> tuple[str, list[int]]:
     return "".join(md[i] for i in mappa), mappa
 
 
+def un_carattere_di_differenza(x: str, y: str) -> bool:
+    """Se due parole differiscono per un carattere solo: uno in piu', uno in meno, uno cambiato, o due vicini
+    scambiati. E' la forma di un refuso di battitura («Tbe» e «The», «furthr.» e «further.», «teh» e «the»); un
+    contrario cambia sempre di piu' («maximum» e «minimum», «increases» e «decreases», «inlet» e «outlet»)."""
+    if x == y or abs(len(x) - len(y)) > 1:
+        return x == y
+    if len(x) == len(y):
+        diversi = [i for i in range(len(x)) if x[i] != y[i]]
+        return len(diversi) == 1 or (len(diversi) == 2 and diversi[1] == diversi[0] + 1
+                                     and x[diversi[0]] == y[diversi[1]] and x[diversi[1]] == y[diversi[0]])
+    corta, lunga = (x, y) if len(x) < len(y) else (y, x)
+    return any(lunga[:i] + lunga[i + 1:] == corta for i in range(len(lunga)))
+
+
+def stessa_frase_corretta(vis: str, testo: str) -> bool:
+    """Se il testo della persona e' la stessa frase con qualche refuso corretto, anche lontano dagli altri: le parole
+    sono tante quante, nessuna entra o esce, e ognuna che cambia differisce dalla sua per un carattere solo. Un tratto
+    che va dalla prima all'ultima differenza e copre piu' di meta' della frase non dice allora che sia un'altra frase.
+    Una parola con cifre che cambia non e' mai un refuso: un anno, una misura, un numero di tabella sono un'altra
+    frase vicina («In 2018 the rate was 0.25.» e «In 2019 the rate was 0.35.»). Nemmeno una parola di meno di quattro
+    lettere: due parole corte differiscono quasi sempre per un carattere solo («a» e «b», «on» e «in», «gap» e «cap»),
+    e le frasi vicine che definiscono le variabili hanno la stessa ossatura («where a is the gap width.» e «where b is
+    the cap width.»)."""
+    a, b = vis.split(), testo.split()
+    if len(a) != len(b) or a == b:
+        return False
+
+    def lettere(s: str) -> int:
+        return sum(1 for c in s if c.isalpha())
+    return all(x == y or (not any(c.isdigit() for c in x + y) and min(lettere(x), lettere(y)) >= 4
+                          and un_carattere_di_differenza(x, y))
+               for x, y in zip(a, b))
+
+
 def correzione_dal_campione(nel_md: str, testo: str) -> tuple:
     """Che cosa diventa il testo che la persona scrive al posto di una frase del campione: («giusto»,) se e' la frase
     come la legge chi legge, a meno degli spazi; («esclusa», perche') se e' un pezzo della frase, che dice solo che la
@@ -1041,7 +1435,7 @@ def correzione_dal_campione(nel_md: str, testo: str) -> tuple:
     # la frase del campione e' una frase su cui due letture concordano: chi la legge diversa ne cambia qualche parola.
     # Un testo che ne cambia piu' di meta' puo' essere un'altra frase del ritaglio, ricopiata, e messo al posto di
     # questa la toglierebbe dal .md
-    if 2 * len(prima) > len(vis):
+    if 2 * len(prima) > len(vis) and not stessa_frase_corretta(vis, testo):
         return ("da richiedere", "il testo scritto cambia più di metà della frase segnata: può essere un'altra frase "
                                  "del ritaglio")
     # il tratto nel sorgente: le sue lettere devono stare di seguito, senza un segno del Markdown in mezzo
@@ -1184,7 +1578,8 @@ def proposta_pedice_virgola(latex: str, solo_a: str, solo_b: str) -> str | None:
 # ---------------------------------------------------------------- .md -> segmenti
 
 DOLLARO = re.compile(r"(?<!\\)\$(.+?)(?<!\\)\$", re.S)
-LINK = re.compile(r"\[([^\]]*)\]\(((?:[^()\s]|\([^()\s]*\))*)\)")  # indirizzo con parentesi bilanciate
+# un indirizzo con le parentesi bilanciate, e un testo che puo' avere le sue quadre, «[[30]](indirizzo)»
+LINK = re.compile(r"\[((?:[^\[\]]|\[[^\[\]]*\])*)\]\(((?:[^()\s]|\([^()\s]*\))*)\)")
 
 
 def spoglia(testo: str, tipo: str) -> tuple[str, int]:
@@ -1203,19 +1598,10 @@ def segmenti_md(testo: str, tipo: str, ignoti) -> list[tuple[str, list[tuple[str
     """Divide un blocco di testo del .md in pezzi: ("t", forti) testo normale, ("f", forti) formula.
     Ogni carattere forte porta la posizione nel blocco del .md."""
     corpo, sp = spoglia(testo, tipo)
+    corpo = senza_indirizzi(corpo)
     out = []
     pos = 0
-
-    def tratto(s: str, base: int):
-        pezzi = []
-        ultimo = 0
-        for m in LINK.finditer(s):
-            pezzi += [(c, base + ultimo + k) for c, k in forti_di(s[ultimo:m.start()])]
-            pezzi += [(c, base + m.start(1) + k) for c, k in forti_di(m.group(1))]
-            ultimo = m.end()
-        pezzi += [(c, base + ultimo + k) for c, k in forti_di(s[ultimo:])]
-        return pezzi
-
+    tratto = lambda s, base: [(c, base + k) for c, k in forti_di(s)]  # noqa: E731
     for m in DOLLARO.finditer(corpo):
         prima = corpo[pos:m.start()]
         if prima:
@@ -1228,19 +1614,44 @@ def segmenti_md(testo: str, tipo: str, ignoti) -> list[tuple[str, list[tuple[str
     return out
 
 
+def coppie_con_trattino(testo: str) -> list[tuple[bool, bool]]:
+    """Di ogni carattere forte di un testo e di quello che lo segue: se sono due cifre, e se fra loro c'e' un trattino."""
+    forti = forti_di(testo)
+    return [(a.isdigit() and b.isdigit(), bool(TRATTINO_FRA_CIFRE.search(testo[i + 1:j]))) for (a, i), (b, j) in zip(forti, forti[1:])]
+
+
+def senza_indirizzi(corpo: str) -> str:
+    """Un testo del .md con gli indirizzi dei collegamenti imbiancati, e ogni altro carattere al suo posto. «$[A](t=0)$» e' una concentrazione, e non un
+    collegamento."""
+    formule = [m.span() for m in DOLLARO.finditer(corpo)]
+    return LINK.sub(lambda m: m.group() if any(da < m.start() < a for da, a in formule) else
+                    "[" + m.group(1) + "]" + " " * (len(m.group(0)) - len(m.group(1)) - 2), corpo)
+
+
+@functools.lru_cache(maxsize=256)
+def trattini_fuori(testo: str) -> tuple[int, ...]:
+    """I posti dei trattini, e dei meno, che un blocco del .md ha fuori dalle formule e dagli indirizzi dei collegamenti, senza quello di una voce d'elenco."""
+    fuori = DOLLARO.sub(lambda m: " " * len(m.group()), senza_indirizzi(re.sub(r"(?m)^( *)[-+*] ", r"\1  ", testo)))
+    return tuple(q for q, c in enumerate(fuori) if c in MENO)
+
+
 def segni_md(testo: str, tipo: str) -> list[tuple[str, int]]:
     """Segni chiave di un blocco del .md, con la posizione: nel testo normale e nelle formule in linea."""
     corpo, sp = spoglia(testo, tipo)
-    corpo_senza_link = LINK.sub(lambda m: "[" + m.group(1) + "]" + " " * (len(m.group(0)) - len(m.group(1)) - 2), corpo)
+    corpo_senza_link = senza_indirizzi(corpo)
     out = []
-    pos = 0
+    pos, prima = 0, ""
     for m in DOLLARO.finditer(corpo_senza_link):
-        out += [(s, sp + pos + k) for s, k in segni_di(corpo_senza_link[pos:m.start()], False)]
+        # un trattino attaccato a una formula ha accanto la lettera della formula: «chitosan-$Al^{3+}$» e' una parola composta, anche con lo
+        # spazio che la lettura mette davanti a ogni formula
+        vista, testo_ = latex_visibile(m.group(1)).strip(), prima + re.sub(r"(?<=\w)([−–‐-]) +$", r"\1", corpo_senza_link[pos:m.start()])
+        out += [(s, sp + pos + k - len(prima)) for s, k in segni_di(testo_ + vista[:1], False) if len(prima) <= k < len(testo_)]
+        prima = vista[-1:]
         # la barra "calcolato in" (∂T/∂x|_{x=0}) il PDF la disegna come una linea: non si conta
         src = re.sub(r"(?:\\(?:right|bigg?|Bigg?)[lrm]?\s*)?\|\s*(?=_)", " ", m.group(1))
         out += [(s, sp + m.start()) for s, _ in segni_di(latex_visibile(src), True)]
         pos = m.end()
-    out += [(s, sp + pos + k) for s, k in segni_di(corpo_senza_link[pos:], False)]
+    out += [(s, sp + pos + k - len(prima)) for s, k in segni_di(prima + corpo_senza_link[pos:], False) if k >= len(prima)]
     return out
 
 
@@ -1251,6 +1662,7 @@ def segni_md(testo: str, tipo: str) -> list[tuple[str, int]]:
 # verifica gia' toglie, che stanno fuori dai gruppi o nel markup del .md; le virgolette e gli apostrofi, che non sono
 # nell'insieme. Il punto e la virgola fra due cifre sono caratteri forti, e restano fra quelli.
 PUNTEGGIATURA = ".,;:()[]?!"
+PARENTESI = "()[]"
 
 
 def di_punteggiatura(c: str) -> str:
@@ -1376,6 +1788,214 @@ def forti_html(h: str, ignoti) -> str:
     return "".join(c for c, _ in forti_di(h))
 
 
+# la riga sotto l'intestazione di una tabella del .md
+TRATTINI_DI_TABELLA = re.compile(r"\|(?:\s*:?-{3,}:?\s*\|)+\s*")
+# i segni di una cella che si scrivono in piu' modi, e quelli che non contano: le virgolette, e le barre con cui la tabella e' fatta
+SEGNI_UNICI = str.maketrans({c: x for x, tutti in {"−": "-‐‑–—", "°": "∘◦º˚", "~": "∼˜", "/": "∕⁄", "·": "⋅∙•", "*": "∗⋆", "≤": "⩽≦", "≥": "⩾≧"}.items() for c in tutti})
+SEGNI_MUTI = set("'\"“”‘’′″`´|∣_⁣")
+# quelli che cambiano il significato, e che si dicono anche di una cella che nessuno ha toccato: i segni del testo, la percentuale, il grado e le
+# parentesi. Il meno ha le sue regole
+SEGNI_DI_CELLA = SEGNI_CHIAVE - set("|∣") | set("%‰°()[]")
+
+
+def segno_unico(c: str) -> str:
+    """Un segno nella sua forma unica, e «℃» e' un «°»; niente se non conta, o e' una lettera."""
+    return "".join(x for x in norm(c.translate(SEGNI_UNICI)).translate(SEGNI_UNICI) if x.strip() and x.isprintable() and not x.isalnum() and x not in SEGNI_MUTI)
+
+
+def gradi(t: str) -> str:
+    """Un testo con «℃» e «℉» in due caratteri, il segno e la lettera."""
+    return t.replace("℃", "°C").replace("℉", "°F")
+
+
+def segni_della_cella(t: str) -> collections.Counter:
+    """I segni di una cella, tolte le lettere e le cifre: «±», «<», «%», una parentesi, un punto."""
+    t = gradi(t)
+    dentro = {k for _, k in forti_di(t)}
+    return collections.Counter(c for k, x in enumerate(t) if k not in dentro for c in segno_unico(x))
+
+
+def nota_dei_segni(nel_pdf: str, nel_md: str) -> str:
+    return f"segni solo nel PDF: '{nel_pdf}'  solo nel .md: '{nel_md}'"
+
+
+# la nota di una cella cambiata che il confronto con il PDF non raggiunge: sta in una riga che non torna, o la pagina non porta testo
+NON_CONFRONTATA = "il testo e' cambiato, e qui il confronto con il PDF non arriva"
+
+
+def nome_della_cella(r: int, c: int) -> str:
+    return f"cella riga {r + 1}, colonna {c + 1}:"
+
+
+def righe_del_md(md: str) -> list[list[str]]:
+    """Le celle di ogni riga di una tabella del .md, senza la riga dei trattini; una riga che non e' della tabella, un testo che una persona
+    ne ha tolto, e' una cella sola."""
+    righe = [r.strip() for r in md.split("\n") if r.strip() and not TRATTINI_DI_TABELLA.fullmatch(r.strip())]
+    return [[c.strip().replace(r"\|", "|") for c in re.split(r"(?<!\\)\|", re.sub(r"(?<!\\)\|$", "", r[1:]))] if r.startswith("|") else [r] for r in righe]
+
+
+def html_visibile(h: str) -> str:
+    """L'HTML di una tabella con le formule ridotte a cio' che si vede, e marcate con U+2063: li' conta quali caratteri ci sono, non l'ordine,
+    perche' apici e pedici sovrapposti (T con sur sotto e 4 sopra) non hanno un ordine da sinistra a destra."""
+    h = re.sub(r"<eq>(.*?)</eq>", lambda m: "\u2063" + html_mod.escape(latex_visibile(html_mod.unescape(m.group(1)))) + "\u2063", pdf2md.pulisci(h),
+               flags=re.S)
+    return re.sub(r"</?su[bp]>", "\u2063", h)
+
+
+def cella_visibile(h: str) -> str:
+    """Il testo che si vede di una cella sola."""
+    t = pdf2md.TabellaHTML()
+    t.feed(html_visibile(f"<table><tr><td>{h}</td></tr></table>"))
+    return t.righe[0][0][0]
+
+
+def cella_in_html(c: str) -> str:
+    """Una cella del .md come la lettura la scrive: le formule fra <eq>, «²» e «₂» fra <sup> e <sub>, senza il grassetto e le barre che
+    proteggono un segno."""
+    def testo(t: str) -> str:
+        t = html_mod.escape(re.sub(r"\\([!-/:-@\[-`{-~])", r"\1", t))
+        for segni, nome in (("⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾", "sup"), ("₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎", "sub")):
+            t = re.sub(f"[{segni}]+", lambda m: f"<{nome}>{m.group(0).translate(SCRITTI_PIATTI)}</{nome}>", t)
+        return t
+    c, out, fine = re.sub(r"^(\*{1,2})([^*].*?)\1$", r"\2", c), "", 0
+    for m in DOLLARO.finditer(c):
+        out += testo(c[fine:m.start()]) + f"<eq>{html_mod.escape(m.group(1))}</eq>"
+        fine = m.end()
+    return out + testo(c[fine:])
+
+
+CELLA_HTML = re.compile(r"(<t[dh]\b[^>]*>)(.*?)(</t[dh]>)", re.S | re.I)
+
+
+def in_parti(adesso: str, parti: list[str]) -> list[str] | None:
+    """Un'intestazione cambiata divisa nelle parti che aveva: quella cambiata sta fra le altre, o, se sono di piu', fra una lineetta e l'altra.
+    None se non si sa."""
+    for k in range(len(parti)):
+        su, giu = "".join(x + " – " for x in parti[:k]), "".join(" – " + x for x in parti[k + 1:])
+        if adesso.startswith(su) and adesso.endswith(giu) and len(adesso) >= len(su + giu):
+            return [*parti[:k], adesso[len(su):len(adesso) - len(giu)], *parti[k + 1:]]
+    pezzi = adesso.split(" – ")
+    return pezzi if len(pezzi) == len(parti) else None
+
+
+def riga_dei_nomi(righe: list[list[str]]) -> int:
+    """Quale riga di una tabella del .md e' l'intestazione: la prima con piu' di una cella. Sopra puo' stare un testo che una persona ne ha tolto."""
+    return next((n for n, riga in enumerate(righe) if len(riga) > 1), 0)
+
+
+def testa_del_md(h: str, md: str) -> range:
+    """Quali righe della lettura h la tabella del .md tiene nell'intestazione: quelle della regola, o quelle che piu' tornano con cio' che vi e' scritto. Un .md convertito
+    quando la regola era un'altra, o che una persona ha cambiato, ha le sue."""
+    griglia, nuove = pdf2md.griglia_md(h) if h else {}, righe_del_md(md)
+    if not griglia or not nuove:
+        return range(1)
+
+    def parti(prima: list[str]) -> set[str]:
+        # quelle di «Gruppo – nome», senza cio' che il .md puo' scrivere in un altro modo; di due uguali puo' esserne scritta una sola
+        return {tabella_piatta(x) for t in prima for x in t.split(" – ") if x.strip()}
+    nel_md, regola, righe = parti(nuove[riga_dei_nomi(nuove)]), pdf2md.righe_di_testa(griglia), max(r for r, _ in griglia) + 1
+
+    def quanto_torna(testa: range) -> tuple[float, int]:
+        # una riga che ha solo testi gia' scritti sopra di lei nell'intestazione non si vede: a pari parti decide quante righe ha il corpo
+        lette = parti(pdf2md.righe_md(griglia, testa)[0])
+        return len(lette & nel_md) / (len(lette) + len(nel_md) or 1), -abs(righe - len(testa) - len(nuove) + 1)
+    # torna tutto, quasi sempre, e provare le altre costa
+    return regola if quanto_torna(regola) == (0.5, 0) else max([regola, *(range(da, a) for da in {0, regola.start} for a in range(da + 1, righe + 1))], key=quanto_torna)
+
+
+def doppie_perse(h: str, md: str, testa: range) -> tuple[list[tuple[int, int, str]], str]:
+    """Le celle della lettura h, con la loro riga e colonna, che l'intestazione del .md non porta: hanno lo stesso testo di una che sta sopra di loro, e nelle loro
+    colonne ci sono solo le altre delle righe testa. E la tabella con quelle al loro posto, da confrontare con la lettura."""
+    griglia, testata = pdf2md.griglia_md(h) if h else {}, next((x for x in md.split("\n") if x.strip().startswith("|")), "")
+    prima = (righe_del_md(testata) or [[]])[0]
+    perse, ci_sono, intera = {}, set(), list(prima)
+    for c, adesso in enumerate(prima):
+        sue = list(dict.fromkeys(griglia[r, c] for r in testa if griglia.get((r, c), ("",))[0]))
+        doppie = [x for n, x in enumerate(sue) if x[0] in {t for t, _ in sue[:n]}]
+        altre = [x for x in sue if x not in doppie]
+        pezzi = in_parti(adesso, [t for t, _ in altre]) if doppie and in_parti(adesso, [t for t, _ in sue]) is None else None
+        ci_sono |= {da for _, da in (altre if pezzi else sue)}
+        if pezzi:
+            perse |= {da: t for t, da in doppie}
+            intera[c] = " – ".join(dict(zip(altre, pezzi)).get(x, x[0]) for x in sue)
+    if intera != prima:
+        md = md.replace(testata, "| " + " | ".join(x.replace("|", r"\|") for x in intera) + " |", 1)
+    return sorted((*da, t) for da, t in perse.items() if da not in ci_sono), md
+
+
+def html_del_md(h: str, md: str) -> tuple[str, dict[tuple[int, int], tuple[str | None, str]], range]:
+    """La tabella del .md nella forma della lettura h, la sola che il confronto con il PDF sa leggere: ogni cella cambiata al posto della sua, con
+    le celle unite che il Markdown non sa dire; quali sono, riga e colonna, com'erano e come sono; e quali righe sono l'intestazione. Dove le
+    righe o le colonne non sono piu' le stesse, o un'intestazione su piu' righe non si sa dividere, ogni cella del Markdown e' una cella, e
+    com'era lo dice la riga della lettura che le somiglia di piu': None se nessuna le somiglia."""
+    testa = testa_del_md(h, md)
+    nuove, lette = righe_del_md(md), righe_del_md(pdf2md.tabella_md(h, testa)) if h else []
+    letta = pdf2md.TabellaHTML()
+    letta.feed(pdf2md.pulisci(h))
+    # di ogni cella dell'HTML, nell'ordine, dove comincia; e di ogni posto della griglia la cella che lo copre
+    di_chi: dict[tuple[int, int], int] = {}
+    celle: list[tuple[int, int, str]] = []
+    for r, riga in enumerate(letta.righe):
+        c = 0
+        for testo, cs, rs in riga:
+            while (r, c) in di_chi:
+                c += 1
+            di_chi.update({(r + dr, c + dc): len(celle) for dr in range(rs) for dc in range(cs)})
+            celle.append((r, c, testo))
+            c += cs
+
+    def piatta() -> tuple[str, dict[tuple[int, int], tuple[str | None, str]], range]:
+        k = riga_dei_nomi(nuove)
+        nomi, corpo = nuove[k:k + 1], nuove[k + 1:]
+        # un'intestazione com'era nella lettura tiene le sue righe, se nessuna sua cella scende nel corpo
+        intera = nomi == lette[:1] and all(celle[n][0] >= testa.stop for (r, _), n in di_chi.items() if r == testa.stop)
+        sue = re.findall(r"<tr\b.*?</tr>", h, re.S | re.I)[testa.start:testa.stop] if intera else []
+        cambiate: dict[tuple[int, int], tuple[str | None, str]] = {}
+        libere, righe = [riga for riga in lette if riga not in nuove], []
+        # nell'ordine della pagina: i titoli che nel .md stanno sotto l'intestazione, se ci sono ancora, le tornano sopra
+        titoli = sum(not any(riga[1:]) and riga not in lette[testa.start + 1:] for riga in corpo[:testa.start])
+        for riga in [*nuove[:k], *corpo[:titoli], *nomi, *corpo[titoli:]]:
+            if sue and riga is nomi[0]:
+                righe += sue
+                continue
+            r = len(righe)
+            if riga not in lette:
+                uguali, era = max(((sum(x == y for x, y in zip(z, riga)), z) for z in libere if len(z) == len(riga)), key=lambda u: u[0], default=(0, None))
+                if uguali:
+                    libere.remove(era)
+                cambiate |= {(r, c): (cella_in_html(era[c]) if uguali else None, cella_in_html(x)) for c, x in enumerate(riga) if not uguali or x != era[c]}
+            righe.append("<tr>" + "".join(f"<td>{cella_in_html(c)}</td>" for c in riga) + "</tr>")
+        return "<table>" + "".join(righe) + "</table>", cambiate, range(k + titoli, k + titoli + (len(sue) or 1))
+    dentro = [m.group(2) for m in CELLA_HTML.finditer(h)]
+    if not lette or [len(r) for r in nuove] != [len(r) for r in lette] or len(dentro) != len(celle):
+        return piatta()
+    cambia: dict[int, str] = {}
+    testata: dict[int, set[tuple[str, str]]] = collections.defaultdict(set)
+    for c, (prima, adesso) in enumerate(zip(lette[0], nuove[0])):
+        # un'intestazione su piu' righe nel .md e' «Gruppo – nome», una parte per cella
+        sue = {di_chi[r, c]: righe_del_md(pdf2md.tabella_md(f"<table><tr><td>{dentro[di_chi[r, c]]}</td></tr></table>"))[0][0]
+               for r in testa if (r, c) in di_chi and (len(testa) == 1 or celle[di_chi[r, c]][2].strip())}
+        parti = in_parti(adesso, list(sue.values())) if len(testa) > 1 else [adesso]
+        if parti is None or not sue and prima != adesso:
+            return piatta()
+        for (n, x), y in zip(sue.items(), parti):
+            testata[n].add((x, y))
+    for n, coppie in testata.items():
+        if len({x for _, x in coppie}) > 1:
+            return piatta()   # la stessa cella, che copre due colonne, vi e' scritta in due modi
+        cambia.update({n: x for prima, x in coppie if x != prima})
+    for r, riga, prima in zip((r for r in itertools.count() if r not in testa), nuove[1:], lette[1:]):
+        for c, x in enumerate(riga):
+            if x != prima[c]:
+                n = di_chi.get((r, c))
+                if n is None or celle[n][:2] != (r, c):
+                    return piatta()   # scritta dove la lettura aveva una cella unita, o nessuna
+                cambia[n] = x
+    quale = itertools.count()
+    nuovo = CELLA_HTML.sub(lambda m: m.group(1) + cella_in_html(cambia[n]) + m.group(3) if (n := next(quale)) in cambia else m.group(0), h)
+    return nuovo, {celle[n][:2]: (dentro[n], cella_in_html(x)) for n, x in cambia.items()}, testa
+
+
 # ---------------------------------------------------------------- confronti
 
 def confronta_seq(a: str, b: str, formule: list[tuple[int, int]]) -> list[dict]:
@@ -1422,12 +2042,22 @@ def confronta_seq(a: str, b: str, formule: list[tuple[int, int]]) -> list[dict]:
     diff = []
     coperte: list[tuple[int, int, int, int]] = []
     confronta_seq.coperte = coperte  # per chi vuole sapere dove stanno le formule nel testo del PDF
-    for fs, fe in formule:
-        if fs == fe:
-            continue
-        a0, a1 = inizio_in_a(fs), fine_in_a(fe)
-        if a1 < a0:
-            a1 = a0
+    regioni = [(a0, max(a0, a1), fs, fe) for fs, fe in formule if fs != fe
+               for a0, a1 in [(inizio_in_a(fs), fine_in_a(fe))]]
+
+    def torna(r: tuple[int, int, int, int]) -> bool:
+        return collections.Counter(a[r[0]:r[1]]) == collections.Counter(b[r[2]:r[3]])
+    # due formule senza lettere in mezzo hanno in comune i caratteri che il solo PDF porta sul loro confine: il PDF scrive
+    # una formula nell'ordine in cui la disegna, e la sua coda puo' cadere li'. Contati in tutte e due, l'altra ne avrebbe
+    # di troppo: se dati a una sola tornano tutte e due, sono di quella
+    for k in range(len(regioni) - 1):
+        x, y = regioni[k], regioni[k + 1]
+        if y[0] < x[1] and not (torna(x) and torna(y)):
+            for sx, sy in ((x, (x[1], max(x[1], y[1]), *y[2:])), ((x[0], y[0], *x[2:]), y)):
+                if sx[0] <= sx[1] and torna(sx) and torna(sy):
+                    regioni[k], regioni[k + 1] = sx, sy
+                    break
+    for a0, a1, fs, fe in regioni:
         coperte.append((a0, a1, fs, fe))
         ca, cb = collections.Counter(a[a0:a1]), collections.Counter(b[fs:fe])
         if ca != cb:
@@ -1445,52 +2075,6 @@ def confronta_seq(a: str, b: str, formule: list[tuple[int, int]]) -> list[dict]:
 
 # ---------------------------------------------------------------- zone delle letture di MinerU
 
-def foglie_di(pagina_mineru: dict) -> dict[tuple[int, int | None], dict]:
-    """Le zone piu' piccole di una pagina letta da MinerU: blocchi semplici, oppure corpo/didascalie/note."""
-    out = {}
-    for i, b in enumerate(pagina_mineru.get("blocks", [])):
-        c = b.get("content")
-        sotto = [(s, x) for s, x in enumerate(c) if isinstance(x, dict) and x.get("bbox")] \
-            if isinstance(c, list) else []
-        if sotto:
-            for s, x in sotto:
-                out[(i, s)] = {"bbox": x["bbox"], "tipo": x["type"], "padre": b["type"], "blocco": x}
-        else:
-            out[(i, None)] = {"bbox": b["bbox"], "tipo": b["type"], "padre": b["type"], "blocco": b}
-    return out
-
-
-def figura_allargata(pg: "Pagina", fg: dict, chiave) -> list[float]:
-    """Il riquadro di una figura allargato alle sue etichette. MinerU ritaglia il disegno piu' stretto delle
-    scritte che ha intorno (nomi, assi, «Cold, dry»): quelle finiscono fuori dal ritaglio e fuori da ogni zona.
-    Entra il testo del PDF che non sta in nessuna zona (neanche vicino), dista dalla figura meno del 10% della
-    pagina, e' piu' vicino a lei che a ogni altra zona, e non sta in testata o in piede di pagina. La stessa
-    funzione la usano pdf2md (per il ritaglio) e la verifica (per il testo fuori zona)."""
-    fig = fg[chiave]["bbox"]
-    altre = [v["bbox"] for k, v in fg.items() if k != chiave]
-
-    def dist(b, x, y):
-        return max(b[0] - x, x - b[2], b[1] - y, y - b[3], 0)
-    dentro = []
-    for n in range(len(pg.ch)):
-        if pg.originale[n].isspace() or not pg.ch[n].strip():
-            continue
-        x, y = pg.cx[n], pg.cy[n]
-        if y < 0.07 or y > 0.93:
-            continue
-        d = dist(fig, x, y)
-        if d < TOL_VICINO or d >= 0.10:
-            continue
-        if any(dist(b, x, y) <= max(d, TOL_VICINO) for b in altre):
-            continue
-        dentro.append(n)
-    if not dentro:
-        return list(fig)
-    m = 0.005
-    return [min([fig[0]] + [pg.x0[n] - m for n in dentro]), min([fig[1]] + [pg.cy[n] - pg.alt[n] / 2 - m for n in dentro]),
-            max([fig[2]] + [pg.x1[n] + m for n in dentro]), max([fig[3]] + [pg.cy[n] + pg.alt[n] / 2 + m for n in dentro])]
-
-
 def assegna_a(pg: "Pagina", fg: dict) -> tuple[dict, list[int]]:
     """Assegna ogni carattere della pagina alla zona piu' piccola che lo contiene.
     Restituisce ({zona: [indici dei caratteri]}, [indici fuori da ogni zona])."""
@@ -1498,8 +2082,10 @@ def assegna_a(pg: "Pagina", fg: dict) -> tuple[dict, list[int]]:
             for k, v in fg.items()]
     zone.sort(key=lambda z: z[2])
     dentro: dict = {k: [] for k in fg}
-    fuori = []
+    fuori, filigrana = [], getattr(pg, "filigrana", ())
     for n in range(len(pg.ch)):
+        if n in filigrana:
+            continue
         # per Python anche i codici 0x1C-0x1F sono «spazi»: nel PDF sono caratteri senza codice. Entrano nella
         # zona solo le legature sciolte («fi» di «fiber»); gli accenti restano fuori dal confronto, perche'
         # farli entrare tutti da' falsi allarmi
@@ -1520,9 +2106,32 @@ def assegna_a(pg: "Pagina", fg: dict) -> tuple[dict, list[int]]:
                 dentro[meglio].append(n)
             else:
                 fuori.append(n)
+    riporta_alla_sua_riga(pg, dentro)
     for k in dentro:
         dentro[k].sort()
     return dentro, fuori
+
+
+def riporta_alla_sua_riga(pg: "Pagina", dentro: dict):
+    """Un pedice dell'ultima riga di un paragrafo ha il centro piu' in basso della riga, e puo' cadere nella zona del
+    paragrafo dopo, dove sembrerebbe una lettera in piu'. Un carattere solo i cui vicini nel testo, prima e dopo, stanno tutti
+    e due in un'altra zona e attaccati a lui sulla pagina, torna in quella."""
+    if not all(hasattr(pg, a) for a in ("base", "orx", "taglia")):
+        return
+    zona = {n: k for k, idx in dentro.items() for n in idx}
+
+    def accanto(n: int, passo: int) -> int | None:
+        m = n + passo
+        while 0 <= m < len(pg.ch) and pg.originale[m].isspace() and abs(m - n) <= 3:
+            m += passo
+        return m if m in zona and abs(pg.orx[m] - pg.orx[n]) < 2 * max(pg.taglia[m], pg.taglia[n]) \
+            and abs(pg.base[m] - pg.base[n]) < 0.6 * max(pg.taglia[m], pg.taglia[n]) else None
+
+    for n, k in list(zona.items()):
+        prima, dopo = accanto(n, -1), accanto(n, 1)
+        if prima is not None and dopo is not None and zona[prima] == zona[dopo] != k:
+            dentro[k].remove(n)
+            dentro[zona[prima]].append(n)
 
 
 def visibile(c, tipo: str = "") -> str:
@@ -1599,6 +2208,12 @@ CAMPI_SIMBOLI = ["font", "carattere", "codice", "vale", "stato", "conferma", "ch
 SI = {"si", "sì", "ok", "s", "x"}
 # le risposte del campione che dicono «giusto»: le stesse che go.py guarda, da persona.py
 ESITI_OK_CAMPIONE = persona.ESITI_OK_CAMPIONE
+# nella colonna «correzione» di una voce del campione, dove sta anche la correzione libera che la sistema: la frase in cui la persona aveva
+# trovato un errore l'ha cambiata una correzione fatta per altro
+ALTRA_CORREZIONE = "un'altra correzione della stessa frase"
+# i conti di un documento che non ha un campione a caso: il testo lo rilegge tutto l'assistente (rilettura.py)
+SENZA_CAMPIONE = {"estratti": 0, "rivisti": 0, "errori": 0, "corretti": 0, "errori_id": [], "giudici_estratti": 0,
+                  "giudici_rivisti": 0, "giudici_errori": 0, "giudici_corretti": 0, "giudici_errori_id": []}
 
 
 def esito_valido(r: dict) -> bool:
@@ -1649,6 +2264,24 @@ def uguale_ai_simboli(orig: str, prima: str, posti: set[int], a_capo: dict[int, 
 
 
 TRATTINI_A_CAPO = "-\N{HYPHEN}\N{SOFT HYPHEN}"
+
+
+def trattino_del_pdf(pg, n: int) -> bool:
+    """Il carattere n e' il trattino di fine riga che il PDF marca con «\\x02»? Lo stesso codice lo ha anche un carattere di un font
+    che non sa dire quale sia, un «Δ» o un «×»: li' il PDF segna che la traduzione non e' riuscita, o la tabella dei simboli
+    l'ha gia' tradotto, e preso per un trattino sparirebbe dal confronto e dalle correzioni proposte."""
+    err = getattr(pg, "err", None)
+    return pg.originale[n] == "\x02" and n not in pg.tradotti and not (err and err[n])
+
+
+def trattino_in_apice(pg, n: int, anche: str = "") -> str:
+    """Un trattino che la pagina stampa in apice: «meno» quello di un esponente, «L-1», o della carica di uno ione, «Cl–», che nel .md e'
+    il meno dell'apice; «richiamo» quello accanto a un richiamo, «*–co-first authors». Niente per ogni altro carattere, salvo quelli di anche: il trattino in
+    fondo a una riga, «9–» e a capo «10», non ha accanto una lettera piu' bassa."""
+    if pg.ch[n] not in tuple("-‐‑–" + anche) or livello_dal_vicino(pg, n) != "sup":
+        return ""
+    prima = next((pg.ch[q] for q in range(n - 1, max(-1, n - 4), -1) if pg.ch[q].strip()), "")
+    return "richiamo" if prima in pdf2md.RICHIAMI else "meno"
 
 
 def trattino_dopo_legatura(pg, n: int) -> bool:
@@ -1780,7 +2413,7 @@ def leggi_conteggi(f: Path) -> dict[str, dict]:
 
 
 def scrivi_conteggi(f: Path, conti: dict[str, dict]):
-    tmp = f.with_name(f.name + ".nuovo")
+    tmp = persona.accanto(f, riguarda=True)
     tmp.write_text(json.dumps(conti, ensure_ascii=False, sort_keys=True), encoding="utf-8")
     persona.sostituisci_file(tmp, f)
 
@@ -1791,23 +2424,55 @@ def sezioni_senza_conti(r: dict | None, conti: dict[str, dict]) -> set[str]:
     return {s for s in leggi_sezioni(r or {}) if s not in conti}
 
 
+# le lettere greche e i segni delle formule, con un codice che nessun byte del font da' da solo: il PDF lo porta perche' chi l'ha
+# scritto sapeva che carattere e'. Un font che mente da' uno dei primi 256 codici («D» per «Δ», «¼» per «=»), uno privato o di
+# controllo, o una lettera che questi testi non hanno («Ϫ» per «−»)
+CODICI_CERTI = {c for c in "".join([*GRECHE.values(), *SEGNI.values(), *CANONICI, "ϑϕϖϵ"]) if ord(c) > 0xFF} \
+    - set(bytes(range(0x80, 0xA0)).decode("cp1252", "ignore"))
+# i segni che stanno in ogni testo, e la lettera, la cifra o il segno che la lettura ottica scrive al loro posto: chi legge «o» dove il
+# PDF dice «°» ha visto il grado, e non lo smentisce
+SOMIGLIA = {"|": "Il1i/", "°": "oO0", "×": "xX", "±": "+", "µ": "u", "§": "S58", "©": "cCeO", "®": "R", "†": "tT1", "‡": "tT1", "•": "oO0"}
+
+
+def in_una_parola(pg, n: int) -> bool:
+    """Se il carattere n e' un segno ASCII attaccato alle lettere di una parola, «regenerat~on», «a/.»: subito prima ha una lettera
+    grande come lui e sulla sua riga, che il richiamo in apice di un nome non ha. Una barra vuole anche quella dopo, perche' «x|»
+    chiude un valore assoluto."""
+    o = pg.originale
+
+    def lettera(m: int) -> bool:
+        return 0 <= m < len(o) and o[m].isalpha() and \
+            max(abs(pg.taglia[m] - pg.taglia[n]), abs(pg.base[m] - pg.base[n])) <= 0.1 * pg.taglia[n]
+    return bool(re.fullmatch(r"[!-/:-@\[-`{-~]", o[n])) and lettera(n - 1) and (o[n] != "|" or lettera(n + 1))
+
+
 def stato_del_simbolo(ch: str, tot: int, lc: collections.Counter, lb: collections.Counter,
-                      natura_err: bool) -> tuple[str, str] | None:
+                      natura_err: bool, nelle_parole: int = 0) -> tuple[str, str] | None:
     """Lo stato e il valore della riga di un carattere del PDF, dai suoi conteggi: quante volte compare (tot), che cosa
-    ne legge la seconda lettura (lc) e la lettura delle formule (lb), e se il PDF lo segna come rovinato; None se il
-    carattere non fa una riga."""
+    ne legge la seconda lettura (lc) e la lettura delle formule (lb), se il PDF lo segna come rovinato, e quante volte sta
+    dentro una parola (in_una_parola); None se il carattere non fa una riga. Un codice che e' gia' un carattere leggibile
+    vale piu' di una lettura ottica che ne dice un altro: lo smentiscono solo letture concordi e ripetute, e uno di
+    CODICI_CERTI nemmeno quelle."""
     allineati = sum(lc.values())
     uguali = lc.get(norm(ch), 0)
     diversi = collections.Counter({r: v for r, v in lc.items() if r != norm(ch)})
     top, n_top = (diversi.most_common(1)[0] if diversi else ("", 0))
     natura = sospetto(ch) or natura_err
+    # lo strato di testo di una scansione viene anche lui da una lettura ottica: un segno che di solito sta dentro le parole e' la
+    # lettera che le altre letture vi vedono
+    lettera = top.isalpha() and 2 * nelle_parole > tot
     if ch == "\x02" and top in ("", "-", "‐", "−"):
         return None  # "\x02" e' il segno con cui il PDF marca il trattino di fine riga
+    # la lettura ottica cambia un carattere raro in quello comune che gli somiglia: «δ» e «∞» in «8», «ν» in «v», «|» in «I». E un
+    # codice che la lettura delle formule conferma e' giusto
+    if not natura and (ch in CODICI_CERTI or top and top in SOMIGLIA.get(ch, "") and not lettera or lb and lb.get(norm(ch), 0) * 2 >= sum(lb.values())):
+        return None
     # un carattere rovinato vale un altro carattere singolo; le maiuscole e minuscole non contano
     # qui, perche' il maiuscoletto (lettere minuscole disegnate come maiuscole piccole) inganna la
-    # lettura ottica: per le lettere il testo del PDF fa fede
+    # lettura ottica, e nemmeno l'accento, che lei perde: per le lettere il testo del PDF fa fede
+    nuda = lambda c: unicodedata.normalize("NFD", c)[:1].casefold()  # noqa: E731
     statistica = (allineati >= 2 and uguali / allineati < 0.5 and n_top / allineati >= 0.6
-                  and len(top) == 1 and top.casefold() != norm(ch).casefold())
+                  and len(top) == 1 and nuda(top) != nuda(norm(ch)))
     if not (natura or statistica):
         return None
     segni_diversi = segno(norm(ch), True) != segno(top, True)
@@ -1815,11 +2480,13 @@ def stato_del_simbolo(ch: str, tot: int, lc: collections.Counter, lb: collection
         return None  # due segni equivalenti (per esempio − e -): non cambiano il significato
     # B, dove c'e', deve dire la stessa cosa di C
     proposta = statistica and (not lb or lb.get(top, 0) * 2 >= sum(lb.values()))
-    # un segno con un codice valido (una barra «|», un triangolino «◁») che la lettura ottica scambia
-    # per la lettera che gli somiglia («I», «A»): sbaglia la lettura ottica, non il PDF. Senza una
-    # prova dalle formule (B) la riga resta «da decidere» e non si applica
-    if proposta and not natura and not forte(ch) and forte(top) and not lb:
-        proposta = False
+    # un segno con un codice valido (un triangolino «◁»), o una lettera rara («ø»), che la lettura ottica scambia per una lettera
+    # comune («A», «o»): di solito sbaglia la lettura ottica, non il PDF. Senza una prova dalle formule (B), o con B che dice altro,
+    # la riga resta «da decidere» e non si applica, e alla persona si propone il carattere del PDF: quello letto solo se non e' una
+    # lettera comune, su cui la lettura ottica ripiega
+    comune = forte(top) and top not in CODICI_CERTI and not lettera
+    if not natura and (not proposta or not lb and forte(top) and (not forte(ch) or comune and not ch.isascii())):
+        return "da decidere", ch if comune else top
     valore = top if statistica else ""
     if proposta:
         return "proposta", valore
@@ -1877,7 +2544,7 @@ def scrivi_csv_intero(f: Path, campi: list[str], righe: list[dict]):
     le conferme delle persone. La sostituzione passa da persona.sostituisci_file: un altro processo puo' tenere il file
     per un istante e rifiutarla, e allora si riprova per poco; se il rifiuto dura, il file accanto si toglie e l'errore
     passa a chi chiama."""
-    tmp = f.with_name(f.name + ".nuovo")
+    tmp = persona.accanto(f, riguarda=True)
     with open(tmp, "w", encoding="utf-8-sig", newline="") as h:
         w = csv.DictWriter(h, fieldnames=campi, delimiter=";", extrasaction="ignore")
         w.writeheader()
@@ -1921,6 +2588,14 @@ def chiuso_da_regola(chi) -> bool:
     c = (chi or "").strip().lower()
     return bool(re.fullmatch(r"giudici \d+/\d+", c)) or c.startswith(("regola generale", "regola fissa",
                                                                        "tabella dei simboli ("))
+
+
+def riaperto_dopo(commento: str, approvazione: str) -> bool:
+    """Se una persona ha riaperto la riga dopo questa approvazione, che allora non la richiude: il commento dell'annullamento porta
+    quello della chiusura, con il numero della riscrittura. Un'approvazione che non vi sta e' venuta dopo, e vale; dove il commento non
+    porta nessuna riscrittura non si sa, e la riga resta aperta."""
+    quale = re.search(r"riscrittura \d+\b", approvazione)
+    return persona.annullata(commento) and not (quale and "riscrittura " in commento and not re.search(rf"\b{quale[0]}\b", commento))
 
 
 def sezioni_confermate(r: dict) -> set[str]:
@@ -2110,9 +2785,16 @@ PARTE_AL_BORDO = 0.9
 MARCA_NELLA_NOTA = re.compile("; " + re.escape(MARCA_SIMBOLI) + r"font .*?, U\+[0-9A-F]{4,6}, [^;]*")
 
 
+def tabella_piatta(t: str) -> str:
+    """Una tabella senza il modo in cui pdf2md scrive apici e pedici: «⁻¹», «$^{8,14}$» e «$_{2.5}$» si leggono come le cifre piatte di MinerU,
+    che puo' staccare il segno dalla cifra, «- 1»."""
+    t = re.sub(r"\$[_^]\{([\d.,;/–-]+)\}\$", r"\1", t).translate(SCRITTI_PIATTI)
+    return re.sub(rf"[{pdf2md.TRATTI}]\s?(?=\d)", "-", t)
+
+
 def codice_di_simboli(font: str, c: str) -> bool:
     """Se il carattere c, nel font della pagina, e' il codice di un font di simboli che sta per un altro carattere."""
-    if not c or not FONT_DI_SIMBOLI.search(font or ""):
+    if not c or not FONT_DI_SIMBOLI.search(font or "") or c in "°±":   # questi due hanno lo stesso codice nelle due codifiche
         return False
     return (c.isascii() and c.isalpha()) or c in SEGNI_DI_SIMBOLI or 0xA0 <= ord(c[0]) <= 0xFF
 
@@ -2158,6 +2840,17 @@ def etichetta_verifica(indice: str, md: list[str]) -> str:
     return pdf2md.LABELS[pdf2md.lingua("\n".join(md[:200]))].get("verification", "Verification")
 
 
+# i caratteri del PDF che ogni punto porta, accanto ai ritagli (Verifica.ritagli): controllo.py li legge con questo nome
+SEGNI_DEI_PUNTI = "_segni.json"
+# e quello con il disegno rimasto fuori dalle immagini, pagina per pagina: disegnare le pagine costa, e il controllo in chat
+# verifica il testo a ogni correzione
+DISEGNI_FUORI = "_fuori.json"
+
+
+# gli elementi del .md che portano un testo da confrontare con le loro zone
+CONFRONTABILI = {"testo", "titolo", "didascalia", "nota", "rif", "codice", "formula", "tabella"}
+
+
 class Verifica:
     def __init__(self, pdf: Path, nome: str | None):
         self.pdf = pdf
@@ -2169,6 +2862,11 @@ class Verifica:
         f_mappa = self.raw / f"mappa{self.suffisso}.json"
         if not f_mappa.exists():
             sys.exit(f"Manca {f_mappa}: rilanciare pdf2md.py su questo documento.")
+        # un .md che la persona ha corretto a mano, fuori dai programmi: la mappa segue i suoi paragrafi
+        try:
+            riscrivi.riallinea(self.cartella, self.raw, self.suffisso, f"{nome}.md" if nome else "testo.md")
+        except ValueError as e:
+            sys.exit(f"VERIFICA - {e}")
         self.mappa = json.loads(f_mappa.read_text(encoding="utf-8"))
         self.file_md = self.cartella / self.mappa["file"]
         self.md = self.file_md.read_text(encoding="utf-8").rstrip("\n").split("\n\n")
@@ -2176,20 +2874,26 @@ class Verifica:
         # index.md sa se vale ancora per il .md che ha davanti
         self.md_sha256 = pdf2md.impronta_md(self.file_md)
         self.elementi = self.mappa["elementi"]
-        middle = json.loads((self.raw / self.mappa["mineru"] / "middle_json.json").read_text(encoding="utf-8"))
+        middle = pdf2md.leggi_lettura(self.raw / self.mappa["mineru"] / "middle_json.json")
         self.pagine_b = {p["page_idx"]: p for p in middle["pages"]}
         self.doc = pdfium.PdfDocument(str(pdf))
         self.pagine_a: dict[int, Pagina] = {}
+        # le didascalie come le ha rimesse a posto pdf2md.py; una mappa di prima cita le zone com'erano
+        for n, p in self.pagine_b.items() if self.mappa.get("didascalie_a_posto") else ():
+            try:
+                figure.didascalie_a_posto(p, lambda n=n: self.doc[n], lambda n=n: self.pagina(n))
+            except Exception as e:  # noqa: BLE001 - valgono le didascalie come la lettura le ha date, e il confronto lo dice
+                print(f"AVVISO - p. {n + 1}: le didascalie non si sono potute rimettere a posto ({type(e).__name__}: {e})", file=sys.stderr)
         # lettura C (MinerU basic, solo ottica), se c'e'
         f_c = self.raw / f"mineru-ocr{self.suffisso}" / "middle_json.json"
-        self.pagine_c = {p["page_idx"]: p for p in json.loads(f_c.read_text(encoding="utf-8"))["pages"]} \
-            if f_c.exists() else {}
+        self.pagine_c = {p["page_idx"]: p for p in pdf2md.leggi_lettura(f_c)["pages"]} if f_c.exists() else {}
         self.lettura_c: dict[int, dict[int, tuple]] = {}   # pagina -> {carattere A: (lettura, zona C, posizione)}
         self.righe_simboli: dict[tuple[str, str], dict] = {}
         self.punti: list[dict] = []
         self.ignoti: collections.Counter = collections.Counter()
         self.indizi: list[dict] = []   # materiale per la tabella dei simboli
         self.stat = collections.Counter()
+        self.riapri = False  # la persona riapre un documento verificato: main lo legge da --riapri
         self.solo_riga = None  # per le prove: controlla solo il gruppo che contiene questa riga del .md
         # riga del .md a cui comincia ogni blocco
         self.riga = []
@@ -2205,16 +2909,47 @@ class Verifica:
             self.pagine_a[pidx] = Pagina(self.doc, pidx)
         return self.pagine_a[pidx]
 
-    def foglie(self, pidx: int) -> dict[tuple[int, int | None], dict]:
-        return foglie_di(self.pagine_b[pidx])
+    def scritti_a_mano(self, pidx: int) -> list[tuple[int, dict]]:
+        """I testi che la lettura aveva lasciato fuori dal .md, e che una persona vi ha fatto scrivere (riscrivi.con_le_zone): di ognuno il numero del
+        paragrafo, e la fonte, che non e' una zona della lettura e dice solo dove il testo sta."""
+        return [(k, f) for k, e in enumerate(self.elementi) if e["tipo"] in CONFRONTABILI and not e.get("di_lato") for f in e["fonti"] if f["p"] == pidx and f["i"] is None]
+
+    def foglie(self, pidx: int) -> dict[tuple, dict]:
+        return figure.foglie_di(self.pagine_b[pidx]) | {(None, tuple(f["bbox"])): {"bbox": f["bbox"], "tipo": "text", "padre": "text", "blocco": {}}
+                                                        for _, f in self.scritti_a_mano(pidx)}
 
     def assegna(self, pidx: int) -> tuple[dict, list[int]]:
-        return assegna_a(self.pagina(pidx), self.foglie(pidx))
+        # un blocco che pdf2md ha tolto come doppione sta nello stesso posto di quello che resta: i caratteri del PDF sono di quello
+        doppi = {s["i"] for s in self.mappa.get("scartati", []) if s["p"] == pidx and s.get("motivo") == "doppione"}
+        lette = {k: v for k, v in figure.foglie_di(self.pagine_b[pidx]).items() if k[0] not in doppi}
+        dentro, fuori = assegna_a(self.pagina(pidx), lette)
+        a_mano, pg = self.scritti_a_mano(pidx), self.pagina(pidx)
+        if not a_mano:
+            return dentro, fuori
+
+        def zone_di(e: dict) -> list[tuple]:
+            return [z for f in e["fonti"] if f["p"] == pidx and f["i"] is not None for z in lette if z[0] == f["i"] and f["s"] in (None, z[1])]
+        # un testo scritto a mano sono i caratteri del suo riquadro che nessun paragrafo portava. Vanno nella zona piu' vicina del paragrafo, nell'ordine
+        # del PDF, perche' spesso ne sono un pezzo; se il paragrafo nella pagina non ne ha, ne fanno una loro
+        libere = set(lette) - {z for e in self.elementi for z in zone_di(e)}
+        for k, f in a_mano:
+            x0, y0, x1, y1 = f["bbox"]
+            presi = {n for n in fuori if x0 <= pg.cx[n] <= x1 and y0 <= pg.cy[n] <= y1}
+            fuori = [n for n in fuori if n not in presi]
+            for z in libere:
+                if dentro[z] and figure.parte_dentro(lette[z]["bbox"], f["bbox"]) >= 0.9:
+                    presi.update(dentro[z])
+                    dentro[z] = []
+                    self.__dict__.setdefault("prese_a_mano", set()).add((pidx, *z))
+            if presi:
+                sua = min(zone_di(self.elementi[k]), key=lambda z: figure.distanza(lette[z]["bbox"], f["bbox"]), default=(None, tuple(f["bbox"])))
+                dentro[sua] = sorted(presi.union(dentro.get(sua, [])))
+        return dentro, fuori
 
     # ---- lettura C e tabella dei simboli
 
     def foglie_c(self, pidx: int) -> dict:
-        return foglie_di(self.pagine_c[pidx]) if pidx in self.pagine_c else {}
+        return figure.foglie_di(self.pagine_c[pidx]) if pidx in self.pagine_c else {}
 
     def c_sopra(self, pidx: int, bbox) -> str:
         """Il testo della lettura C nelle zone che si sovrappongono a bbox (per piu' di meta')."""
@@ -2242,7 +2977,7 @@ class Verifica:
         Per ogni coppia (font, carattere) si conta che cosa leggono C (ovunque) e B (nelle formule)."""
         f_csv = self.raw / "simboli.csv"
         vecchie = leggi_simboli(f_csv)
-        conta = collections.Counter()
+        conta, nelle_parole = collections.Counter(), collections.Counter()
         let_c: dict = collections.defaultdict(collections.Counter)
         let_b: dict = collections.defaultdict(collections.Counter)
         esempio: dict = {}
@@ -2250,8 +2985,9 @@ class Verifica:
         for p in self.mappa["pagine"]:
             pg = self.pagina(p)
             for n, ch in enumerate(pg.originale):
-                if not ch.isspace():
+                if not ch.isspace() and n not in getattr(pg, "filigrana", ()):
                     conta[(pg.font[n], ch)] += 1
+                    nelle_parole[(pg.font[n], ch)] += in_una_parola(pg, n)
                     if pg.err[n]:
                         errori.add((pg.font[n], ch))
             # C: tutte le zone
@@ -2266,7 +3002,10 @@ class Verifica:
                     for n, r in zip(idx, allinea([pg.originale[n] for n in idx], t)):
                         if r is not None:
                             self.lettura_c[p][n] = (r[0], k, r[1])
-                            let_c[(pg.font[n], pg.originale[n])][r[0]] += 1
+                            # una scritta di traverso - il timbro di chi ha scaricato il file, su ogni pagina - la lettura ottica
+                            # la sbaglia sempre allo stesso modo, e direbbe che le sue lettere valgono altro: non e' una prova
+                            if getattr(pg, "dritto", None) is None or pg.dritto[n]:
+                                let_c[(pg.font[n], pg.originale[n])][r[0]] += 1
             # B: solo le formule (nel testo normale B riporta il testo del PDF, quindi non e' una prova)
             dentro_b, _ = self.assegnati[p] if hasattr(self, "assegnati") else self.assegna(p)
             fb = self.foglie(p)
@@ -2289,7 +3028,7 @@ class Verifica:
         f_conti = self.raw / CONTEGGI_SIMBOLI
         conti = leggi_conteggi(f_conti)
         conti[qui] = {chiave_conteggi(k): {"n": tot, "e": int(k in errori), "C": dict(let_c.get(k, {})),
-                                           "B": dict(let_b.get(k, {}))} for k, tot in conta.items()}
+                                           "B": dict(let_b.get(k, {})), "p": nelle_parole[k]} for k, tot in conta.items()}
         # con --riga la verifica mostra il confronto di un blocco e non scrive niente: la tabella dei simboli e i suoi
         # conteggi si calcolano in memoria, e i file restano com'erano
         if not getattr(self, "solo_riga", None):
@@ -2301,22 +3040,23 @@ class Verifica:
                 key = da_chiave_conteggi(ck)
                 if key is None:
                     continue
-                tot = somma.setdefault(key, [0, False, collections.Counter(), collections.Counter()])
+                tot = somma.setdefault(key, [0, False, collections.Counter(), collections.Counter(), 0])
                 tot[0] += int(v.get("n", 0))
                 tot[1] = tot[1] or bool(v.get("e"))
                 tot[2].update(v.get("C", {}))
                 tot[3].update(v.get("B", {}))
+                tot[4] += int(v.get("p", 0))
                 if stato_del_simbolo(key[1], int(v.get("n", 0)), collections.Counter(v.get("C", {})),
-                                     collections.Counter(v.get("B", {})), bool(v.get("e"))) is not None:
+                                     collections.Counter(v.get("B", {})), bool(v.get("e")), int(v.get("p", 0))) is not None:
                     produttrici[key].add(sez)
         righe = {k: r for k, r in vecchie.items() if (r.get("conferma") or "").strip()}
         # le sezioni in cui la conferma vale si fissano qui, prima che la colonna delle sezioni diventi l'elenco delle
         # sezioni che producono la riga (sezioni_confermate)
         for r in righe.values():
             r["confermata_in"] = scrivi_sezioni(sezioni_confermate(r))
-        for key, (tot, err, lc, lb) in somma.items():
+        for key, (tot, err, lc, lb, parole) in somma.items():
             font, ch = key
-            esito = stato_del_simbolo(ch, tot, lc, lb, err)
+            esito = stato_del_simbolo(ch, tot, lc, lb, err, parole)
             if esito is None:
                 if key in righe:
                     righe[key]["sezioni"] = scrivi_sezioni(produttrici[key] | sezioni_senza_conti(vecchie.get(key), conti))
@@ -2378,7 +3118,22 @@ class Verifica:
     # ---- punti
 
     def punto(self, tipo: str, pidx: int, bbox, md_idx: int | None, nel_pdf: str, nel_md: str, nota: str = "",
-              c: str | None = None, fuoco: int | None = None, proposta: dict | None = None):
+              c: str | None = None, fuoco: int | None = None, proposta: dict | None = None,
+              caratteri: list[int] | None = None, giallo: list[int] | None = None, altrove: int | None = None,
+              dubbio: bool = False, vicino: str = "", numero: str = "",
+              nel_blocco: int | None = None, cella: list[int] | None = None,
+              cella_md: list | None = None):
+        """Un punto del rapporto. I caratteri sono gli indici, nella pagina, di quelli che il PDF porta e il .md no: chi
+        disegna il ritaglio sottolinea proprio quelli, invece di ricercarli per somiglianza, che fra due virgole della
+        stessa riga sceglie quella sbagliata. Dove al PDF manca un segno del .md non ce ne sono, e resta il fuoco, il
+        posto del confronto. Il giallo sono gli indici di un testo intero che il .md non porta: non c'e' un carattere
+        diverso da sottolineare, e il ritaglio lo segna tutto. Altrove e' la pagina dei caratteri, quando non e' quella del
+        punto: un punto su tutto il documento, come un numero che manca, sta sulla prima pagina, e di li' viene il suo
+        identificativo. Numero e' quello che la riga rossa segna, fra quelli che mancano; vicino, quello che il giallo segna quando
+        il PDF non ne porta nessuno.
+        Cella sono gli indici di cio' che non torna in una riga di tabella tutta in giallo: la cella, o il solo carattere che
+        cambia altezza; cella_md sono la riga del .md e la colonna di quella cella, da 0, o la riga sola. Nel blocco e' la posizione del punto nel blocco del .md: di un carattere che la finestra porta piu' volte dice quale. Dubbio dice che il PDF porta un carattere in piu' e non si sa quale sia, fra due uguali: senza, un punto
+        senza caratteri direbbe che al PDF manca un segno."""
         if c is None and bbox and self.pagine_c:
             c = self.c_sopra(pidx, bbox)[:300]
         if fuoco is not None and bbox:
@@ -2386,11 +3141,13 @@ class Verifica:
             pg = self.pagina(pidx)
             y, h = pg.cy[fuoco], max(pg.alt[fuoco], 0.008)
             x = pg.cx[fuoco]
-            if not (bbox[0] - 0.01 <= x <= bbox[2] + 0.01 and bbox[1] - 0.01 <= y <= bbox[3] + 0.01):
-                # il carattere sta in un'altra zona dello stesso gruppo (altra colonna): si usa la sua
-                zona = next((z for z, idx in self.assegna(pidx)[0].items() if fuoco in idx), None)
-                bbox = list(self.foglie(pidx)[zona]["bbox"]) if zona is not None else \
-                    [max(0, x - 0.25), max(0, y - 3 * h), min(1, x + 0.25), min(1, y + 3 * h)]
+            def dentro(b) -> bool:
+                return b[0] - 0.01 <= x <= b[2] + 0.01 and b[1] - 0.01 <= y <= b[3] + 0.01
+            if not dentro(bbox):
+                # il carattere sta in un'altra zona dello stesso gruppo (altra colonna): si usa la sua. Quello di un testo scritto a mano puo' stare
+                # fuori da tutte
+                sua = next((self.foglie(pidx)[z]["bbox"] for z, idx in self.assegna(pidx)[0].items() if fuoco in idx), None)
+                bbox = list(sua) if sua and dentro(sua) else [max(0, x - 0.25), max(0, y - 3 * h), min(1, x + 0.25), min(1, y + 3 * h)]
             bbox = [bbox[0], max(bbox[1], y - 2.5 * h), bbox[2], min(bbox[3], y + 2.5 * h)]
         # dove sta il prima della proposta nel blocco del .md: serve a dare contesto alla correzione che ne nasce,
         # quando il suo prima compare piu' volte nella pagina
@@ -2398,7 +3155,21 @@ class Verifica:
         self.punti.append({"tipo": tipo, "pagina": pidx + 1, "bbox": bbox,
                            "riga_md": self.riga[md_idx] if md_idx is not None else None,
                            "blocco_md": md_idx, "pdf": nel_pdf, "md": nel_md, "c": c or "", "nota": nota,
-                           "proposta": proposta, **({"posto_md": posto} if posto else {})})
+                           "proposta": proposta, **({"posto_md": posto} if posto else {}),
+                           **({"segno": {"caratteri": sorted(set(caratteri or [])), "posto": fuoco,
+                                         "giallo": sorted(set(giallo or [])),
+                                         **({"altrove": altrove} if altrove is not None else {}),
+                                         **({"cella": sorted(set(cella))} if cella else {}),
+                                         **({"cella_md": cella_md} if cella_md else {}),
+                                         **({"vicino": vicino} if vicino else {}), **({"numero": numero} if numero else {}),
+                                         **({"nel_md": self.riga_e_colonna(md_idx, nel_blocco)} if nel_blocco is not None else {}),
+                                         **({"dubbio": True} if dubbio and not caratteri else {})}}
+                              if caratteri or giallo or fuoco is not None or nel_blocco is not None or cella_md else {})})
+
+    def riga_e_colonna(self, k: int, q: int) -> list[int]:
+        """La riga del .md, contata da 1, e la colonna, contata da 0, della posizione q nel blocco k."""
+        prima = self.md[k][:q]
+        return [self.riga[k] + prima.count("\n"), q - (prima.rfind("\n") + 1)]
 
     # ---- il controllo
 
@@ -2409,7 +3180,10 @@ class Verifica:
         assegnati = {p: self.assegna(p) for p in self.mappa["pagine"]}
         foglie = {p: self.foglie(p) for p in self.mappa["pagine"]}
 
-        def risolvi(f: dict) -> list[tuple[int, int, int | None]]:
+        def risolvi(f: dict) -> list[tuple]:
+            if f["i"] is None:   # un testo scritto a mano che ha una zona sua (assegna); il riquadro di una figura non ne e' una
+                z = (None, tuple(f["bbox"]))
+                return [(f["p"], *z)] if z in assegnati[f["p"]][0] else []
             if f["s"] is not None or (f["i"], None) in foglie[f["p"]]:
                 return [(f["p"], f["i"], f["s"])]
             return [(f["p"], i, s) for (i, s) in foglie[f["p"]] if i == f["i"]]
@@ -2423,7 +3197,7 @@ class Verifica:
                 x = padre[x]
             return x
 
-        confrontabili = {"testo", "titolo", "didascalia", "nota", "rif", "codice", "formula", "tabella"}
+        confrontabili = CONFRONTABILI
         usate: dict[tuple, str] = {}
         for k, e in enumerate(self.elementi):
             for f in e["fonti"]:
@@ -2435,10 +3209,12 @@ class Verifica:
                         usate.setdefault(z, e["tipo"])
         gruppi: dict = collections.defaultdict(lambda: {"md": [], "zone": []})
         for k, e in enumerate(self.elementi):
-            if e["tipo"] in confrontabili and e["fonti"]:
+            # un testo scritto a mano di cui il PDF non ha le lettere non ha con che cosa confrontarsi
+            fonti = [f for f in e["fonti"] if f["i"] is not None or risolvi(f)]
+            if e["tipo"] in confrontabili and fonti and not e.get("di_lato"):
                 g = gruppi[trova(("m", k))]
                 g["md"].append(k)
-                for f in e["fonti"]:
+                for f in fonti:
                     for z in risolvi(f):
                         if z not in g["zone"]:
                             g["zone"].append(z)
@@ -2535,7 +3311,9 @@ class Verifica:
                 continue
             if solo_blocchi is not None and not solo_blocchi.intersection(g["md"]):
                 continue
-            tipo = self.elementi[g["md"][0]]["tipo"]
+            # una tabella da cui una persona ha tolto un testo resta una tabella, con il testo accanto
+            tipi = [self.elementi[k]["tipo"] for k in g["md"]]
+            tipo = "tabella" if "tabella" in tipi else tipi[0]
             self.sostituzioni = {}
             if tipo == "formula":
                 self.gruppo_formula(g, assegnati)
@@ -2544,19 +3322,23 @@ class Verifica:
             else:
                 self.gruppo_testo(g, assegnati)
             self.spazi_prima_del_segno(g)
+            self.f_con_uncino(g)
             self.sostituzioni = {}
         if solo_blocchi is not None or self.solo_riga:
             return
 
         # zone scartate, figure, zone dimenticate, testo fuori da ogni zona
         scartate = {(s["p"], s["i"], s["s"]): s for s in self.mappa["scartati"]}
-        # un testo scartato che si ripete (a meno delle cifre) in almeno due pagine e' un'intestazione
+        # un testo scartato che si ripete (a meno delle cifre) in almeno due pagine e' un'intestazione, o un timbro nel margine.
+        # Di una scritta di traverso il PDF puo' dare le lettere in un ordine diverso da pagina a pagina: contano quali sono
+        def quale_scarto(testo: str) -> str:
+            return "".join(sorted(pdf2md.chiave(testo).replace(" ", "")))
         pagine_scarto: dict[str, set[int]] = collections.defaultdict(set)
         for p in self.mappa["pagine"]:
             dentro, _ = assegnati[p]
             for (i, s), idx in dentro.items():
                 if (p, i, None) in scartate or (p, i, s) in scartate:
-                    pagine_scarto[pdf2md.chiave(self.pagina(p).zona(idx))].add(p)
+                    pagine_scarto[quale_scarto(self.pagina(p).zona(idx))].add(p)
         for p in self.mappa["pagine"]:
             pg = self.pagina(p)
             dentro, fuori = assegnati[p]
@@ -2569,9 +3351,9 @@ class Verifica:
                 if (p, i, None) in scartate or z in scartate:
                     sc = scartate.get(z) or scartate[(p, i, None)]
                     testo = pg.zona(idx)
-                    if not n_forti:
+                    if not n_forti or sc.get("motivo") == "figura":   # cio' che e' uscito con una figura lo guarda testi_tolti
                         continue
-                    if len(pagine_scarto[pdf2md.chiave(testo)]) >= 2:
+                    if len(pagine_scarto[quale_scarto(testo)]) >= 2:
                         self.stat["caratteri scartati: intestazioni ripetute"] += n_forti
                     elif numero_di_pagina(testo):
                         self.stat["caratteri scartati: numeri di pagina"] += n_forti
@@ -2579,14 +3361,20 @@ class Verifica:
                         self.stat["caratteri scartati: testi unici (da guardare)"] += n_forti
                         self.punto("testo scartato", p, fg["bbox"], None, testo, "(non presente)",
                                    f"MinerU l'ha classificato '{sc['tipo']}' e non e' entrato nel .md: "
-                                   "va confermato che non e' contenuto del documento")
+                                   "va confermato che non e' contenuto del documento", giallo=idx)
                 elif fg["padre"] in ("image", "chart") and fg["tipo"].endswith("_body"):
                     self.stat["caratteri dentro figure (non verificabili)"] += n_forti
                 elif n_forti:
                     self.stat["caratteri in zone non usate"] += n_forti
                     self.punto("zona non usata", p, fg["bbox"], None, pg.zona(idx),
-                               "(non presente)", f"zona di tipo '{fg['tipo']}' letta da MinerU ma assente dal .md")
-            self.fuori_zona(p, fuori)
+                               "(non presente)", f"zona di tipo '{fg['tipo']}' letta da MinerU ma assente dal .md",
+                               giallo=idx)
+            # una scritta di lato sta in una nota con il testo del PDF stesso: non c'e' una lettura da confrontare
+            di_lato = {n for e in self.elementi for q in e.get("di_lato") or () if e["fonti"][0]["p"] == p for n in fuori if not pg.dritto[n] and q[0] - 0.003 <= pg.cx[n] <= q[2] + 0.003 and q[1] - 0.003 <= pg.cy[n] <= q[3] + 0.003}
+            self.stat["caratteri di una scritta di lato, in nota con il testo del PDF"] += len(di_lato)
+            self.fuori_zona(p, [n for n in fuori if n not in di_lato])
+        self.testi_tolti(assegnati)
+        self.figure_da_guardare()
         self.illeggibili()
         self.refusi_numeri()
         self.struttura()
@@ -2624,12 +3412,22 @@ class Verifica:
             for f in self.elementi[k]["fonti"]:
                 pg = self.pagina(f["p"])
                 x0, y0, x1, y1 = f["bbox"]
-                rotti += [(f["p"], n, f["bbox"]) for n, c in enumerate(pg.originale)
-                          if (ord(c) < 32 and c not in "\r\n\t" or c == "\x7f")
+                pezzi = getattr(pg, "codici_dei_pezzi", {})
+                rotti += [(f["p"], n, f["bbox"]) for n, c in ((n, pezzi.get(n, c)) for n, c in enumerate(pg.originale))
+                          if (ord(c) < 32 and c not in "\r\n\t" or c == "\x7f") and n not in getattr(pg, "filigrana", ())
                           and x0 - .002 <= pg.cx[n] <= x1 + .002 and y0 - .002 <= pg.cy[n] <= y1 + .002]
             f0 = self.elementi[k]["fonti"][0]
+            # U+0002 e' il trattino a fine riga, che pdf2md non scrive «�»: il segno del ritaglio non lo conta. Lo stesso codice
+            # lo ha anche un carattere del font che non ne ha uno, un «×» o un «−», e li' il PDF dice che la traduzione non e'
+            # riuscita. La finestra del PDF, da cui viene l'identificativo del punto, si prende come prima, perche' una
+            # risposta gia' data lo ritrovi
+            senza_trattini = [x for x in rotti if self.pagina(x[0]).originale[x[1]] != "\x02" or self.pagina(x[0]).err[x[1]]]
             for j, q in enumerate(pos):
                 p, fuoco, bbox = rotti[j] if len(rotti) == len(pos) else (f0["p"], None, f0["bbox"])
+                suoi = [senza_trattini[j]] if len(senza_trattini) == len(pos) else \
+                    [x for x in senza_trattini if x[0] == p]
+                if fuoco is None and len(suoi) == 1 and suoi[0][0] == p:
+                    bbox = suoi[0][2]
                 self.stat["caratteri senza codice nel PDF"] += 1
                 # legature senza codice («�ow» per «flow»): se la parola con fi, fl, ff, ffi o ffl al posto di
                 # � si trova, una sola, come parola intera nella seconda lettura C della stessa zona, la
@@ -2649,7 +3447,11 @@ class Verifica:
                            testo[max(0, q - 40): q + 40].replace("\n", " "),
                            "nel PDF questo carattere non ha un codice valido (per esempio il puntino di ṁ o la "
                            "barra di ≠): nel .md e' scritto �, va scritto il carattere che si vede", fuoco=fuoco,
-                           c=(c[:300] or None), proposta=prop)
+                           c=(c[:300] or None), proposta=prop,
+                           # se non si sa quale dei caratteri rotti del blocco sia, si segnano tutti
+                           caratteri=[n for _, n, _ in suoi], nel_blocco=q,
+                           # il punto tiene la sua pagina, che entra nell'identificativo, e il segno dice la sua
+                           altrove=suoi[0][0] if suoi and suoi[0][0] != p else None)
 
     def testo_a(self, zone: list, assegnati, lette: set | None = None) -> tuple[str, list[tuple[int, int]]]:
         """Caratteri forti del PDF nelle zone date, in ordine. Con (pagina, indice) di ognuno. Una zona senza testo nel
@@ -2760,11 +3562,19 @@ class Verifica:
                     a2b[i1 + x] = j1 + x
         self.allineamento = (dove, b_pos, a2b)
         ops = list(confronta_seq.ops)
-        self.segni_testo(g, assegnati, dove, coperte)
+        self.segni_detti, self.meno_pari = set(), True
+        uguali = self.segni_testo(g, assegnati, dove, coperte)
+        # gli esponenti si guardano se i meno tornano nel conto, anche dove un altro segno e' diverso; se no il confronto dei segni ne ha gia' detto uno
+        guarda = uguali is not None and (uguali or self.meno_pari)
+        # i meno che nel testo mancano a un numero, e quelli che un numero ha di troppo, senza che l'altro posto si trovi nel testo
+        mancano, avanzano = self.segni_sicuri(g, assegnati, uguali) if uguali is not None else ([], [])
+        self.trattini_fra_cifre(g, a, b, dove, coperte, formule, sorgenti)
         self.punteggiatura_testo(g, assegnati, dove, coperte, ops)
+        self.altezze_della_prosa(g, dove, b_pos, a2b, formule)
         # apici e pedici delle formule in linea
         if not getattr(self, "sostituzioni", {}):
             per_formula = {(fs, fe): src for (fs, fe), src in zip(formule, sorgenti)}
+            persi, di_troppo = [], []   # gli esponenti di una formula che hanno perso il meno, e quelli che ne hanno uno che la pagina non stampa
             for a0, a1, fs, fe in coperte:
                 if a1 <= a0 or (fs, fe) not in per_formula:
                     continue
@@ -2777,12 +3587,45 @@ class Verifica:
                 normale = sorted(vicini)[len(vicini) // 2] if vicini else None
                 k, pos, src = per_formula[(fs, fe)]
                 self.stat["formule in linea: apici e pedici controllati"] += 1
-                for n, c, la, lb in confronta_livelli(livelli_pdf(pg, list(range(n0, n1 + 1)), normale),
-                                                      livelli_latex(src, display=False)):
+                # l'apice di una lettera che sta fuori dalla formula, «kg$^{-1}$», si confronta con lei
+                nucleo, da = self.md[k][max(0, pos - 1):pos], n0
+                if src.lstrip()[:1] in ("^", "_") and a0 and dove[a0 - 1][0] == p0 and forte(nucleo) and norm(pg.ch[dove[a0 - 1][1]]) == norm(nucleo):
+                    da = dove[a0 - 1][1]
+                nel_pdf = livelli_pdf(pg, list(range(da, n1 + 1)), normale)
+                formula = (nucleo if da != n0 else "") + src
+                # un meno che la pagina stampa in apice e il .md ha solo sulla riga: «10⁻³» non e' «−10³»
+                alti = [m for m in range(da, n1 + 1) if pg.ch[m] in MENO and m not in pg.citazioni and livello_dal_vicino(pg, m) == "sup"]
+                segni = [livello for c, livello, _ in livelli_latex(formula, False, "−-") if c in ("−", "-")]
+                if alti and segni and set(segni) == {"base"}:
+                    self.punto("apice/pedice", p0, self.bbox_di(g["zone"])[1], k, pg.contesto(alti[0], 30, 30), f"${src}$",
+                               f"'−': nel PDF è {NOMI_LIVELLO['sup']}, nel .md è {NOMI_LIVELLO['base']}", fuoco=alti[0], caratteri=alti)
+                elif guarda and alti and not MENO_ANCHE_SU & set(latex_visibile(formula)):
+                    persi.append((p0, alti[0]))
+                elif guarda and "sup" in segni:
+                    if not self.un_meno_li(p0, da, n1):
+                        di_troppo.append((k, pos))
+                    elif alti:
+                        senza, in_piu = self.esponenti_scambiati(p0, da, n1, formula)
+                        persi += [(p0, m) for m in senza]
+                        di_troppo += [(k, pos)] * (in_piu and not senza)
+                for n, c, la, lb in confronta_livelli(nel_pdf, livelli_latex(formula, display=False), chiuse_in_riga(pg, range(da, n1 + 1))):
+                    if self.nel_suo_livello(pg, n, la, lb):
+                        continue
+                    # il grado e il primo non hanno un nucleo: sono nel tratto come sono stampati. Se non si trova il
+                    # carattere, il segno va sulla lettera che lo porta
+                    posti = (posti_del_livello(nel_pdf, n, c, la) if n is not None else []) \
+                        or [m for m in range(n0, n1 + 1) if c == "° o ′" and pg.ch[m] in "°º∘′'"] or ([n] if n is not None else [])
                     n = n if n is not None else n0
                     self.punto("apice/pedice", p0, self.bbox_di(g["zone"])[1], k, pg.contesto(n, 30, 30),
                                f"${src}$", f"'{c}': nel PDF è {NOMI_LIVELLO[la]}, nel .md è {NOMI_LIVELLO[lb]}",
-                               fuoco=n)
+                               fuoco=n, caratteri=posti)
+            # i meno tornano nel conto, e quello di un esponente sta su un altro numero; cio' che il confronto dei segni ha gia' detto non si ripete
+            for x in [*persi, *(mancano if persi or di_troppo else ())]:
+                if ("pagina", *x) not in self.segni_detti:
+                    self.punto_dei_segni(g, [("−", *x)], [])
+            for x in [*di_troppo, *(avanzano if persi or di_troppo else ())]:
+                if ("md", *x) not in self.segni_detti:
+                    self.punto_dei_segni(g, [], [("−", *x)])
         if self.solo_riga:
             print("zone:", g["zone"], "blocchi md:", g["md"])
             print("A:", a)
@@ -2816,6 +3659,9 @@ class Verifica:
                                            for x in range(min(a0, len(dove) - 1), max(a1, a0 + 1)))
             if da_mineru:
                 fuoco = None
+            # i caratteri del PDF che non tornano: in un tratto di testo tutti, in una formula quelli che il .md non ha
+            quali = posti_dei_soli(a[a0:a1], b[b0:b1], d["solo_a"]) if d["dove"] == "formula" else range(a1 - a0)
+            caratteri = [] if da_mineru or not dove else [n for pp, n in (dove[a0 + i] for i in quali) if pp == p]
             if d["dove"] == "formula":
                 if not d["solo_a"] and set(d["solo_b"]) == {","} and dove and a1 > a0 and dove[a0][0] == dove[a1 - 1][0] \
                         and not da_mineru:
@@ -2840,7 +3686,7 @@ class Verifica:
                         prop = {"prima": f"${src}$", "dopo": f"${nuovo}$", "origine": "lettura"}
                 self.punto("formula in linea", p, bbox, k, nel_pdf, nel_md,
                            f"solo nel PDF: '{d['solo_a']}'  solo nel .md: '{d['solo_b']}'", c=c, fuoco=fuoco,
-                           proposta=prop)
+                           proposta=prop, caratteri=caratteri, dubbio=bool(d["solo_a"]))
             else:
                 # solo maiuscole/minuscole, e il .md coincide con la lettura ottica C: il PDF scrive in minuscolo
                 # lettere che il suo font disegna maiuscole (maiuscoletto: «chapter» che si vede «CHAPTER»)
@@ -2850,6 +3696,11 @@ class Verifica:
                         and d["solo_a"].islower() and d["solo_b"].isupper() \
                         and re.search(r"(?<![A-Za-z])" + re.escape(d["solo_b"]) + r"(?![A-Za-z])", c or ""):
                     self.stat["maiuscoletto: il .md coincide con la lettura C"] += 1
+                    continue
+                # la lettera accentata del .md e' quella che la pagina mostra: il PDF scrive l'accento a parte, e il confronto
+                # vede la sola lettera
+                if dove and not da_mineru and self.solo_accenti(dove, a0, a1, b, b0, b1, ops):
+                    self.stat["lettere accentate: nel PDF l'accento e' scritto a parte"] += 1
                     continue
                 # legatura senza codice nel PDF («�ow»), lettere scritte nel .md da una correzione approvata
                 # («flow»): il .md ha «fl» e il PDF, li', ha solo il carattere senza codice. Non e' una differenza
@@ -2877,46 +3728,155 @@ class Verifica:
                         prop = self.proposta(pa0, na0, na1 + 1, kb0, mb0, mb1 + 1)
                 self.punto("testo", p, bbox, k, nel_pdf, nel_md,
                            f"solo nel PDF: '{d['solo_a'][:60]}'  solo nel .md: '{d['solo_b'][:60]}'"
-                           f"{Verifica.marca_dei_sospesi(self, prop)}", c=c, fuoco=fuoco, proposta=prop)
+                           f"{Verifica.marca_dei_sospesi(self, prop)}", c=c, fuoco=fuoco, proposta=prop,
+                           caratteri=caratteri)
 
-    def segni_testo(self, g: dict, assegnati, dove: list, coperte: list):
-        """Segni chiave (= + − ± × < > ...) del testo e delle formule in linea: stessi segni, stesso ordine."""
+    def solo_accenti(self, dove: list, a0: int, a1: int, b: str, b0: int, b1: int, ops: list) -> bool:
+        """Il tratto del PDF, con ogni segno diacritico scritto a parte sulla sua lettera, e' quello del .md? Un segno e' una
+        lettera anche lui per il confronto («Cuˇ ˇcek»: il primo e' della C, il secondo della c). Uno la cui lettera sta fuori dal
+        tratto conta solo se il .md ha accentata anche quella: se no l'accento manca davvero. E nemmeno un segno li' accanto puo'
+        restare nel .md scritto a parte, come nel PDF, con la sua lettera senza accento: «Cuˇ ček» non e' «Čuček», e li' le due
+        letture portano gli stessi caratteri, senza una differenza che lo dica."""
+        if a0 >= a1:
+            return False   # il PDF li' non ha niente: qualcosa che il .md ha in piu', anche in fondo al testo
+        nel_tratto = {x for x in dove[a0:a1]}
+        dove_sta = {x: i for i, x in enumerate(dove)}
+
+        def nel_md(i: int) -> str:
+            for t, i1, i2, j1, j2 in ops:
+                if i1 <= i < i2:
+                    return b[j1 + i - i1] if t == "equal" or i2 - i1 == j2 - j1 else ""
+            return ""
+
+        # le lettere accanto, nella stessa pagina, a cui la pagina stampa un segno scritto a parte: il .md deve portarle accentate.
+        # Si guardano le lettere, e non i segni, perche' un segno come «˙» il confronto non lo conta
+        for i in [*range(max(0, a0 - 4), a0), *range(a1, min(len(dove), a1 + 4))]:
+            pp, n = dove[i]
+            nuda = self.pagina(pp).ch[n]
+            if pp == dove[a0][0] and self.pagina(pp).con_l_accento(n) != nuda and nel_md(i) == nuda:
+                return False
+        lettere, accentate = "", False
+        for pp, n in dove[a0:a1]:
+            pg = self.pagina(pp)
+            if pg.ch[n] in ACCENTI_SULLA_LETTERA:
+                j = pg.lettera_dell_accento(n)
+                if j is None or (pp, j) not in nel_tratto and nel_md(dove_sta.get((pp, j), -1)) != pg.con_l_accento(j):
+                    return False
+                accentate = True
+                continue
+            x = pg.con_l_accento(n)
+            accentate = accentate or x != pg.ch[n]
+            lettere += x
+        return accentate and lettere == b[b0:b1]
+
+    def trattini_ai_bordi(self, p: int, n0: int, n1: int, k: int, pos: int) -> list[int]:
+        """I trattini della pagina accanto alla prima lettera di una formula in linea, n0, o all'ultima, n1, che il .md ha dentro la formula,
+        «$-COO^{-}$»: sono suoi segni come gli altri. Ognuno conta una volta: se il .md ne ha gia' uno fuori, «chitosan- $-Al$», quello della
+        pagina e' lui, e la formula ne ha uno di troppo."""
+        pg, formula = self.pagina(p), DOLLARO.match(self.md[k], pos)
+        segni = [(c in MENO, livello) for c, livello, _ in livelli_latex(formula.group(1), False, "−-")] if formula else []
+        testa = sum(1 for _ in itertools.takewhile(lambda x: x[0], segni))
+        coda = sum(1 for _ in itertools.takewhile(lambda x: x == (True, "base"), reversed(segni)))
+        # il .md senza le sue formule, e senza il trattino di una voce d'elenco, che la pagina scrive a modo suo
+        testo = DOLLARO.sub(lambda m: "x" * len(m.group()), re.sub(r"(?m)^( *)- ", r"\1  ", self.md[k]))
+        out = []
+        for quanti, nella_pagina, nel_md in ((testa, range(n0 - 1, -1, -1), testo[:pos][::-1]),
+                                             (coda, range(n1 + 1, len(pg.ch)), testo[formula.end():] if formula else "")):
+            if quanti:
+                # fra la formula e la lettera che le sta accanto
+                suoi = [n for n in itertools.takewhile(lambda n: not pg.ch[n].isalnum(), nella_pagina) if pg.ch[n] in MENO and not trattino_in_apice(pg, n)]
+                fuori = sum(c in MENO for c in itertools.takewhile(lambda c: not c.isalnum(), nel_md))
+                out += suoi[:max(0, min(quanti, len(suoi) - fuori))]
+        return out
+
+    def trattini_fra_cifre(self, g: dict, a: str, b: str, dove: list, coperte: list, formule: list, sorgenti: list):
+        """Un trattino fra due cifre che la pagina stampa e il .md non ha, «10–20» letto «1020», o che ha solo il .md: le cifre sono le stesse,
+        il numero no, e il confronto dei segni non conta un trattino della riga. A fine riga vale lo stesso: un numero non si spezza con un
+        trattino, e un intervallo o un identificativo lo tengono. Quelli che gia' contano come meno sono di segni_testo."""
+        if any(z in getattr(self, "sostituzioni", {}) for z in g["zone"]):
+            return
+        _, b_pos, a2b = self.allineamento
+        in_formula = {(p0, n) for a0, a1, _, _ in coperte if a1 > a0 and a1 - 1 < len(dove) for (p0, n0), (p1, n1) in [(dove[a0], dove[a1 - 1])]
+                      if p0 == p1 for n in range(n0, n1 + 1)}
+        di_formula = {j: (fs, src) for (fs, fe), (_, _, src) in zip(formule, sorgenti) for j in range(fs, fe)}
+        for i in range(len(a) - 1):
+            j, (p, n), (p1, n1) = a2b.get(i), dove[i], dove[i + 1]
+            if j is None or a2b.get(i + 1) != j + 1 or not (a[i].isdigit() and a[i + 1].isdigit()) or p != p1 or not n < n1 <= n + 12:
+                continue
+            (k, da), (k1, al), qui, dopo = b_pos[j], b_pos[j + 1], di_formula.get(j), di_formula.get(j + 1)
+            if k != k1:
+                continue
+            pg = self.pagina(p)
+            # nel PDF, quelli che il confronto dei segni non conta: dentro una formula ogni trattino e' un segno
+            stampati = [m for m in range(n + 1, n1) if (trattino_del_pdf(pg, m) or TRATTINO_FRA_CIFRE.match(pg.ch[m] or " "))]
+            contati = [m for m in stampati if (p, m) in in_formula or trattino_in_apice(pg, m) or segno(pg.ch[m], False, pg.ch[m - 1], pg.ch[m + 1]) == "−"]
+            # nel .md, il testo fra le due cifre: senza indirizzi ne' commenti, e con i segni che una formula ha al bordo
+            if qui:
+                vista = re.sub(r"\s+", "", latex_visibile(qui[1]))
+                testa, da = vista[forti_di(vista)[j - qui[0]][1] + 1:], da + len(qui[1]) + 1
+            else:
+                testa = ""
+            coda = "" if not dopo else (lambda v: v[:forti_di(v)[0][1]])(re.sub(r"\s+", "", latex_visibile(dopo[1])))
+            mezzo = re.sub(r"<!--.*?-->|\n\s*[-*+] ", " ", re.sub(r"\]\((?:[^()\s]|\([^()\s]*\))*\)", "]", self.md[k][da + 1:al]), flags=re.S)
+            nel_md = TRATTINO_FRA_CIFRE.search(testa + mezzo + coda)
+            attaccate = not "".join(pg.ch[n + 1:n1]).strip() and abs(pg.base[n1] - pg.base[n]) < 0.5 * pg.taglia[n] \
+                and (pg.x0[n1] - pg.x1[n]) * pg.w < 0.2 * pg.taglia[n]
+            solo_md = next((da + 1 + m.start() for m in TRATTINO_FRA_CIFRE.finditer(self.md[k][da + 1:al])
+                            if segno(m.group(), False, "0", "0") != "−"), None) if attaccate and nel_md else None
+            if not (stampati and not contati and not nel_md) and solo_md is None:
+                continue
+            m, pos = (stampati[0], al) if stampati else (n1, solo_md)
+            prop = None if qui or dopo else self.proposta(p, m, m + (1 if stampati else 0), k, pos, pos + (0 if stampati else 1))
+            if prop and not stesse_lettere(prop["prima"], prop["dopo"]):
+                prop = None
+            self.stat["trattini fra due cifre diversi"] += 1
+            self.punto("segno", p, self.bbox_di(g["zone"])[1], k, pg.contesto(m, 40, 40), self.md[k][max(0, pos - 40): pos + 40].replace("\n", " "),
+                       f"segni solo nel PDF: '{'–' if stampati else ''}'  solo nel .md: '{'' if stampati else self.md[k][pos]}'", c=self.c_vicino(p, m),
+                       fuoco=m, proposta=prop, caratteri=stampati[:1])
+
+    def segni_testo(self, g: dict, assegnati, dove: list, coperte: list) -> bool | None:
+        """Segni chiave (= + − ± × < > ...) del testo e delle formule in linea: stessi segni, stesso ordine. Rende se lo sono, o se cio' che e' diverso
+        va bene lo stesso e non apre un punto, come un trattino a capo che il documento non decide; None se qui il confronto non si puo' fare."""
         sost = getattr(self, "sostituzioni", {})
         if any(z in sost for z in g["zone"]):
             # una parte del gruppo non ha testo nel PDF: qui il confronto dei segni non si puo' fare, e i conteggi lo dicono
             self.stat["gruppi senza il confronto dei segni (una zona senza testo nel PDF)"] += 1
-            return
+            return None
         # caratteri del PDF che stanno dentro una formula in linea (secondo l'allineamento delle lettere)
         in_formula: set = set()
-        for a0, a1, _, _ in coperte:
+        for a0, a1, fs, _ in coperte:
             if a1 > a0 and a1 - 1 < len(dove):
                 (p0, n0), (p1, n1) = dove[a0], dove[a1 - 1]
                 if p0 == p1:
-                    in_formula.update((p0, n) for n in range(n0, n1 + 1))
+                    in_formula.update((p0, n) for n in [*range(n0, n1 + 1), *self.trattini_ai_bordi(p0, n0, n1, *self.allineamento[1][fs])])
+        sb = [(x, k, pos) for k in g["md"] for x, pos in segni_md(self.md[k], self.elementi[k]["tipo"])]
         sa = []
         for p, i, s in g["zone"]:
             pg = self.pagina(p)
             for n in assegnati[p][0].get((i, s), []):
-                if (pg.originale[n] == "\x02" or trattino_dopo_legatura(pg, n)) and (p, n) not in in_formula:
-                    x = self.trattino_a_capo(pg, n) if pg.originale[n] == "\x02" else \
+                if (trattino_del_pdf(pg, n) or trattino_dopo_legatura(pg, n)) and (p, n) not in in_formula:
+                    x = self.trattino_a_capo(pg, n) if trattino_del_pdf(pg, n) else \
                         self.trattino_a_capo(pg, n, tradotto=True)
                     if x:
                         sa.append((x, p, n))
                     continue
+                in_apice = "" if (p, n) in in_formula else self.meno_in_apice(p, n, sb)
                 for c in pg.ch[n]:
-                    x = segno(c, (p, n) in in_formula, pg.ch[n - 1] if n else "",
-                              pg.ch[n + 1] if n + 1 < len(pg.ch) else "")
+                    x = in_apice or segno(c, (p, n) in in_formula, pg.ch[n - 1] if n else "", pg.ch[n + 1] if n + 1 < len(pg.ch) else "")
                     if x:
                         sa.append((x, p, n))
-        sb = [(x, k, pos) for k in g["md"] for x, pos in segni_md(self.md[k], self.elementi[k]["tipo"])]
-        a, b = "".join(x[0] for x in sa), "".join(x[0] for x in sb)
+        a, b, via_a = "".join(x[0] for x in sa), "".join(x[0] for x in sb), set()
+        if getattr(self, "allineamento", None) and ("−" in a + b or "‐" in a + b):
+            via_a, via_b = self.stesso_trattino(sa, sb, in_formula)
+            sa, sb = [x for x in sa if x[1:] not in via_a], [x for x in sb if x[1:] not in via_b]
+            a, b = "".join(x[0] for x in sa), "".join(x[0] for x in sb)
         if self.solo_riga:
             print("segni A:", [(x, self.pagina(p).contesto(n, 12, 12)) for x, p, n in sa])
             print("segni B:", [(x, self.md[k][max(0, pos - 12):pos + 12]) for x, k, pos in sb])
         self.stat["segni chiave confrontati nel testo"] += len(a)
         if a == b:
-            return
-        _, bbox = self.bbox_di(g["zone"])
+            return True
+        self.meno_pari = a.count("−") + a.count("⁻") == b.count("−")
 
         def lettere(s: str) -> str:
             return "".join(c for c in s if c.isalnum()).lower()
@@ -2927,6 +3887,7 @@ class Verifica:
         kb = [x + lettere(self.md[k][max(0, pos - 40):pos])[-8:] + lettere(self.md[k][pos + 1:pos + 20])[:4]
               for x, k, pos in sb]
         sm = difflib.SequenceMatcher(None, ka, kb, autojunk=False)
+        contati = {(p, n) for _, p, n in sa} | via_a
         diversi = []
         for t, i1, i2, j1, j2 in sm.get_opcodes():
             if t == "equal" or a[i1:i2] == b[j1:j2]:
@@ -2937,11 +3898,16 @@ class Verifica:
             # un tratto di piu' segni: le lettere intorno non li hanno riconosciuti - una formula in linea le cambia -
             # e il punto starebbe al primo segno del tratto, che puo' essere lontano dalla differenza: il ritaglio di
             # una frase e il testo del .md di un'altra. I segni si riconoscono allora dalla lettera allineata che segue
-            stretti = tratti_per_ancora([x[0] for x in sa[i1:i2]], [self.ancora_pdf(p, n) for _, p, n in sa[i1:i2]],
-                                        [x[0] for x in sb[j1:j2]], [self.ancora_md(k, pos) for _, k, pos in sb[j1:j2]])
+            nel_md = [(x, self.ancora_md(k, pos)) for x, k, pos in sb[j1:j2]]
+            nel_pdf = [(x, self.ancora_pdf(p, n), self.ancora_della_formula(p, n)) for x, p, n in sa[i1:i2]]
+            # un segno in coda a una formula - «Ca++» - nel PDF ha dopo di se' la parola che segue, e nel .md il posto della
+            # formula: vale questo, dove il .md ha li' lo stesso segno e non ne ha uno uguale sulla parola
+            ancore = [formula if formula and (x, formula) in nel_md and (x, dopo_) not in nel_md else dopo_ for x, dopo_, formula in nel_pdf]
+            stretti = tratti_per_ancora([x[0] for x in sa[i1:i2]], ancore, [x for x, _ in nel_md], [n for _, n in nel_md])
             diversi += [(i1 + x1, i1 + x2, j1 + y1, j1 + y2) for x1, x2, y1, y2 in stretti]
         if self.solo_riga:
             print("tratti diversi:", [(a[i1:i2], b[j1:j2]) for i1, i2, j1, j2 in diversi])
+        tornano = True
         for i1, i2, j1, j2 in diversi:
             if a[i1:i2] == b[j1:j2]:
                 continue
@@ -2954,33 +3920,468 @@ class Verifica:
             if dubbi and a[i1:i2].replace("ʔ", "") == resto:
                 self.stat["trattini a capo non decidibili (accettati come sono)"] += dubbi
                 continue
-            # dove sta la differenza: dal lato che ha il segno; l'altro lato si trova con le lettere vicine
-            pa = sa[i1][1:] if i2 > i1 else None
-            pb = sb[j1][1:] if j2 > j1 else None
-            if pb is None and pa is not None:
-                pb = self.da_pdf_a_md(*pa)
-            if pa is None and pb is not None:
-                pa = self.da_md_a_pdf(*pb)
-            if pa is None:
-                pa = (g["zone"][0][0], None)
-            if pb is None:
-                pb = (g["md"][0], 0)
-            (p, n), (k, pos) = pa, pb
+            da, db = sa[i1:i2], sb[j1:j2]
+            # lo strato di testo di una scansione legge male una lettera, «8-D» per «β-D», e li' il trattino non conta fra i suoi segni: la pagina lo ha
+            if not da and all(x == "‐" and (q := self.da_md_a_pdf(kk, pos)) and any(
+                    self.pagina(q[0]).ch[m] in MENO and (q[0], m) not in contati for m in range(max(0, q[1] - 3), q[1])) for x, kk, pos in db):
+                continue
+            # il meno di un esponente, «day⁻¹», che la pagina stampa con un carattere senza codice: un segno alzato c'e', e quale sia non si sa
+            if not da and all(x in "−‐" and (q := self.da_md_a_pdf(kk, pos)) and q[1] and pdf2md.SENZA_CODICE.fullmatch(self.pagina(q[0]).ch[q[1] - 1])
+                              and livello_dal_vicino(self.pagina(q[0]), q[1] - 1) == "sup" for x, kk, pos in db):
+                continue
+            if dubbi:
+                # il trattino in dubbio non e' la differenza, e puo' stare a molte righe dai segni che lo sono: il punto
+                # nasce li', e la persona non legge un segno che e' solo di questo programma
+                veri = [x for x in da if x[0] != "ʔ"]
+                altri = [o for o in difflib.SequenceMatcher(None, [x[0] for x in veri], [x[0] for x in db],
+                                                            autojunk=False).get_opcodes() if o[0] != "equal"]
+                if altri:
+                    da, db = veri[altri[0][1]:altri[-1][2]], db[altri[0][3]:altri[-1][4]]
+            self.punto_dei_segni(g, da, db)
+            tornano = False
+        return tornano
+
+    @functools.cached_property
+    def font_che_sanno(self) -> set[str]:
+        """I font di cui ci si fida anche per un segno della tastiera: quelli che nel documento scrivono le parole, quattro lettere di fila, e quelli che portano un
+        segno fuori dai codici della tastiera, «±», «×», «−». Un font di simboli che non fa ne' una cosa ne' l'altra scrive «/» con il codice di «=», e la
+        virgola con quello di «;»."""
+        sanno = set()
+        for pg in map(self.pagina, self.mappa["pagine"]):
+            fila = 0
+            for n, c in enumerate(pg.originale):
+                fila = 0 if not c.isalpha() or pg.err[n] else fila + 1 if fila and pg.font[n] == pg.font[n - 1] else 1
+                if fila == 4 or ("\u2190" <= c < "\u2300" or c in tuple("°◦±×÷·℃℉")) and not pg.err[n]:
+                    sanno.add(pg.font[n])
+        return sanno
+
+    def segno_certo(self, p: int, n: int) -> bool:
+        """Se il carattere n e' proprio il segno che il suo codice dice, e si sa dove sta: lo ha tradotto la tabella dei simboli, o il suo font lo sa dire. Una
+        parentesi alta, o un suo pezzo, abbraccia piu' righe, e non dice di quale lettera e'. Un cerchietto sopra una lettera, «Å», e' il suo accento; e uno
+        staccato, che non segue un numero, apre la voce di un elenco, «◦ voce», o compone due funzioni."""
+        pg = self.pagina(p)
+        staccato = not any(0 <= k < len(pg.ch) and pg.ch[k].strip() and abs(pg.cx[k] - pg.cx[n]) * pg.w < 1.5 * (pg.taglia[n] or 10) for k in (n - 1, n + 1))
+        if pg.lettera_dell_accento(n) is not None or segno_unico(pg.ch[n]) == "°" and staccato and not (n > 1 and pg.ch[n - 2].isdigit()):
+            return False
+        return n in pg.tradotti or not pg.err[n] and pg.ch[n] not in PEZZI_DI_PARENTESI and pg.ch[n] != PEZZO and pg.font[n] in self.font_che_sanno and (
+            pg.inchiostro.get(n, (0, 0))[1] * pg.h <= 1.5 * (pg.taglia[n] or 10))
+
+    def segni_del_vuoto(self, p: int, prima: int | None, dopo: int | None, stampati: list[int], scritti: list[str], quali: set[str]) -> tuple[list[int], list[int]]:
+        """Fra due lettere vicine, o davanti alla prima e dopo l'ultima, i segni di «quali» che ha uno solo fra la pagina e il .md: gli indici in «stampati»,
+        i caratteri della pagina che stanno li', e quelli in «scritti», i segni del .md. Si dice solo cio' che si sa: quello che ha solo la pagina se il
+        suo carattere e' proprio quel segno; quello che ha solo il .md se la pagina li' non ha niente, ne' un carattere ne' dell'inchiostro, o ha un altro
+        segno, certo anche lui. Lo strato di testo di una scansione scrive il grado «"», «*», «^»: un segno della tastiera non lo smentisce."""
+        pg = self.pagina(p)
+        forma = [segno_unico(pg.ch[n]) or "\ufffd" for n in stampati]
+        restano, soli = collections.Counter(scritti), []
+        for i, x in enumerate(forma):
+            if restano[x] > 0:
+                restano[x] -= 1
+            else:
+                soli.append(i)
+        # lo strato di testo puo' scrivere un segno alzato dopo la lettera che ha dietro: sta fra le due se la pagina lo stampa li'
+        dopo_di = lambda n, m: pg.dritto[n] and abs(pg.cy[m] - pg.cy[n]) < 0.6 * pg.alt[m] and pg.cx[m] < pg.cx[n]  # noqa: E731
+        certi = {i for i, n in enumerate(stampati) if i in soli and forma[i] != "\ufffd" and self.segno_certo(p, n)
+                 and not (prima is not None and dopo_di(prima, n)) and not (dopo is not None and dopo_di(n, dopo))}
+        persi = [i for i in soli if forma[i] in quali and i in certi]
+        troppi = [j for j in range(len(scritti) - 1, -1, -1) if scritti[j] in quali and restano[scritti[j]] > 0 and not restano.subtract([scritti[j]])]
+        if troppi and (certi != set(soli) or not soli and self.macchia_nel_vuoto(p, prima, dopo)):
+            troppi = []
+        if any(ord(pg.ch[stampati[i]][0]) < 0x80 and stampati[i] not in pg.tradotti for i in soli):
+            troppi = [j for j in troppi if scritti[j] != "°"]
+        return persi, sorted(troppi)
+
+    def esponenti_scambiati(self, p: int, a: int, b: int, formula: str) -> tuple[list[int], bool]:
+        """Dentro una formula sola, gli esponenti della pagina fra i caratteri a e b contro quelli del .md, ognuno con il suo segno e le sue cifre, senza guardare in che ordine stanno:
+        i meno della pagina che nel .md il loro esponente non ha, e se il .md ne ha su un esponente che sulla pagina non ne ha. Niente dove le cifre degli esponenti non sono le stesse
+        da tutte e due le parti, o un carattere non dice quale segno e': li' la pagina non si legge con certezza."""
+        pg, stampati, scritti, voci = self.pagina(p), [], [], livelli_latex(formula, False, "".join(MENO_ANCHE_SU))
+        alto = lambda m: (ALTEZZA_SCRITTA.get(pg.ch[m]) or "sup" * (pg.ch[m] == "⁻") or livello_dal_vicino(pg, m)) == "sup"  # noqa: E731
+        # il meno con cui la formula comincia, «m $^{-2}$», o finisce, «SO$_4^{2-}$», non e' una lettera, e sulla pagina sta appena fuori dalle sue
+        for passo, voce in ((-1, voci[0]), (1, voci[-1])) if voci else ():
+            if voce[0] in MENO_ANCHE_SU and voce[1] == "sup":
+                da = a if passo < 0 else b
+                m = next((m for m in range(da + passo, da + 4 * passo, passo) if 0 <= m < len(pg.ch) and pg.ch[m].strip()), None)
+                if m is not None and alto(m):
+                    a, b = min(a, m), max(b, m)
+        if any(not (c.isalnum() or c.isspace() or c in SEGNI_CHIARI or c in MENO_ANCHE_SU) for m in range(a, b + 1) for c in pg.ch[m]):
+            return [], False
+        aperto = False
+        for m in range(a, b + 1):
+            if not (pg.ch[m] in MENO_ANCHE_SU or pg.ch[m].isalnum()):
+                continue
+            if su := alto(m):
+                stampati += [] if aperto else [[]]
+                stampati[-1].append(m)
+            aperto = su
+        aperto = False
+        for c, livello, _ in voci:
+            if livello == "sup":
+                scritti += [] if aperto else [""]
+                scritti[-1] += "−" if c in MENO_ANCHE_SU else c
+            aperto = livello == "sup"
+        # di ogni esponente le cifre, e se ha un meno
+        della_pagina = [("".join(norm(pg.ch[m]) for m in x if pg.ch[m] not in MENO_ANCHE_SU), any(pg.ch[m] in MENO_ANCHE_SU for m in x)) for x in stampati]
+        del_md = [(x.replace("−", ""), "−" in x) for x in scritti]
+        if collections.Counter(x for x, _ in della_pagina) != collections.Counter(x for x, _ in del_md):
+            return [], False
+        restano, senza = collections.Counter(del_md), []
+        for x, posti in zip(della_pagina, stampati):
+            if restano[x] > 0:
+                restano[x] -= 1
+            elif x[1]:
+                senza.append(next(m for m in posti if pg.ch[m] in MENO_ANCHE_SU))
+        return senza, any(meno and n > 0 for (_, meno), n in restano.items())
+
+    def un_meno_li(self, p: int, a: int, b: int) -> bool:
+        """Se la pagina ha un meno, o un carattere che puo' esserlo perche' non dice quale segno e', fra i caratteri da a a b, subito dopo di loro, come la carica di
+        «Cl⁻», o nel posto che occupano: lo strato di testo puo' scriverlo lontano."""
+        pg = self.pagina(p)
+        meno = lambda m: any(not (c.isalnum() or c.isspace() or c in SEGNI_CHIARI) for c in pg.ch[m])  # noqa: E731
+        if any(map(meno, range(a, b + 1))) or any(map(meno, itertools.takewhile(lambda m: not pg.ch[m].isalnum(), range(b + 1, len(pg.ch))))):
+            return True
+        suoi = [m for m in range(a, b + 1) if pg.ch[m].strip()]
+        intorno = 0.6 * max(pg.taglia[m] for m in suoi) / pg.w
+        sinistra, destra = min(pg.x0[m] for m in suoi) - intorno, max(pg.x1[m] for m in suoi) + intorno
+        su, giu = min(pg.cy[m] - pg.alt[m] / 2 for m in suoi), max(pg.cy[m] + pg.alt[m] / 2 for m in suoi)
+        return any(sinistra <= pg.cx[m] <= destra and su <= pg.cy[m] <= giu and meno(m) for m in range(len(pg.ch)))
+
+    def macchia_nel_vuoto(self, p: int, prima: int | None, dopo: int | None) -> bool:
+        """Se la pagina stampa qualcosa fra due lettere vicine, o accanto a una, che lo strato di testo non dice: un segno disegnato. Dove le due non stanno
+        sulla stessa riga, o la pagina e' girata, non si sa, e vale come se ci fosse."""
+        if not getattr(self, "doc", None):
+            return False
+        pg, corpo = self.pagina(p), max(self.pagina(p).taglia[n] for n in (prima, dopo) if n is not None) or 10
+        if getattr(pg, "ruotata", False) or not all(pg.dritto[n] for n in (prima, dopo) if n is not None) or None not in (prima, dopo) and (
+                abs(pg.base[prima] - pg.base[dopo]) > 0.6 * corpo or pg.x0[dopo] < pg.x0[prima]):
+            return True
+        sinistra = pg.x1[prima] * pg.w + 0.5 if prima is not None else pg.x0[dopo] * pg.w - 1.2 * corpo
+        destra = pg.x0[dopo] * pg.w - 0.5 if dopo is not None else pg.x1[prima] * pg.w + 1.2 * corpo
+        cy = pg.cy[dopo if prima is None else prima] * pg.h
+        return destra - sinistra > 0.1 * corpo and self.macchiato(p, sinistra / pg.w, (cy - 0.55 * corpo) / pg.h, destra / pg.w, (cy + 0.55 * corpo) / pg.h)
+
+    def segni_nel_testo(self, p: int, prima: int | None, dopo: int | None, stampati: list[int], da: tuple[int, int] | None, a: tuple[int, int] | None, testi: dict[int, str]) -> tuple[list, list]:
+        """Fra due lettere vicine della pagina p, prima e dopo, che nel .md stanno in da e in a, fuori dalle formule: quali ALTRI_SEGNI, e quali primi, ha solo la pagina, e quali solo il
+        .md, di cui testi sono i blocchi senza gli indirizzi. La barra conta fra due cifre, due unita' o due lettere sole, anche con l'esponente o l'indice; il punto in mezzo fra due
+        cifre, perche' «kg m» e «kg·m» sono lo stesso prodotto; la tilde davanti a una cifra; il primo e il secondo dopo una lettera o una cifra, comunque il .md li scriva. Come per
+        gli altri segni si dice solo cio' che si sa, e sulla riga delle due lettere: a capo un segno puo' aprire una voce d'elenco. Un punto in mezzo che ha solo il .md non si dice: e'
+        piccolo, e uno strato di testo rovinato lo perde, «3·10⁵» scritto «310^»."""
+        pg, (k, fine) = self.pagina(p), a or (da[0], len(testi[da[0]]))
+        testo, inizio = testi[k], da[1] + 1 if da else 0
+        tratto = testo[inizio:fine]
+        if not (IN_ALTRI_SEGNI & set(tratto) or "$" in tratto or any(pg.ch[n] in IN_ALTRI_SEGNI for n in stampati)):
+            return [], []
+        if da is not None and (da[0] != k or da == a or prima == dopo) or any(m.start() <= x[1] < m.end() for x in (da, a) if x for m in DOLLARO.finditer(testo)):
+            return [], []
+        visto, corpo = DOLLARO.sub(lambda m: latex_visibile(m.group(1)), tratto), max(pg.taglia[n] for n in (prima, dopo) if n is not None) or 10
+        if "\n" in tratto or None not in (prima, dopo) and abs(pg.base[prima] - pg.base[dopo]) > 0.6 * corpo:
+            return [], []
+        cifre = [n is not None and pg.ch[n].isdigit() for n in (prima, dopo)]
+
+        def di_misura() -> bool:
+            """Se da ogni lato della barra c'e' una cifra, un'unita' o una lettera sola."""
+            parole = SIMBOLO_IN_CODA.search(testo[:inizio]), SIMBOLO_IN_TESTA.match(testo[fine:])
+            return None not in (prima, dopo) and all(c or m and (len(m[1]) == 1 or UNITA.fullmatch(m[1])) for c, m in zip(cifre, parole))
+
+        def certo(n: int) -> bool:
+            """Se la pagina stampa quel segno di certo, e fra le due lettere: lo strato di testo puo' scriverlo dopo."""
+            return self.segno_certo(p, n) and (prima is None or pg.cx[prima] <= pg.cx[n]) and (dopo is None or pg.cx[n] <= pg.cx[dopo])
+
+        def dove_sta(modi) -> int:
+            """La posizione nel .md del primo di quei segni, o della formula che lo porta."""
+            return inizio + next((q for q, c in enumerate(tratto) if c in modi and not any(m.start() <= q < m.end() for m in formule)),
+                                 next((m.start() for m in formule if any(c in modi for c in latex_visibile(m.group(1)))), 0))
+        formule = [*DOLLARO.finditer(tratto)]
+        conta = {"/": di_misura, "·": lambda: all(cifre), "~": lambda: cifre[1]}
+        persi, troppi = [], []
+        for segno_, (modi, altri) in ALTRI_SEGNI.items():
+            suoi, nel_md = [n for n in stampati if pg.ch[n] in modi], any(c in modi for c in visto)
+            if bool(suoi) == nel_md or not conta[segno_]():
+                continue
+            if suoi and not any(c in altri for c in visto) and certo(suoi[0]):
+                persi.append((segno_, p, suoi[0]))
+            elif nel_md and segno_ != "·" and not stampati and not self.macchia_nel_vuoto(p, prima, dopo):
+                troppi.append((segno_, k, dove_sta(modi)))
+        # i primi si contano, perche' «f″» si scrive anche con due apostrofi o con le virgolette, e un apostrofo puo' chiudere un discorso: conta il primo vero che uno dei due non ha
+        veri, tutti = [n for n in stampati if pg.ch[n] in PRIMI], lambda t: sum(PRIMI.get(c, 0) + COME_PRIMI.get(c, 0) for c in t)
+        del_md, della_pagina = [c for c in visto if c in PRIMI], "".join(pg.ch[n] for n in stampati)
+        if prima is not None and veri and sum(PRIMI[pg.ch[n]] for n in veri) > tutti(visto) and all(map(certo, veri)):
+            persi.append((pg.ch[veri[0]], p, veri[0]))
+        elif prima is not None and sum(PRIMI[c] for c in del_md) > tutti(della_pagina) and (
+                veri and all(map(certo, veri)) and all(pg.ch[n] in PRIMI or pg.ch[n] in SEGNI_CHIARI and pg.ch[n] not in COME_PRIMI for n in stampati) if stampati else not self.macchia_nel_vuoto(p, prima, dopo)):
+            troppi.append((del_md[0], k, dove_sta(PRIMI)))
+        return persi, troppi
+
+    def segni_sicuri(self, g: dict, assegnati, uguali: bool):
+        """I segni che il confronto di segni_testo non guarda, «%», «‰», «°», il meno di «2.5e-3» e quelli di segni_nel_testo; e, se per lui i segni tornano, il meno che nel testo sta
+        davanti a un altro numero, «from −5 to 3» per «from 5 to −3». Ogni altro segno che manca in un posto e avanza a due passi, «25 C°», non si dice, se fra
+        i due posti non c'e' una cifra: «5 to 7%» e «5% to 7» sono due numeri diversi. Si guarda
+        fra due lettere, o cifre, vicine sulla pagina e nel .md, e ogni posto ha il suo punto: uno non ne copre un altro. Restituisce i meno che mancano a un numero, e quelli che
+        un numero ha di troppo, di cui l'altro posto qui non si trova: puo' stare in una formula."""
+        dove, b_pos, a2b = self.allineamento
+        if not dove or not b_pos:
+            return [], []
+        # della pagina, i caratteri che stanno prima di ogni lettera, e dopo l'ultima
+        stampati: list[list[tuple[int, int]]] = [[] for _ in range(len(dove) + 1)]
+        i = 0
+        for p, z, x in g["zone"]:
+            pg = self.pagina(p)
+            for n in assegnati[p][0].get((z, x), []):
+                if i < len(dove) and dove[i] == (p, n):
+                    if gradi(pg.ch[n]) != pg.ch[n]:
+                        stampati[i].append((p, n))
+                    while i < len(dove) and dove[i] == (p, n):
+                        i += 1
+                elif pg.ch[n].strip():
+                    stampati[i].append((p, n))
+        # del .md, i segni che stanno prima di ogni lettera
+        scritti: list[list[tuple[str, int, int]]] = [[] for _ in range(len(b_pos) + 1)]
+        corpi = {}   # ogni blocco senza i suoi indirizzi, con le stesse posizioni
+        for k in g["md"]:
+            corpo, sp = spoglia(self.md[k], self.elementi[k]["tipo"])
+            corpo = senza_indirizzi(corpo)
+            corpi[k] = self.md[k][:sp] + corpo
+            suoi = [j for j, x in enumerate(b_pos) if x[0] == k]
+            posti, da = [b_pos[j][1] for j in suoi], suoi[0] if suoi else next((j for j, x in enumerate(b_pos) if x[0] > k), len(b_pos))
+            formule = {m.start(): m for m in DOLLARO.finditer(corpo)}
+            q = 0
+            while q < len(corpo):
+                j = da + bisect.bisect_left(posti, sp + q)
+                if m := formule.get(q):
+                    vista = latex_visibile(gradi(m.group(1)))
+                    forti = [x for _, x in forti_di(vista)]
+                    for x, c in enumerate(vista):
+                        if x not in forti:
+                            scritti[j + sum(y < x for y in forti)] += [(u, k, sp + q) for u in segno_unico(c)]
+                    q = m.end()
+                    continue
+                if (k, sp + q) != (b_pos[j] if j < len(b_pos) else None) or gradi(corpo[q]) != corpo[q]:
+                    scritti[j] += [(u, k, sp + q) for u in segno_unico(corpo[q])]
+                q += 1
+        cifra = lambda x: x is not None and self.pagina(x[0]).ch[x[1]].isdigit()  # noqa: E731
+
+        def indice(i: int) -> bool:
+            """Se la lettera i sta in alto o in basso, sulla pagina o nel .md."""
+            p, n = dove[i]
+            k, pos = b_pos[a2b[i]] if i in a2b else (None, 0)
+            return bool(livello_dal_vicino(self.pagina(p), n) or k is not None and self.md[k][pos] in ALTEZZA_SCRITTA)
+        nel_testo = lambda k, pos: not any(m.start() <= pos < m.end() for m in DOLLARO.finditer(self.md[k]))  # noqa: E731
+        trovati, mancano, avanzano = [], [], []
+        for i in range(len(dove) + 1):
+            prima, dopo = dove[i - 1] if i else None, dove[i] if i < len(dove) else None
+            j = a2b.get(i, -1) if dopo else len(b_pos)
+            # due lettere prima e due dopo, tutte in fila anche nel .md: una sola, dove ne mancano, si allinea con un'altra uguale
+            in_fila = all(a2b.get(i + d) == j + d if 0 <= i + d < len(dove) else not 0 <= j + d < len(b_pos) for d in (-2, -1, 0, 1))
+            if not in_fila or prima and dopo and prima[0] != dopo[0]:
+                continue
+            p = (dopo or prima)[0]
+            qui, li = [n for q, n in stampati[i] if q == p], scritti[j]
+            pg, capi = self.pagina(p), (prima[1] if prima else None, dopo[1] if dopo else None)
+            quali = set("%‰°")
+            # «2.5e-3»: un trattino attaccato a una lettera non conta fra i segni del testo
+            if i > 1 and cifra(dopo) and pg.ch[prima[1]] in ("e", "E") and cifra(dove[i - 2]) and all(pg.ch[n] != "−" for n in qui) and all(nel_testo(k, pos) for _, k, pos in li):
+                quali.add("−")
+            persi, troppi = self.segni_del_vuoto(p, *capi, qui, [x for x, _, _ in li], quali)
+            altri = self.segni_nel_testo(p, *capi, qui, b_pos[j - 1] if prima else None, b_pos[j] if dopo else None, corpi)
+            if persi or troppi or any(altri):
+                trovati.append((i, [(segno_unico(pg.ch[qui[x]]), p, qui[x]) for x in persi] + altri[0], [li[x] for x in troppi] + altri[1]))
+            elif uguali and cifra(dopo) and nel_testo(*b_pos[j]):
+                k, pos = b_pos[j]
+                meno_qui = [n for n in qui if n == dopo[1] - 1 and pg.ch[n] in MENO and not (n and pg.ch[n - 1].isalnum())]
+                # il meno di un esponente, «10⁻³», sta dopo una cifra; un trattino li' e' un'altra cosa
+                meno_li = [x for x in li if x[1:] == (k, pos - 1) and x[0] == "−" and (self.md[k][pos - 1] == "⁻" or not self.md[k][max(0, pos - 2):pos - 1].isalnum())]
+                if meno_qui and not any(x[0] in "−~" for x in li):
+                    mancano.append((i, k, p, meno_qui[0]))
+                elif meno_li and not qui and not self.macchia_nel_vuoto(p, *capi):
+                    avanzano.append((i, *meno_li[0]))
+        for i, persi, troppi in trovati:
+            # a due passi, ma dello stesso numero: se fra i due posti c'e' una cifra il segno e' passato a un altro, «5% in 7 g» e «5 in 7% g»
+            vicini = [t for t in trovati if abs(t[0] - i) < 4 and not any(map(cifra, dove[min(t[0], i):max(t[0], i)]))]
+            # un primo e l'indice della stessa lettera la pagina li scrive nell'ordine che vuole, «T₁′» e «T′₁»
+            del_primo = [t for t in trovati if abs(t[0] - i) < 4 and all(map(indice, range(min(t[0], i), max(t[0], i))))]
+            # una barra a due passi divide un'altra cosa, «kg/m s» e «kg m/s»
+            scusano = lambda s: () if s == "/" else del_primo if s in PRIMI else vicini  # noqa: E731
+            da = [x for x in persi if not any(x[0] == y[0] for t in scusano(x[0]) for y in t[2])]
+            db = [x for x in troppi if not any(x[0] == y[0] for t in scusano(x[0]) for y in t[1])]
+            if da or db:
+                self.punto_dei_segni(g, da, db)
+        soli = []
+        for i, k, p, n in mancano:
+            altro = min(avanzano, key=lambda x: (x[2] != k, abs(x[0] - i)), default=None)
+            if altro:
+                avanzano.remove(altro)
+                self.punto_dei_segni(g, [("−", p, n)], [])
+                self.punto_dei_segni(g, [], [altro[1:]])
+            else:
+                soli.append((p, n))
+        return soli, [x[2:] for x in avanzano]
+
+    def punto_dei_segni(self, g: dict, da: list[tuple[str, int, int]], db: list[tuple[str, int, int]]):
+        """Il punto dei segni che la pagina ha e il .md no, da, e di quelli che ha solo il .md, db: di ognuno la pagina, o il blocco, e il posto."""
+        _, bbox = self.bbox_di(g["zone"])
+        # dove sta la differenza: dal lato che ha il segno; l'altro lato si trova con le lettere vicine
+        pa = da[0][1:] if da else None
+        pb = db[0][1:] if db else None
+        if pb is None and pa is not None:
+            pb = self.da_pdf_a_md(*pa)
+        if pa is None and pb is not None:
+            pa = self.da_md_a_pdf(*pb)
+        if pa is None:
+            pa = (g["zone"][0][0], None)
+        if pb is None:
+            pb = (g["md"][0], 0)
+        (p, n), (k, pos) = pa, pb
+        prop = None
+        if n is not None:
+            prop = self.proposta(p, n, n + (1 if da else 0), k, pos, pos + (1 if db else 0))
+        if prop:
+            # lo strato di testo porta in linea cio' che la pagina stampa in apice, «kg-1»: nella correzione sta in apice, «kg⁻¹»
+            dopo = re.sub(rf"[{pdf2md.TRATTI}](?=[⁰¹²³⁴⁵⁶⁷⁸⁹])", "⁻", prop["dopo"])
+            if da and da[0][0] == "⁻":
+                dopo = re.sub(rf"(?<=[^\W\d_])[{pdf2md.TRATTI}](\d*)(?=[\s.,;:)]|$)", lambda m: "⁻" + m[1].translate(pdf2md.APICI), dopo, count=1)
+            prop = dict(prop, dopo=dopo)
+        if prop and not stesse_lettere(prop["prima"], prop["dopo"]):
+            # un punto di segni cambia solo i segni: una proposta che cambia le lettere ha preso il pezzo del PDF
+            # in un altro posto - un paragrafo che continua sulla pagina dopo, un segno uguale piu' in la' - e
+            # approvata rovinerebbe il .md. Il punto resta, senza proposta
+            self.stat["proposte di segni scartate: cambiavano le lettere"] += 1
             prop = None
-            if n is not None:
-                prop = self.proposta(p, n, n + (1 if i2 > i1 else 0), k, pos, pos + (1 if j2 > j1 else 0))
-            if prop and not stesse_lettere(prop["prima"], prop["dopo"]):
-                # un punto di segni cambia solo i segni: una proposta che cambia le lettere ha preso il pezzo del PDF
-                # in un altro posto - un paragrafo che continua sulla pagina dopo, un segno uguale piu' in la' - e
-                # approvata rovinerebbe il .md. Il punto resta, senza proposta
-                self.stat["proposte di segni scartate: cambiavano le lettere"] += 1
-                prop = None
-            self.stat["segni chiave diversi nel testo"] += 1
-            self.punto("segno", p, bbox, k, self.pagina(p).contesto(n, 40, 40) if n is not None else "",
-                       self.md[k][max(0, pos - 40): pos + 40].replace("\n", " "),
-                       f"segni solo nel PDF: '{a[i1:i2]}'  solo nel .md: '{b[j1:j2]}'"
-                       f"{Verifica.marca_dei_sospesi(self, prop)}",
-                       c=self.c_vicino(p, n) if n is not None else None, fuoco=n, proposta=prop)
+        if prop and not self.alle_sue_altezze(k, prop):
+            self.stat["proposte di segni scartate: una cifra all'altezza sbagliata"] += 1
+            prop = None
+        self.segni_detti = getattr(self, "segni_detti", set()) | {("pagina", *x[1:]) for x in da} | {("md", *x[1:]) for x in db}
+        self.stat["segni chiave diversi nel testo"] += 1
+        # un meno alzato che manca si dice come la pagina lo scrive; se il .md ne ha uno in un altro posto, «⁻» dice che non sono lo stesso
+        della_pagina = "".join("−" if x == "⁻" and not db and self.pagina(pp).ch[m] == "−" else x for x, pp, m in da)
+        self.punto("segno", p, bbox, k, self.pagina(p).contesto(n, 40, 40) if n is not None else "",
+                   self.md[k][max(0, pos - 40): pos + 40].replace("\n", " "),
+                   f"segni solo nel PDF: '{della_pagina}'  solo nel .md: '{''.join(x[0] for x in db)}'"
+                   f"{Verifica.marca_dei_sospesi(self, prop)}",
+                   c=self.c_vicino(p, n) if n is not None else None, fuoco=n, proposta=prop,
+                   caratteri=[m for _, pp, m in da if pp == p])
+
+    def alle_sue_altezze(self, k: int, prop: dict) -> bool:
+        """Se il dopo di una correzione proposta per un segno ha le cifre dove la pagina le stampa. Lo strato di testo le scrive tutte in linea, e chi toglie il meno di «10⁻²»
+        da li' prenderebbe «102». Una cifra che la correzione sposta, o a cui rimette il meno, deve stare all'altezza della pagina; una che resta com'era nel .md no, perche' di
+        lei parla un altro punto."""
+        (inizio, _), testo = prop["posto"], prop["prima"]
+        dove, b_pos, a2b = self.allineamento
+        della_pagina = {b_pos[j]: dove[i] for i, j in a2b.items() if b_pos[j][0] == k and inizio <= b_pos[j][1] < inizio + len(testo)}
+
+        def cifre(t: str) -> list[tuple[str, int, str]]:
+            return [(x, q, ALTEZZA_SCRITTA.get(c, "base")) for q, c in enumerate(t) for x in unicodedata.normalize("NFKD", c).lower() if x.isalnum()]
+        for (x, q, prima), (_, r, dopo) in zip(cifre(testo), cifre(prop["dopo"])):
+            if not x.isdigit() or prima == dopo and prop["dopo"][max(0, r - 1):r] not in MENO:
+                continue
+            p, n = della_pagina.get((k, inizio + q), (None, None))
+            stampata = "" if n is None else ALTEZZA_SCRITTA.get(self.pagina(p).ch[n]) or livello_dal_vicino(self.pagina(p), n)
+            if dopo != (stampata or ("base" if n is not None and prima == dopo else prima)):
+                return False
+        return True
+
+    def fra_due_lettere(self, p: int, n: int) -> tuple | None:
+        """Le due lettere allineate che chiudono il carattere n della pagina p: i loro posti nella pagina, e nel .md; il blocco del .md, e dove vi comincia e vi
+        finisce il tratto che sta fra loro. Niente se vicino non ce n'e' nessuna."""
+        pg, (del_pdf, _) = self.pagina(p), self.indici_dell_allineamento()
+        da = next((m for m in range(n - 1, max(-1, n - 60), -1) if (p, m) in del_pdf), None)
+        al = next((m for m in range(n + 1, min(n + 60, len(pg.ch))) if (p, m) in del_pdf), None)
+        if da is None and al is None:
+            return None
+        prima, dopo = [del_pdf[(p, m)] if m is not None else None for m in (da, al)]
+        k = (dopo or prima)[0]
+        return da, al, prima, dopo, k, prima[1] + 1 if prima and prima[0] == k else 0, dopo[1] if dopo else len(self.md[k])
+
+    def fra_due_lettere_del_md(self, k: int, pos: int) -> tuple | None:
+        """Le due lettere allineate che chiudono la posizione pos del blocco k: della pagina il numero e i due caratteri, e del .md dove comincia e finisce il tratto fra loro.
+        Niente se non stanno tutte e due nel blocco, e in una pagina sola."""
+        _, b_pos, a2b = self.allineamento
+        tenute = self.__dict__.get("_lettere_del_md")
+        if tenute is None or tenute[0] is not a2b:
+            tenute = self._lettere_del_md = (a2b, sorted((b_pos[j], j, i) for i, j in a2b.items()))
+        coppie = tenute[1]
+        x = bisect.bisect_left(coppie, ((k, pos), -1, -1))
+        if not 0 < x < len(coppie) or coppie[x - 1][0][0] != k or coppie[x][0][0] != k:
+            return None
+        ((_, da_md), _, i0), ((_, a_md), _, i1) = coppie[x - 1], coppie[x]
+        (p, da), (q, al) = self.allineamento[0][i0], self.allineamento[0][i1]
+        return (p, da, al, da_md + 1, a_md) if p == q and da < al else None
+
+    def trattini_in_linea(self, k: int, inizio: int, fine: int) -> set[int]:
+        """Quelli di trattini_fuori che stanno in un tratto del blocco k del .md."""
+        return {q for q in trattini_fuori(self.md[k]) if inizio <= q < fine}
+
+    def stesso_trattino(self, sa: list[tuple[str, int, int]], sb: list[tuple[str, int, int]], in_formula: set) -> tuple[set, set]:
+        """I trattini e i meno che fra le stesse due lettere sono lo stesso segno, comunque la pagina e il .md li scrivano: «2.5e−3», «10−20», «metal−organic», «a − b». Quali non
+        contano, dei segni della pagina, sa, e di quelli del .md, sb. Il segno di un numero, «5 −3», non e' il trattino di «5-3»; e dove uno dei due ne ha di piu' contano tutti."""
+        tratti = {}   # i tratti che hanno un trattino che conta
+        for _, p, n in sa:
+            qui = self.fra_due_lettere(p, n) if self.pagina(p).ch[n] in MENO and (p, n) not in in_formula else None
+            if qui and None not in qui[:2] and qui[2][0] == qui[4]:
+                tratti[qui[4:]] = (p, *qui[:2])
+        for _, k, pos in sb:
+            if self.md[k][pos] in MENO and pos in trattini_fuori(self.md[k]) and (qui := self.fra_due_lettere_del_md(k, pos)):
+                tratti[(k, *qui[3:])] = qui[:3]
+        via_a, via_b = set(), set()
+        for (k, inizio, fine), (p, da, al) in tratti.items():
+            pg, testo = self.pagina(p), self.md[k]
+            suoi = [n for n in range(da + 1, al) if pg.ch[n] in MENO and (p, n) not in in_formula and not livello_dal_vicino(pg, n)]
+            del_md = sorted(self.trattini_in_linea(k, inizio, fine))
+            di_un_numero = [n + 1 == al and pg.ch[al].isdigit() and any(c.isspace() for c in pg.ch[da + 1:n]) for n in suoi], \
+                [q + 1 == fine and testo[fine].isdigit() and testo[q - 1].isspace() for q in del_md]
+            # scritti uguali contano come sempre; e il trattino a fine riga lo decide il dizionario
+            if [pg.ch[n] for n in suoi] != [testo[q] for q in del_md] and di_un_numero[0] == di_un_numero[1] \
+                    and not any(forte(pg.ch[n]) or trattino_del_pdf(pg, n) or trattino_dopo_legatura(pg, n) for n in range(da + 1, al)):
+                via_a |= {(p, n) for n in suoi}
+                via_b |= {(k, q) for q in del_md}
+        return via_a, via_b
+
+    def meno_in_apice(self, p: int, n: int, del_md: list) -> str:
+        """Il segno con cui il trattino n della pagina p, o il meno, alzato, conta fra i segni del PDF, o niente se non conta. Del .md si guarda cio' che
+        sta fra le due lettere allineate che lo chiudono. Quello di un esponente o di una carica e' un meno, «−», e nel .md e' un «⁻» o il
+        meno di una formula. Se li' manca e' «⁻», un segno che il .md non ha: un altro meno dello stesso testo non vale per lui, «Cl–» e
+        «Br» per «Cl» e «Br–». Non conta se il .md lo porta in linea, «L-1», dove il suo trattino non e' un segno, e un meno
+        accanto a quello e' di troppo; ne' se di cio' che lo segue e' gia' un punto il testo. Quello di un richiamo non e' un meno: conta se
+        il .md lo porta nell'apice, che e' una formula."""
+        pg = self.pagina(p)
+        quale = trattino_in_apice(pg, n, anche="−")
+        qui = self.fra_due_lettere(p, n) if quale else None
+        if not qui:
+            return ""
+        da, al, prima, dopo, k, inizio, fine = qui
+        contati = {pos for x, kk, pos in del_md if x == "−" and kk == k and inizio <= pos < fine}
+        in_linea = len(self.trattini_in_linea(k, inizio, fine) - contati)
+        # fra le stesse due lettere la pagina puo' avere anche un trattino in linea, «Cl––first»: di quelli del .md uno e' lui
+        trattini = [m for m in range(n if da is None else da + 1, n + 1 if al is None else al)
+                    if pg.ch[m] in MENO and segno(pg.ch[m], False, pg.ch[m - 1] if m else "", "".join(pg.ch[m + 1:m + 2])) != "−"]
+        if in_linea - sum(not trattino_in_apice(pg, m) for m in trattini) > sum(bool(trattino_in_apice(pg, m)) for m in trattini if m < n):
+            return ""
+
+        def vista(pos: int) -> str:
+            formula = DOLLARO.match(self.md[k], pos)
+            return latex_visibile(formula.group(1)) if formula else self.md[k][max(0, pos - 2):pos + 1]
+
+        def al_bordo(posto: tuple | None, coda: bool) -> bool:
+            """La formula che comincia li' ha un meno dopo la sua ultima lettera, o prima della prima?"""
+            v = vista(posto[1]) if posto and posto[0] == k and self.md[k][posto[1]:][:1] == "$" else ""
+            lettere = [q for q, c in enumerate(v) if forte(c)]
+            return bool(lettere and MENO & set(v[lettere[-1]:] if coda else v[:lettere[0]]))
+        # il meno di un richiamo, «*–», e quello dello ione che gli sta accanto, «Cl–», non valgono l'uno per l'altro
+        di_richiamo = {pos for pos in contati if re.search(r"[" + re.escape("".join(pdf2md.RICHIAMI)) + r"]\s*[−⁻–‐-]", vista(pos))}
+        if (di_richiamo or any(not any(map(forte, vista(pos))) for pos in contati)) if quale == "richiamo" else (
+                contati - di_richiamo or al_bordo(prima, True) or al_bordo(dopo, False)):
+            return "−"
+        seguito = next((m for m in range(n + 1, min(n + 12, len(pg.ch))) if forte(pg.ch[m])), None)
+        return "⁻" if quale == "meno" and (seguito is None or seguito == al) else ""
+
+    def nel_suo_livello(self, pg, n: int | None, nel_pdf: str, nel_md: str) -> bool:
+        """Se la pagina stampa il carattere n all'altezza che ha nel .md, e livelli_pdf lo dice in linea perche' e' grande quasi come le
+        lettere: e' un errore del confronto, e non fa un punto. I conteggi lo dicono. Di una citazione fra quadre l'altezza non conta."""
+        if n is not None and n in pg.citazioni:
+            return True
+        if nel_pdf != "base" or n is None or livello_dal_vicino(pg, n) != nel_md:
+            return False
+        self.stat["apici e pedici grandi quasi come le lettere, che la pagina stampa alla loro altezza"] += 1
+        return True
 
     def regioni_delle_formule(self, g: dict, ops: list, b_pos: list) -> list:
         """Per ogni formula in linea del .md: la regione che occupa nel PDF e nel .md, contata in caratteri forti con i
@@ -3008,9 +4409,151 @@ class Verifica:
                         jj += [j1, j2]
                 vis = latex_visibile(re.sub(r"\\cdots(?![A-Za-z])", " ", m.group(1)))
                 out.append(((min(ii), max(ii)), (min(jj), max(jj)),
-                            {"segni": collections.Counter(di_punteggiatura(vis)),
-                             "bordi": {(k, sp + m.start()), (k, sp + m.end() - 1)}}))
+                            {"segni": collections.Counter(x for x in di_punteggiatura(vis) if x not in PARENTESI),
+                             "bordi": {(k, sp + m.start()), (k, sp + m.end() - 1)}, "latex": m.group(1)}))
         return out
+
+    def parentesi_disegnate(self, p: int) -> list[tuple[str, float, float, float]]:
+        """Le parentesi tonde che la pagina disegna come un tracciato, e che lo strato di testo non porta: il segno, il centro in
+        orizzontale, e da dove a dove in verticale, in frazioni della pagina. Dentro un modulo del PDF non si cercano. Un tracciato di
+        molti tratti e' una curva o il contorno di una parola."""
+        cache = self.__dict__.setdefault("_parentesi_disegnate", {})
+        if p not in cache:
+            cache[p], pg = [], self.pagina(p)
+            try:
+                foglio = self.doc[p]
+                x_or, y_or, _, _ = foglio.get_bbox()
+                m, x, y = raw.FS_MATRIX(), ctypes.c_float(), ctypes.c_float()
+                for o in foglio.get_objects(filter=[raw.FPDF_PAGEOBJ_PATH], max_depth=1):
+                    quanti = raw.FPDFPath_CountSegments(o.raw)
+                    if quanti > 60:
+                        continue
+                    raw.FPDFPageObj_GetMatrix(o.raw, ctypes.byref(m))
+                    punti = []
+                    for k in range(quanti):
+                        tratto = raw.FPDFPath_GetPathSegment(o.raw, k)
+                        raw.FPDFPathSegment_GetPoint(tratto, ctypes.byref(x), ctypes.byref(y))
+                        punti.append((m.a * x.value + m.c * y.value + m.e - x_or, m.b * x.value + m.d * y.value + m.f - y_or,
+                                      raw.FPDFPathSegment_GetType(tratto) == raw.FPDF_SEGMENT_BEZIERTO))
+                    if punti and (segno_ := parentesi_del_tracciato(punti)):
+                        xs, ys = [q[0] for q in punti], [q[1] for q in punti]
+                        px, su, giu = (min(xs) + max(xs)) / 2 / pg.w, 1 - max(ys) / pg.h, 1 - min(ys) / pg.h
+                        if not any(c == segno_ and abs(pg.cx[n] - px) * pg.w < 3 and su < pg.cy[n] < giu for n, c in enumerate(pg.ch)):
+                            cache[p].append((segno_, px, su, giu))
+            except Exception:  # noqa: BLE001 - senza i tracciati resta il punto sulla parentesi che lo strato di testo non porta
+                self.stat["pagine di cui i tracciati non si leggono"] += 1
+        return cache[p]
+
+    def parentesi_alte(self, g: dict, assegnati, dove: list, regioni: list) -> list[tuple]:
+        """Le parentesi che il PDF compone con pezzi impilati, o disegna senza scriverle, accanto a una formula in linea o fra le sue
+        lettere, che contano come scritte: il segno, il posto fra i caratteri forti, la pagina, il carattere che le sta accanto e il
+        centro in orizzontale. I pezzi che hanno il codice di una lettera non dicono di che parentesi sono, e non contano."""
+        pile = collections.defaultdict(list)
+        for p, i, s in g["zone"]:
+            pg = self.pagina(p)
+            for n in assegnati[p][0].get((i, s), []):
+                if pg.ch[n] in PEZZI_DI_PARENTESI and n not in getattr(pg, "codici_dei_pezzi", {}):
+                    pile[(p, PEZZI_DI_PARENTESI[pg.ch[n]], round(pg.orx[n] / 2))].append(n)
+        # la pagina, il segno, il centro in orizzontale, e da dove a dove in verticale
+        alte = [(p, x, pg.cx[ks[0]], min(pg.cy[n] for n in ks) - 0.01, max(pg.cy[n] for n in ks) + 0.01)
+                for (p, x, _), ks in pile.items() if len(ks) >= 2 for pg in [self.pagina(p)]]
+        if regioni:
+            alte += [(p, *x) for p in dict.fromkeys(z[0] for z in g["zone"]) for x in self.parentesi_disegnate(p)]
+        out = []
+        for p, x, px, su, giu in alte:
+            pg = self.pagina(p)
+            # e' della formula che la contiene, o, se chiude, di quella che finisce piu' vicino alla sua sinistra, e se apre di quella
+            # che comincia piu' vicino alla sua destra
+            vicine = []
+            for (i0, i1), _, _ in regioni:
+                qui = [n for q, n in dove[i0:i1] if q == p]
+                if not qui or len(qui) < i1 - i0 or min(pg.cy[n] for n in qui) > giu or max(pg.cy[n] for n in qui) < su:
+                    continue
+                # i segni che il confronto delle lettere non conta, l'«∞» di «G(∞)», sono della formula che li precede
+                m = max(qui) + 1
+                while m < len(pg.ch) and not forte(pg.ch[m]) and (pg.ch[m].isspace() or pg.ch[m] in CODICI_CERTI or segno(pg.ch[m], True)):
+                    qui += [m] if pg.ch[m].strip() else []
+                    m += 1
+                x0, x1 = min(pg.x0[n] for n in qui), max(pg.x1[n] for n in qui)
+                vuoto = 0 if x0 <= px <= x1 else px - x1 if x in ")]" else x0 - px
+                if 0 <= vuoto <= 2.5 * max(pg.taglia[n] for n in qui) / pg.w:
+                    vicine.append((vuoto, i0, i1))
+            if vicine:
+                _, i0, i1 = min(vicine)
+                out.append((x, i0 + sum(pg.cx[n] < px for _, n in dove[i0:i1]), p, min((n for _, n in dove[i0:i1]), key=lambda n: abs(pg.cx[n] - px)), px))
+        return out
+
+    def parentesi_diverse(self, formule: list, del_pdf: list, della_prosa: list, dove: list) -> tuple[str, list] | str:
+        """Di una o piu' formule in linea di fila, la nota di cio' che non torna fra le parentesi del PDF e quelle del .md, con le parentesi
+        del PDF che la nota dice; «uguali» se tornano; «nell'ordine» se a dirlo e' il confronto degli altri segni: dove le lettere non sono
+        le stesse, che e' gia' un punto suo, e dove il .md ne ha in piu' e basta. Una in piu' al bordo quel confronto la vede; di una fra
+        le lettere non si sa, perche' il PDF puo' scriverla con un codice che nessuno legge, salvo dove la pagina le parentesi le
+        disegna. Tornano se sono tante per tipo, e se ognuna ha a sinistra tante lettere, contate altezza per altezza: un
+        pedice e un apice uno sopra l'altro non hanno un ordine. Il posto si guarda dove e' sicuro: le stesse lettere alle stesse altezze,
+        e quelle grandi su una riga sola: una frazione le mette una sopra l'altra, e nel .md non sono sulla riga."""
+        (i0, _), (_, i1) = formule[0][0], formule[-1][0]
+        p0 = dove[i0][0]
+        qui, pg = [n for p, n in dove[i0:i1] if p == p0], self.pagina(p0)
+        vicini = sorted(pg.taglia[n] for n in range(max(0, min(qui) - 60), min(len(pg.ch), max(qui) + 60)) if pg.taglia[n] > 1.5 and pg.ch[n].isalnum())
+        corpo = vicini[len(vicini) // 2] if vicini else 0
+        lettere_pdf = [(c, livello, n) for c, livello, n, _ in livelli_pdf(pg, qui, corpo or None) if c.isalnum()]
+        riga = [n for _, livello, n in lettere_pdf if livello == "base"]
+        # nel .md: ogni parentesi della riga con quante lettere ha prima, della riga, in apice e in pedice; quelle piccole, di un apice o
+        # di un pedice, a parte
+        ALTEZZE = ("base", "sup", "sub")
+        posti_md, piccole_md, interne, lettere_md = [collections.Counter() for _ in range(4)]
+        prima_md = lambda: tuple(sum(k for (_, h), k in lettere_md.items() if h == q) for q in ALTEZZE)  # noqa: E731
+        dopo = []
+        for _, (_, j1), tutti in formule:
+            segni = livelli_latex(tutti["latex"], False, PARENTESI)
+            lettere = [q for q, (c, _, _) in enumerate(segni) if c not in PARENTESI]
+            for q, (c, livello, _) in enumerate(segni):
+                if c in PARENTESI and livello != "base":
+                    piccole_md[c] += 1
+                elif c in PARENTESI:
+                    posti_md[(c, prima_md())] += 1
+                    interne[(c, prima_md())] += lettere[0] < q < lettere[-1] if lettere else 0
+                elif c.isalnum():
+                    lettere_md[(c, livello)] += 1
+            dopo.append((j1, prima_md()))
+        for x in della_prosa:
+            posti_md[(x[0], max((quante for j1, quante in dopo if j1 <= x[1]), default=(0, 0, 0)))] += 1
+        tutte_md = collections.Counter("".join(c * k for (c, _), k in lettere_md.items()))
+        if len(qui) == i1 - i0 and collections.Counter(c for c, _, _ in lettere_pdf) != tutte_md:
+            return "nell'ordine"
+        # nel PDF: a sinistra lo dice la pagina, perche' lo strato di testo scrive una formula nell'ordine in cui la disegna; di una
+        # parentesi su un'altra riga, quell'ordine
+        sicuro = bool(riga) and len(qui) == i1 - i0 and collections.Counter(x[:2] for x in lettere_pdf) == lettere_md \
+            and max(pg.base[n] for n in riga) - min(pg.base[n] for n in riga) < 0.3 * corpo
+        posti_pdf, piccole_pdf = collections.defaultdict(list), collections.Counter()
+        for x in del_pdf:
+            c, i, p, n = x[:4]
+            alta = len(x) > 4
+            if not alta and p == p0 and pg.taglia[n] < 0.88 * corpo:
+                piccole_pdf[c] += 1
+                continue
+            su_questa = alta or p == p0 and riga and abs(pg.base[n] - pg.base[riga[0]]) < 0.5 * corpo
+            posti_pdf[(c, tuple(sum(h == q and ((pg.cx[m] < x[4] if alta else pg.x0[m] < pg.x0[n]) if su_questa else i > i0) for _, h, m in lettere_pdf)
+                                for q in ALTEZZE))].append(x)
+        quante_pdf, quante_md = [sum((collections.Counter({c: k}) for (c, _), k in posti.items()), collections.Counter(piccole))
+                                 for posti, piccole in (({q: len(xs) for q, xs in posti_pdf.items()}, piccole_pdf), (posti_md, piccole_md))]
+        mancano, avanzano = quante_pdf - quante_md, quante_md - quante_pdf
+        in_piu = posti_md - collections.Counter({q: len(xs) for q, xs in posti_pdf.items()})
+        if mancano or avanzano and sicuro and in_piu & interne and any(len(x) > 4 for x in del_pdf):
+            # quelle che mancano nel loro posto, se si sa quale; di una di troppo, le altre dello stesso tipo
+            quali = [x for q, xs in posti_pdf.items() for x in (xs[posti_md[q]:] if sicuro else xs) if mancano[q[0]]] \
+                or [x for x in del_pdf if (mancano or avanzano)[x[0]]] or del_pdf
+            return f"punteggiatura solo nel PDF: '{''.join(sorted(mancano.elements()))}'  solo nel .md: '{''.join(sorted(avanzano.elements()))}'", quali
+        if avanzano:
+            return "nell'ordine"
+        altrove = [x for q, xs in posti_pdf.items() for x in xs[posti_md[q]:]]
+        if not sicuro or not altrove or piccole_pdf != piccole_md:
+            return "uguali"
+        nel_pdf = sorted([(pg.x0[n], pg.ch[n]) for n in {*range(min(qui), max(qui) + 1), *(x[3] for x in del_pdf if len(x) == 4 and x[2] == p0)}
+                          if pg.ch[n].strip() and pg.ch[n] != PEZZO and pg.ch[n] not in PEZZI_DI_PARENTESI]
+                         + [(x[4], x[0]) for x in del_pdf if len(x) > 4])
+        nel_md = [(sorted(tutti["bordi"])[0], latex_visibile(tutti["latex"])) for _, _, tutti in formule] + [((x[2], x[3]), x[0]) for x in della_prosa]
+        return f"parentesi in un altro posto: nel PDF «{''.join(c for _, c in nel_pdf)}», nel .md «{''.join(t for _, t in sorted(nel_md))}»", altrove
 
     def punteggiatura_testo(self, g: dict, assegnati, dove: list, coperte: list, ops: list):
         """La punteggiatura del testo, PUNTEGGIATURA: stessi segni, nello stesso ordine. Ogni segno sta in un
@@ -3050,16 +4593,64 @@ class Verifica:
         # fuori dalla formula allineata restano, e si confrontano nell'ordine: uno scambio («.)» per «).») accanto alla
         # formula si vede; un segno che lo strato mette dentro la formula allineata resta fuori, come sempre. Se non li porta,
         # la regione si confronta nell'ordine, come il resto, e cosi' un segno perso dopo la formula si vede
-        for (i0, i1), (j0, j1), tutti in self.regioni_delle_formule(g, ops, b_pos):
-            ra = [x for x in sa + sa_f if i0 <= x[1] <= i1]
-            rb = [x for x in sb if j0 <= x[1] <= j1]
+        # Le parentesi si confrontano a parte, tutte, anche quelle dentro la formula (parentesi_diverse)
+        regioni = self.regioni_delle_formule(g, ops, b_pos)
+        for y in self.parentesi_alte(g, assegnati, dove, regioni):
+            if any(i0 < y[1] < i1 for (i0, i1), _, _ in regioni):
+                sa_f.append(y)
+                continue
+            pg = self.pagina(y[2])
+            dopo_di_lei = [q for q, (_, i, p, n, *_) in enumerate(sa) if i > y[1] or i == y[1] and p == y[2] and (
+                pg.cx[n] > y[4] if abs(pg.base[n] - pg.base[y[3]]) < pg.taglia[y[3]] else pg.base[n] < pg.base[y[3]])]
+            sa.insert(min(dopo_di_lei, default=len(sa)), y)
+        _, bbox = self.bbox_di(g["zone"])
+        di_fila: list[list] = []   # le formule senza una lettera in mezzo: una parentesi fra due puo' essere dell'una o dell'altra
+        for r in regioni:
+            if di_fila and (r[0][0] <= di_fila[-1][-1][0][1] or r[1][0] <= di_fila[-1][-1][1][1]):
+                di_fila[-1].append(r)
+            else:
+                di_fila.append([r])
+        for formule in di_fila:
+            (i0, i1), (j0, j1) = [(formule[0][q][0], formule[-1][q][1]) for q in (0, 1)]
+            bordi = set().union(*(tutti["bordi"] for _, _, tutti in formule))
+            ra = [x for x in sa + sa_f if i0 <= x[1] <= i1 and x[0] in PARENTESI]
+            rb = [x for x in sb if j0 <= x[1] <= j1 and x[0] in PARENTESI]
+            prosa = [x for x in rb if (x[2], x[3]) not in bordi]
+            if i1 <= i0 or not ra and not rb:
+                continue
+            come = self.parentesi_diverse(formule, ra, prosa, dove)
+            if come == "nell'ordine":
+                continue
+            togli = ra
+            if come == "uguali":
+                # delle formule sono quelle piu' dentro, e della prosa le altre, che restano a dire uno scambio con un altro segno
+                resto, togli = collections.Counter(x[0] for x in ra) - collections.Counter(x[0] for x in prosa), []
+                for x in sorted(ra, key=lambda x: (x not in sa_f, not (i0 < x[1] < i1), 0 if x[0] in "([" else -x[1])):
+                    if resto[x[0]] > 0:
+                        resto[x[0]] -= 1
+                        togli.append(x)
+                rb = [x for x in rb if x not in prosa]
+            else:
+                nota, quali = come
+                _, _, p, n = quali[0][:4]
+                k, pos = min(next(tutti for (a, b), _, tutti in formule if a <= quali[0][1] <= b)["bordi"])
+                self.stat["parentesi diverse in una formula in linea"] += 1
+                self.punto("punteggiatura", p, bbox, k, self.pagina(p).contesto(n, MEZZA_FINESTRA, MEZZA_FINESTRA),
+                           self.md[k][max(0, pos - MEZZA_FINESTRA): pos + MEZZA_FINESTRA].replace("\n", " "), nota, c=self.c_vicino(p, n), fuoco=n,
+                           caratteri=[x[3] for x in quali if x[2] == p and self.pagina(p).ch[x[3]] and x[0] in di_punteggiatura(self.pagina(p).ch[x[3]])])
+            sa, sa_f, sb = [[x for x in y if not any(x is z for z in via)] for y, via in ((sa, togli), (sa_f, togli), (sb, rb))]
+        for (i0, i1), (j0, j1), tutti in regioni:
+            ra = [x for x in sa + sa_f if i0 <= x[1] <= i1 and x[0] not in PARENTESI]
+            rb = [x for x in sb if j0 <= x[1] <= j1 and x[0] not in PARENTESI]
             bordo = [x for x in rb if (x[2], x[3]) in tutti["bordi"]]
             prosa = collections.Counter(x[0] for x in rb if x not in bordo)
             if collections.Counter(x[0] for x in ra) != prosa + tutti["segni"]:
                 continue
             resto = collections.Counter(tutti["segni"])
             togli = []
-            for x in sorted(ra, key=lambda x: (x not in sa_f, not (i0 < x[1] < i1))):
+            # fra due segni uguali al bordo della regione, della formula e' quello che le sta accanto: un segno che chiude
+            # la segue, e di due virgole - «peso, $M_W,$ come» - e' sua la seconda
+            for x in sorted(ra, key=lambda x: (x not in sa_f, not (i0 < x[1] < i1), 0 if x[0] in "([" else -x[1])):
                 if resto[x[0]] > 0:
                     resto[x[0]] -= 1
                     togli.append(x)
@@ -3069,7 +4660,7 @@ class Verifica:
             self.stat["regioni di formule con i segni della formula in un altro ordine"] += 1
         a, b = "".join(x[0] for x in sa), "".join(x[0] for x in sb)
         if self.solo_riga:
-            print("punteggiatura A:", [(x, self.pagina(p).contesto(n, 12, 12)) for x, _, p, n in sa])
+            print("punteggiatura A:", [(x, self.pagina(p).contesto(n, 12, 12)) for x, _, p, n, *_ in sa])
             print("punteggiatura B:", [(x, self.md[k][max(0, pos - 12):pos + 12]) for x, _, k, pos in sb])
         self.stat["segni di punteggiatura confrontati nel testo"] += len(a)
         # con gli stessi segni nello stesso ordine non si apre nessun punto «punteggiatura»; gli intervalli servono lo
@@ -3106,7 +4697,6 @@ class Verifica:
             c, pos2 = intervallo(x[1], 1)
             A, B, vecchio = per_int.get(c, ([], [], None))
             per_int[c] = (A, B + [x], vecchio or pos2)
-        _, bbox = self.bbox_di(g["zone"])
         for c in sorted(per_int):
             A, B, (pia, pib) = per_int[c]
             sA, sB = "".join(x[0] for x in A), "".join(x[0] for x in B)
@@ -3124,6 +4714,15 @@ class Verifica:
             # lettere puo' mancare - una parola in maiuscoletto, una legatura gia' confermata non lo aprono -, e il
             # segno perso resterebbe senza nessuno che lo veda
             senza_proposta = c[1] >= 0 and lettere_diverse(c[1])
+            if senza_proposta and not sB and ops[c[1]][0] == "delete" and ops[c[1]][2] - ops[c[1]][1] >= TESTO_CHE_MANCA:
+                # un testo che nel .md manca per intero apre sempre il suo punto, e la correzione che lo rimette porta anche i
+                # suoi segni: un secondo punto, sui soli segni, chiederebbe la stessa cosa
+                self.stat["punteggiatura di un testo che manca nel .md: sta nel punto del testo"] += 1
+                # un segno che sta prima della prima lettera del testo che manca, e non lo apre, e' del testo rimasto
+                A = [x for x in A if x[1] == ops[c[1]][1] and x[0] not in "(["]
+                sA = "".join(x[0] for x in A)
+                if not A:
+                    continue
             # i segni diversi dell'intervallo fanno un punto solo, con una proposta sola: un punto per ogni segno
             # chiederebbe la stessa correzione su due finestre diverse
             diversi = [o for o in difflib.SequenceMatcher(None, sA, sB, autojunk=False).get_opcodes() if o[0] != "equal"]
@@ -3186,7 +4785,8 @@ class Verifica:
                 self.punto("punteggiatura", p, bbox, k, nel_pdf, nel_md,
                            f"punteggiatura solo nel PDF: '{segni_pdf}'  solo nel .md: '{segni_md}'"
                            f"{Verifica.marca_dei_sospesi(self, prop)}",
-                           c=self.c_vicino(p, n) if n is not None else None, fuoco=n, proposta=prop)
+                           c=self.c_vicino(p, n) if n is not None else None, fuoco=n, proposta=prop,
+                           caratteri=[x[3] for x in da if x[2] == p])
 
     ORIGINE_REGOLA = "regola"
     CHI_REGOLA_SEGNO = "regola generale: segno dopo una formula"   # finisce nei file di chi usa: nessun nome di persona
@@ -3206,7 +4806,7 @@ class Verifica:
         alla parola che segue il segno, o al segno in fondo al blocco, e la proposta porta il suo posto. La misura
         dell'errore della regola vale per questa forma: chi la cambia rifa' la misura."""
         for xa, xb in zip(A, B):
-            segno, (_, _, p, n), (_, _, k, pos) = xa[0], xa, xb
+            segno, (_, _, p, n, *_), (_, _, k, pos) = xa[0], xa, xb
             s = self.md[k]
             if segno not in SEGNI_SPAZIO or n is None or pos >= len(s) or s[pos] != segno:
                 continue
@@ -3221,7 +4821,7 @@ class Verifica:
                 self.stat["spazio prima del segno dopo una formula: senza conferma (il «$» non chiude una formula in linea)"] += 1
                 continue
             pg = self.pagina(p)
-            if n == 0 or pg.originale[n - 1].isspace() or pg.originale[n - 1] == "\x02":
+            if n == 0 or pg.originale[n - 1].isspace() or trattino_del_pdf(pg, n - 1):
                 # anche il PDF porta lo spazio (o il segno apre la riga): il .md e' giusto
                 self.stat["spazio prima del segno dopo una formula: c'e' anche nel PDF"] += 1
                 continue
@@ -3261,7 +4861,11 @@ class Verifica:
         altro punto dello stesso blocco - la regola generale dello spazio prima del segno dopo una formula, che lo
         toglie dove il PDF lo conferma, o una correzione della lettura per la persona - resta a quella proposta: due
         correzioni sugli stessi caratteri si toglierebbero il prima l'una con l'altra, e il registro direbbe due volte
-        la stessa cosa; lo spazio che resta dopo la correzione di quel punto lo prende la regola al giro dopo. Il
+        la stessa cosa; lo spazio che resta dopo la correzione di quel punto lo prende la regola al giro dopo. Un punto
+        che il registro porta chiuso senza la sua correzione - «ok», «originale» - non cambia il .md, e il posto non lo
+        tiene: cederglielo vorrebbe dire lasciare lo spazio nel .md per sempre. Quando la correzione della regola entra
+        nel .md, il testo di quel punto cambia, e il punto torna aperto con un identificativo nuovo: la persona lo
+        rivede, perche' la sua decisione era su un testo che non c'e' piu'. Il
         carattere del PDF del punto e' quello della lettera allineata piu' vicina prima del posto, se c'e' ed e' in
         una pagina del blocco; se no il punto prende la prima pagina del blocco, senza il testo del PDF."""
         al = getattr(self, "allineamento", None)
@@ -3274,8 +4878,7 @@ class Verifica:
             posti = pdf2md.spazi_prima_del_segno(s)
             if not posti:
                 continue
-            occupati = [p["posto_md"] for p in self.punti
-                        if p.get("blocco_md") == k and p.get("proposta") and p.get("posto_md")]
+            occupati = self.posti_tenuti(k)
             pagine = [f["p"] for f in self.elementi[k]["fonti"]]
             for u, a, z in posti:
                 fine = z + 1
@@ -3308,6 +4911,88 @@ class Verifica:
                            s[max(0, z - MEZZA_FINESTRA): z + MEZZA_FINESTRA].replace("\n", " "),
                            f"spazio prima di '{s[z]}': la virgola e il punto si attaccano al carattere che li precede "
                            "(regola fissa)", c=self.c_vicino(p, n) if n is not None else None, fuoco=n, proposta=prop)
+
+    F_CON_UNCINO = "f con l'uncino"
+    CHI_REGOLA_F = "regola fissa: ƒ diventa f"   # nessun nome di persona
+
+    def f_con_uncino(self, g: dict):
+        """La regola fissa della f con l'uncino, sui blocchi del gruppo g: nel .md la «ƒ» si scrive «f», la lettera che
+        il PDF disegna in corsivo e che il suo strato di testo porta. I posti li riconosce pdf2md.posti_della_f_con_uncino,
+        sul .md e senza il PDF: il confronto dice uguali la «ƒ» e la «f» (CANONICI), e non apre mai un punto per loro.
+        Per ogni posto nasce un punto con la correzione, che scrive «f»; il registro lo chiude con il nome della regola,
+        e la «f» entra nel .md per la via delle correzioni confermate. La regola guarda il testo, le tabelle e le
+        formule, non un blocco di codice. Un posto il cui tratto tocca il tratto della proposta di un altro punto dello
+        stesso blocco resta a quella proposta, come nella regola dello spazio prima di una virgola o di un punto: la
+        «ƒ» che resta dopo la correzione di quel punto la prende la regola al giro dopo. Un punto che il registro porta
+        chiuso senza la sua correzione - «ok», «originale» - non cambia il .md, e il posto non lo tiene: cederglielo
+        vorrebbe dire lasciare la «ƒ» nel .md per sempre. Quando la correzione della regola entra nel .md, il testo di
+        quel punto cambia, e il punto torna aperto con un identificativo nuovo: la persona lo rivede, perche' la sua
+        decisione era su un testo che non c'e' piu'. Il carattere del PDF del punto
+        e' quello della lettera allineata alla «ƒ», o della piu' vicina prima, se c'e' ed e' in una pagina del blocco;
+        se no il punto prende la prima pagina del blocco, senza il testo del PDF."""
+        al = getattr(self, "allineamento", None)
+        dove, b_pos, a2b = al if al else ([], [], {})
+        b2a = None
+        for k in g["md"]:
+            if self.elementi[k]["tipo"] == "codice":
+                continue
+            s = self.md[k]
+            posti = pdf2md.posti_della_f_con_uncino(s)
+            if not posti:
+                continue
+            occupati = self.posti_tenuti(k)
+            pagine = [f["p"] for f in self.elementi[k]["fonti"]]
+            for u, v, cambia in posti:
+                if any(u < y and v > x for x, y in occupati):
+                    self.stat["f con l'uncino: resta alla proposta di un altro punto sullo stesso tratto"] += 1
+                    continue
+                if b2a is None:
+                    b2a = {j: i for i, j in a2b.items()}
+                n = None
+                j = bisect.bisect_right(b_pos, (k, cambia[0])) - 1
+                while j >= 0 and b_pos[j][0] == k:
+                    if j in b2a and b2a[j] not in getattr(self, "lette_da_mineru", set()):
+                        p, n = dove[b2a[j]]
+                        break
+                    j -= 1
+                if n is None or p not in pagine:
+                    p, n = (pagine[0] if pagine else g["zone"][0][0]), None
+                _, bbox = self.bbox_di([x for x in g["zone"] if x[0] == p] or g["zone"])
+                self.stat["f con l'uncino, con la correzione della regola fissa"] += 1
+                dopo = list(s[u:v])
+                for i in cambia:
+                    dopo[i - u] = pdf2md.F_DIRITTA
+                prop = {"prima": s[u:v], "dopo": "".join(dopo), "origine": Verifica.ORIGINE_REGOLA,
+                        "righe_simboli": [], "posto": [u, v]}
+                z = cambia[0]
+                self.punto(self.F_CON_UNCINO, p, bbox, k,
+                           self.pagina(p).contesto(n, MEZZA_FINESTRA, MEZZA_FINESTRA) if n is not None else "",
+                           s[max(0, z - MEZZA_FINESTRA): z + MEZZA_FINESTRA].replace("\n", " "),
+                           "«ƒ» nel .md: si scrive «f», la lettera che il PDF disegna in corsivo (regola fissa)",
+                           c=self.c_vicino(p, n) if n is not None else None, fuoco=n, proposta=prop)
+                occupati.append([u, v])
+
+    def posti_tenuti(self, k: int) -> list:
+        """I tratti del blocco k che le proposte degli altri punti tengono, per le due regole fisse: quelli dei punti con
+        una proposta e il suo posto, tolti i punti che il registro porta chiusi senza la correzione, la cui proposta
+        non entra nel .md."""
+        chiusi = self.chiusi_senza_correzione()
+        return [p["posto_md"] for p in self.punti
+                if p.get("blocco_md") == k and p.get("proposta") and p.get("posto_md") and self.id_punto(p) not in chiusi]
+
+    def chiusi_senza_correzione(self) -> set[str]:
+        """Gli identificativi dei punti che il registro porta chiusi con un esito valido che non e' «correggi»: «ok» o
+        «originale». La loro proposta non entra nel .md. Un registro che non c'e' o non si legge non ne da' nessuno:
+        nel verso prudente, ogni proposta tiene il suo posto, e la regola aspetta."""
+        if getattr(self, "_chiusi_senza_correzione", None) is None:
+            try:
+                R = persona.Registro(self.raw / f"registro{self.suffisso}.csv")
+                righe = [] if R.vuoto else R.righe
+            except (persona.FuoriForma, OSError):
+                righe = []
+            self._chiusi_senza_correzione = {r["id"] for r in righe if esito_valido(r)
+                                             and (r.get("esito") or "").strip().lower() != "correggi"}
+        return self._chiusi_senza_correzione
 
     def segno_dopo_formula(self, segni_pdf: str, segni_md: str, p: int, n: int, k: int, pos: int,
                            nel_pdf: str, nel_md: str) -> dict | None:
@@ -3368,6 +5053,19 @@ class Verifica:
                 return del_pdf[(p, m)]
         return None
 
+    def ancora_della_formula(self, p: int, n: int) -> tuple[int, int] | None:
+        """Il posto nel .md della formula in linea che finisce subito prima del carattere n della pagina p, senza uno spazio in
+        mezzo; None se la lettera allineata prima di lui non sta in una formula."""
+        del_pdf, _ = self.indici_dell_allineamento()
+        pg = self.pagina(p)
+        for m in range(n - 1, max(-1, n - 6), -1):
+            if (p, m) in del_pdf:
+                k, pos = del_pdf[(p, m)]
+                return (k, pos) if any(x.start() <= pos < x.end() for x in DOLLARO.finditer(self.md[k])) else None
+            if not pg.ch[m].strip():
+                return None
+        return None
+
     def ancora_md(self, k: int, pos: int) -> tuple[int, int] | None:
         """Il posto della prima lettera allineata dalla posizione pos del blocco k in poi: per un segno di una formula
         in linea e' il posto della formula, lo stesso che ancora_pdf da' ai segni che nel PDF stanno fra le sue
@@ -3387,11 +5085,73 @@ class Verifica:
                 return b_pos[a2b[indice[(p, m)]]]
         return None
 
-    def da_md_a_pdf(self, k: int, pos: int) -> tuple[int, int] | None:
+    def altezze_della_prosa(self, g: dict, dove: list[tuple[int, int]], b_pos: list[tuple[int, int]], a2b: dict[int, int], formule: list[tuple[int, int]]):
+        """Le cifre che la pagina stampa a un'altezza e il testo porta a un'altra, fuori dalle formule, che hanno il loro confronto: «10³» letto «103», «103» letto «10³», hanno le
+        stesse cifre, e «CaCl²» le stesse di «CaCl₂», e nessun altro confronto lo direbbe. Fra apice e pedice sempre; fra uno dei due e la riga dove accanto c'e' un'altra cifra,
+        perche' li' il numero diventa un altro. Una citazione fra quadre rimanda alla stessa nota a qualunque altezza, e una frazione composta con le cifre piccole, «8 ½», e'
+        «8 1/2»: non si dicono. Le lettere che vengono dalla lettura, dove la pagina e' una scansione, non hanno un posto fra i caratteri del PDF: di loro l'altezza non si sa."""
+        in_formula, trovati = {j for fs, fe in formule for j in range(fs, fe)}, []
+        for i, j in sorted(a2b.items()):
+            (p, n), (k, pos) = dove[i], b_pos[j]
+            c, pg = self.md[k][pos:pos + 1], self.pagina(p)
+            if i in self.lette_da_mineru or j in in_formula or not c.isdigit() or n in pg.citazioni:
+                continue
+            nel_md, nel_pdf = ALTEZZA_SCRITTA.get(c, "base"), ALTEZZA_SCRITTA.get(pg.ch[n]) or livello_dal_vicino(pg, n)
+            if not nel_pdf and nel_md != "base" and self.sulla_riga(i, dove, b_pos, a2b):
+                nel_pdf = "base"
+            if nel_pdf and nel_pdf != nel_md:
+                trovati.append((i, p, n, k, pos, nel_pdf, nel_md))
+        for _, fila in itertools.groupby(enumerate(trovati), key=lambda x: (x[1][0] - x[0], *x[1][5:])):
+            fila = [x for _, x in fila]
+            (i, p, n, k, pos, nel_pdf, nel_md), fino = fila[0], fila[-1][4] + 1
+            # prima, anche dopo il segno dell'esponente, «10⁻³», o dopo, la cifra con cui in linea fa un altro numero
+            accanto = re.search(r"\d\s?[−‐‑–-]?\s?$", self.md[k][:pos]) or re.match(r"\d", self.md[k][fino:])
+            if nel_md == "base" and not accanto:
+                continue
+            pg, sotto = self.pagina(p), re.match(r"\s?[/\u2044]\s?([\d₀₁₂₃₄₅₆₇₈₉])", self.md[k][fino:])
+            if sotto and nel_pdf != "sub" and nel_md != "sub":
+                # il numeratore di una frazione, «8 1/2», composta con le cifre piccole da una parte sola: sulla pagina il denominatore e' piccolo come lui. In «10³/2» no, e
+                # in «81/2», attaccato al numero che ha davanti, il numero e' un altro
+                staccato, (q, m) = not self.md[k][max(0, pos - 1):pos].isdigit(), dove[min(fila[-1][0] + 1, len(dove) - 1)]
+                stampato_staccato = i == 0 or dove[i - 1][0] != p or not pg.ch[dove[i - 1][1]].isdigit() or any(c.isspace() for c in pg.ch[dove[i - 1][1] + 1:n])
+                if staccato and nel_pdf == "sup" and q == p and pg.ch[m].isdigit() and pg.taglia[m] <= 1.15 * pg.taglia[n] or nel_md == "sup" and stampato_staccato and (
+                        staccato or sotto[1] in "₀₁₂₃₄₅₆₇₈₉"):
+                    continue
+            self.punto("apice/pedice", p, self.bbox_di(g["zone"])[1], k, pg.contesto(n, 30, 30), self.md[k][max(0, pos - 30):fino + 30].replace("\n", " "),
+                       f"'{''.join(pg.ch[x[2]] for x in fila)}': nel PDF è {NOMI_LIVELLO[nel_pdf]}, nel .md è {NOMI_LIVELLO[nel_md]}", fuoco=n, caratteri=[x[2] for x in fila])
+
+    def sulla_riga(self, i: int, dove: list[tuple[int, int]], b_pos: list[tuple[int, int]], a2b: dict[int, int]) -> bool:
+        """Se la pagina stampa di certo la cifra i in linea con un'altra che il .md ha in linea, attaccata a lei: sulla stessa riga, grande uguale, e in mezzo al piu' un trattino o
+        uno spazio. Lo conferma l'inchiostro in fondo alla cifra: lo strato di testo di una scansione mette in linea anche cio' che la pagina alza."""
+        (p, n), cifre = dove[i], set("0123456789")
+        pg = self.pagina(p)
+        corpo = pg.taglia[n]
+        if pg.ch[n] not in cifre or not pg.dritto[n] or getattr(pg, "ruotata", False) or not getattr(self, "doc", None):
+            return False
+        mia = b_pos[a2b[i]]
+        for passo in (-1, 1):
+            qui, x, trovata = n, i + passo, False
+            while not trovata and 0 <= x < len(dove) and x in a2b and dove[x][0] == p:
+                m = dove[x][1]
+                sinistra, destra = sorted((qui, m))
+                if pg.ch[m] not in cifre or any(c.strip() and c not in MENO for c in pg.ch[sinistra + 1:destra]) or max(abs(pg.base[m] - pg.base[n]), abs(pg.taglia[m] - corpo)) > 0.05 * corpo \
+                        or not 0 <= (pg.x0[destra] - pg.x1[sinistra]) * pg.w + 0.2 * corpo <= 1.2 * corpo:
+                    break
+                k, pos = b_pos[a2b[x]]
+                if k != mia[0] or any(c.isspace() for c in self.md[k][min(pos, mia[1]):max(pos, mia[1])]):
+                    break   # «CO₂ 5 g»: in linea «CO2 5 g» non e' un altro numero
+                qui, x, trovata = m, x + passo, self.md[k][pos] in cifre
+            if trovata:
+                largo, riga = pg.x1[n] - pg.x0[n], 1 - (pg.base[n] - getattr(pg, "y_or", 0)) / pg.h
+                return self.macchiato(p, pg.x0[n] + 0.1 * largo, riga - 0.18 * corpo / pg.h, pg.x1[n] - 0.1 * largo, riga - 0.02 * corpo / pg.h)
+        return False
+
+    def da_md_a_pdf(self, k: int, pos: int, solo: bool = False) -> tuple[int, int] | None:
+        """Il carattere della pagina che corrisponde alla posizione pos del blocco k, o alla prima lettera allineata dopo di lei; con solo, a quella e basta."""
         dove, b_pos, a2b = self.allineamento
         b2a = {j: i for i, j in a2b.items()}
         indice = {x: i for i, x in enumerate(b_pos)}
-        for q in range(pos, pos + 60):
+        for q in range(pos, pos + (1 if solo else 60)):
             if (k, q) in indice and indice[(k, q)] in b2a:
                 return dove[b2a[indice[(k, q)]]]
         return None
@@ -3415,8 +5175,8 @@ class Verifica:
         while n < len(sorgente):
             mappa[n] = len(out)
             c = sorgente[n]
-            if pg.originale[n] == "\x02" or trattino_dopo_legatura(pg, n):
-                t = self.trattino_a_capo(pg, n) if pg.originale[n] == "\x02" else \
+            if trattino_del_pdf(pg, n) or trattino_dopo_legatura(pg, n):
+                t = self.trattino_a_capo(pg, n) if trattino_del_pdf(pg, n) else \
                     self.trattino_a_capo(pg, n, tradotto=True)
                 out.append("-" if t == "‐" else "")
                 m = n + 1
@@ -3556,6 +5316,7 @@ class Verifica:
             v0, v1 = self.finestra(testo, mappa[n0], mappa[n1], ancore)
         dopo = apici_e_pedici_come_nel_md(accenti_come_nel_md(senza_spazi_a_capo(prima, testo[v0:v1].strip()), prima),
                                           prima)
+        dopo = varianti_come_nel_md(dopo, prima)
         finestra_md = prima
         prima = punteggiatura_ai_bordi(prima, dopo, testo[:v0], testo[v1:])
         # dove sta il prima nel blocco: punteggiatura_ai_bordi toglie soltanto dai bordi, e i segni tolti in testa non
@@ -3593,7 +5354,7 @@ class Verifica:
         # spezzata come la scrive la lettura che va a capo con il PDF. Un trattino che il documento non decide (ʔ) no
         a_capo = {}
         for n in range(na, min(nb, len(pg.ch))) if righe else ():
-            if pg.originale[n] == "\x02":
+            if trattino_del_pdf(pg, n):
                 t = self.trattino_a_capo(pg, n)
             elif trattino_dopo_legatura(pg, n):
                 t = self.trattino_a_capo(pg, n, tradotto=True)
@@ -3680,8 +5441,9 @@ class Verifica:
                        else "una sola lettura: va guardata", c=c[:300])
             return
         # segni chiave (= + − ± × < > ...): stessi segni, quante volte compaiono
-        sa = collections.Counter(x for pp, n in self.caratteri_zone(g["zone"], assegnati)
-                                 for c in self.pagina(pp).ch[n] if (x := segno(c, True)))
+        posti_segni = [(x, pp, n) for pp, n in self.caratteri_zone(g["zone"], assegnati)
+                       for c in self.pagina(pp).ch[n] if (x := segno(c, True))]
+        sa = collections.Counter(x for x, _, _ in posti_segni)
         sb = collections.Counter(x for k in g["md"] for x, _ in segni_di(latex_visibile(
             senza_numero(self.md[k].strip().strip("$"))), True))
         for barra in "|∣":
@@ -3693,9 +5455,12 @@ class Verifica:
             nel_md = " ".join(self.md[k].replace("\n", " ") for k in g["md"])[:300]
             nel_pdf = re.sub(r"\s+", " ", "".join(self.pagina(pp).ch[n] for pp, n in
                                                    self.caratteri_zone(g["zone"], assegnati)))[:300]
+            # un segno che il .md non ha mai si indica in ogni posto; di uno che ha meno volte non si sa quale manchi
+            mancano = {x for x in sa if x not in sb}
             self.punto("segno", p, bbox, g["md"][0], nel_pdf, nel_md,
                        f"segni solo nel PDF: '{''.join(sorted((sa - sb).elements()))}'  "
-                       f"solo nel .md: '{''.join(sorted((sb - sa).elements()))}'")
+                       f"solo nel .md: '{''.join(sorted((sb - sa).elements()))}'",
+                       caratteri=[n for x, pp, n in posti_segni if x in mancano and pp == p])
         # apici e pedici: dalla grandezza e dalla linea di base dei caratteri del PDF
         la = []
         for pp in dict.fromkeys(z[0] for z in g["zone"]):
@@ -3715,10 +5480,13 @@ class Verifica:
         self.stat["formule: apici e pedici controllati"] += len(g["md"])
         for chiave, c, lva, lvb in confronta_livelli(la, lb):
             pp, n = chiave if chiave else (p, None)
+            if self.nel_suo_livello(self.pagina(pp), n, lva, lvb):
+                continue
             self.stat["formule con apici o pedici diversi"] += 1
             self.punto("apice/pedice", pp, bbox, g["md"][0], self.pagina(pp).contesto(n, 20, 20) if n is not None else "",
                        " ".join(self.md[k].replace("\n", " ") for k in g["md"])[:300],
-                       f"'{c}': nel PDF è {NOMI_LIVELLO[lva]}, nel .md è {NOMI_LIVELLO[lvb]}")
+                       f"'{c}': nel PDF è {NOMI_LIVELLO[lva]}, nel .md è {NOMI_LIVELLO[lvb]}",
+                       caratteri=[m for p2, m in posti_del_livello(la, chiave, c, lva) if p2 == pp] if chiave else None)
         if ca == cb:
             self.stat["formule con gli stessi caratteri"] += len(g["md"])
             return
@@ -3736,7 +5504,8 @@ class Verifica:
             if nuovo:
                 prop = {"prima": self.md[g["md"][0]], "dopo": nuovo, "origine": "lettura"}
         self.punto("formula", p, bbox, g["md"][0], nel_pdf, nel_md,
-                   f"solo nel PDF: '{solo_a}'  solo nel .md: '{solo_b}'", proposta=prop)
+                   f"solo nel PDF: '{solo_a}'  solo nel .md: '{solo_b}'", proposta=prop,
+                   caratteri=[n for pp, n in (dove[i] for i in posti_dei_soli(a, b, solo_a)) if pp == p])
 
     def gruppo_tabella(self, g: dict, assegnati, foglie):
         a, dove = self.testo_a(g["zone"], assegnati)
@@ -3759,22 +5528,50 @@ class Verifica:
                        "tabella ricostruita dal testo del PDF (la lettura di MinerU aveva cifre o punti decimali "
                        "diversi): i valori sono quelli del PDF, le colonne vengono dalla posizione dei caratteri. "
                        "Da guardare sul ritaglio: ogni valore sta sotto la colonna giusta?")
+        # il .md dalla prima riga del gruppo in giu', con ogni riga al suo posto; il punto sta sul blocco della tabella
+        prima_riga, righe = self.riga[g["md"][0]], []
+        for x in g["md"]:
+            righe += [""] * (self.riga[x] - prima_riga - len(righe)) + self.md[x].split("\n")
+        self.md_tabella = riscrivi.IMMAGINE.sub("", "\n".join(righe))   # un disegno messo nella sua cella non e' un testo
+        k = next((x for x in g["md"] if self.md[x].startswith("|")), g["md"][0])
+        lettura = collections.Counter(forti_html(pdf2md.pulisci(h), collections.Counter())) + collections.Counter(c for c, _ in forti_di(titolo_tab))
+        # la tabella della lettura come il .md la porta, con le sue righe nell'intestazione. Quelle che non sono nomi, e che un .md di prima vi tiene, si dicono; un
+        # titolo sopra i nomi no: non nasconde niente
+        testa = testa_del_md(h, self.md_tabella)
+        della_lettura = pdf2md.tabella_md(h, testa) if h else ""
+        perse, intera = doppie_perse(h, self.md_tabella, testa)
+        griglia = pdf2md.griglia_md(h) if h else {}
+        di_troppo = [r for r in testa if r >= pdf2md.righe_di_testa(griglia).stop and any(t and da[0] == r for t, da in griglia.values())] if griglia else []
+        forma = [[len(r) for r in righe_del_md(t)] for t in (della_lettura, self.md_tabella)]
+        # se porta un'altra tabella, perche' una cella e' stata corretta, si confronta quella, nella forma che la lettura le dava. Delle
+        # celle cambiate si dice anche cio' che il confronto non sa dire: il PDF puo' scrivere un segno con un altro codice, e di una cella
+        # com'era nella lettura non si apre un punto; di una che la persona sta per approvare si avvisa. Di quelle corrette dal registro no:
+        # chi le ha decise ha visto la pagina
+        cambiate: dict[tuple[int, int], tuple[str | None, str]] = {}
+        if tabella_piatta(della_lettura) != tabella_piatta(intera):
+            dal_registro = della_lettura
+            for c in self.correzioni_applicate():
+                dal_registro = dal_registro.replace(c["prima"], c["dopo"])
+            decise = html_del_md(h, dal_registro)[1]
+            h, cambiate, testa = html_del_md(h, intera)
+            n_intest = min(n_intest, len(testa))
+            cambiate = {(r - n_intest, c): x for (r, c), x in cambiate.items() if decise.get((r, c)) != x}
+        self.celle_cambiate = {rc: prima if prima is None else cella_visibile(prima) for rc, (prima, _) in cambiate.items()}
+        self.celle_viste: set[tuple[int, int]] = set()
         # il titolo che pdf2md ha tolto dalla tabella e scritto sopra di essa: i suoi caratteri contano con la tabella
         b = forti_html(pdf2md.pulisci(h), self.ignoti) + "".join(c for c, _ in forti_di(titolo_tab))
         if self.solo_riga:
             print("zone:", g["zone"], "\nA:", "".join(sorted(a)), "\nB:", "".join(sorted(b)), "\nHTML:", h[:3000])
         self.stat["tabelle"] += 1
         _, bbox = self.bbox_di(g["zone"])
-        k = g["md"][0]
-        # il .md puo' differire dalla tabella di MinerU solo per gli apici scritti ² da pdf2md
-        # e per le correzioni confermate da una persona (applicate da pdf2md)
-        attesa = pdf2md.tabella_md(h)
-        for c in self.correzioni_applicate():
-            if c["prima"] in attesa:
-                attesa = attesa.replace(c["prima"], c["dopo"])
-        if attesa.translate(SCRITTI_PIATTI) != self.md[k].translate(SCRITTI_PIATTI):
-            self.punto("tabella", p, bbox, k, "", self.md[k][:120].replace("\n", " "),
-                       "la tabella nel .md non e' quella che pdf2md produce dalla lettura di MinerU")
+        # cio' che la tabella del .md nasconde, e che il confronto dei caratteri non dice: righe di dati fra i nomi delle colonne, e celle che non ci sono
+        if di_troppo:
+            testi = [t for r in di_troppo for t in pdf2md.righe_md(griglia, range(0))[r + 1] if t]
+            self.punto("tabella", p, bbox, k, " | ".join(testi)[:300], self.md_tabella.split("\n")[0][:300], f"riga {di_troppo[0] + 1} della tabella: nel .md sta nell'intestazione"
+                       + (f", con le {len(di_troppo) - 1} che la seguono" if len(di_troppo) > 2 else ", con quella che la segue" if len(di_troppo) == 2 else ""))
+        if perse:
+            self.punto("tabella", p, bbox, k, " | ".join(t for *_, t in perse)[:300], self.md_tabella.split("\n")[0][:300],
+                       f"riga {perse[0][0] + 1} della tabella: {'manca' if len(perse) == 1 else 'mancano'} nel .md {', '.join(f'«{t}»' for *_, t in perse)}")
         ca, cb = collections.Counter(a), collections.Counter(b)
         if ca == cb:
             self.stat["tabelle con gli stessi caratteri"] += 1
@@ -3786,29 +5583,54 @@ class Verifica:
         # ancora piatti, e il controllo di apici e pedici delle celle non li deve contare come errori
         piatti = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺", "0123456789-+")
         self.apici_md = {m.group(1) + m.group(2).translate(piatti)
-                         for m in re.finditer(r"([A-Za-z0-9)]{1,3})([⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]+)", self.md[k])}
+                         for m in re.finditer(r"([A-Za-z0-9)]{1,3})([⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]+)", self.md_tabella)}
         # cella per cella: righe e colonne ricostruite dalla posizione dei caratteri del PDF
-        self.md_tabella = self.md[k]
         # nelle tabelle ricostruite l'intestazione e' rifatta dalle righe in grassetto del PDF (titoli dei gruppi di
         # colonne in una riga, nomi delle colonne sotto): riga per riga si confronta il corpo; i caratteri
         # dell'intestazione restano nel conto di tutta la tabella, qui sopra
         h_celle = h
         if n_intest:
             h_celle = re.sub(r"^(<table>)((?:<tr>.*?</tr>){%d})" % n_intest, r"\1", h, count=1, flags=re.S)
-        idx_celle = [n for n in assegnati[p][0].get((i, s), []) if n not in nel_titolo and n not in intest]
+        fuori = nel_titolo | intest   # con i numeri della libreria, come li da' chi ricostruisce la tabella
+        idx_celle = [n for n in assegnati[p][0].get((i, s), []) if not fuori or self.pagina(p).numero[n] not in fuori]
+        self.righe_dei_problemi: list[list[int]] = []
+        self.celle_dei_problemi: list[list[int]] = []
+        self.posti_md_dei_problemi: list[list[int | None] | None] = []
+        self.titoli_sopra = max(testa.start - riga_dei_nomi(righe_del_md(self.md_tabella)) - n_intest, 0)
         problemi = self.celle_tabella(p, idx_celle, h_celle)
         self.stat["righe di tabella controllate"] += problemi.pop(0)[1]
+        # la riga del PDF di ogni problema, per il giallo del suo ritaglio
+        nel_giallo = {id(x): righe for x, righe in zip(problemi, self.righe_dei_problemi)}
+        nel_rosso = {id(x): cella for x, cella in zip(problemi, self.celle_dei_problemi)}
+        nel_md_di = {id(x): posto for x, posto in zip(problemi, self.posti_md_dei_problemi)}
         if rifatta:
             # nelle tabelle ricostruite l'intestazione unisce le righe stampate in grassetto, e il titolo di un gruppo
             # di colonne sta nella prima cella del gruppo: quella cella non si puo' confrontare colonna per colonna.
-            # I suoi caratteri vengono dal PDF stesso, e il controllo dei caratteri della riga resta
-            problemi = [x for x in problemi if not (x[0] == 0 and "in quella posizione" in x[3])]
-        for riga_b, nel_pdf, nel_md, nota in problemi:
+            # I suoi caratteri vengono dal PDF stesso, e il controllo dei caratteri della riga resta. Quelli di una cella cambiata no
+            problemi = [x for x in problemi if x[0] or "in quella posizione" not in x[3]
+                        or any(x[3].startswith(nome_della_cella(*rc)) for rc in self.celle_cambiate)]
+        for x in problemi:
+            riga_b, nel_pdf, nel_md, nota = x
+            posto = nel_md_di.get(id(x))
             self.stat["righe di tabella diverse"] += 1
-            self.punto("tabella", p, bbox, k, nel_pdf, nel_md, f"riga {riga_b + 1} della tabella: {nota}")
-        if ca != cb and not problemi:
-            self.punto("tabella", p, bbox, k, f"{len(a)} caratteri nel PDF", f"{len(b)} caratteri nel .md",
-                       f"solo nel PDF: '{solo_a[:80]}'  solo nel .md: '{solo_b[:80]}'")
+            self.punto("tabella", p, bbox, k, nel_pdf, nel_md, f"riga {riga_b + 1} della tabella: {nota}",
+                       giallo=nel_giallo.get(id(x)), cella=nel_rosso.get(id(x)),
+                       cella_md=[prima_riga + posto[0], posto[1]] if posto else None)
+        soli = ca - cb, cb - ca
+        if problemi:
+            # il conto di tutta la tabella lo dicono gia' loro; ma una riga tolta, o ripetuta, accanto a una che nella lettura gia' non tornava si
+            # confonde con quella, e la dicono i caratteri che la lettura aveva e che loro non dicono
+            detti = [[collections.Counter(c for c, _ in forti_di(t)) for t in (x[1], latex_visibile(x[2]))] for x in problemi]
+            soli = (soli[0] - (ca - lettura | sum((x - y for x, y in detti), collections.Counter())),
+                    soli[1] - (lettura - ca | sum((y - x for x, y in detti), collections.Counter()))) if forma[0] != forma[1] else ()
+        if any(soli):
+            solo_a, solo_b = ("".join(sorted(x.elements()))[:80] for x in soli)
+            self.punto("tabella", p, bbox, k, f"{len(a)} caratteri nel PDF", f"{len(b)} caratteri nel .md", f"solo nel PDF: '{solo_a}'  solo nel .md: '{solo_b}'")
+        for (r, c), (_, adesso) in cambiate.items():
+            if (r, c) not in self.celle_viste:
+                self.punto("tabella", p, bbox, k, "", cella_visibile(adesso).replace("\u2063", ""),
+                           f"riga {r + 1} della tabella: {nome_della_cella(r, c)} {NON_CONFRONTATA}" if r >= 0 else
+                           f"intestazione, colonna {c + 1}: {NON_CONFRONTATA}")
 
     def celle_tabella(self, p: int, idx: list[int], h: str) -> list:
         """Confronta la tabella di B (HTML) con il PDF riga per riga e cella per cella.
@@ -3821,13 +5643,8 @@ class Verifica:
             pg = VistaGirata(pg, verso)
             self.stat["tabelle stampate di traverso (confrontate nel verso di lettura)"] += 1
         # B: righe e celle, con i caratteri forti di ogni cella (una cella unita conta nella prima riga)
-        # le formule dentro le celle si marcano con ⁣: li' conta quali caratteri ci sono, non l'ordine,
-        # perche' apici e pedici sovrapposti (T con sur sotto e 4 sopra) non hanno un ordine da sinistra a destra
-        hh = re.sub(r"<eq>(.*?)</eq>", lambda m: "⁣" + html_mod.escape(
-            latex_visibile(html_mod.unescape(m.group(1)))) + "⁣", pdf2md.pulisci(h), flags=re.S)
-        hh = re.sub(r"<su[bp]>", "⁣", re.sub(r"</su[bp]>", "⁣", hh))
         tp = pdf2md.TabellaHTML()
-        tp.feed(hh)
+        tp.feed(html_visibile(h))
         # le stesse celle scritte in LaTeX (<sup>x</sup> -> ^{x}): servono a sapere che cosa sta ad apice
         # o a pedice nel .md, per confrontarlo con il PDF (un "10^{-10}" scritto "10-1^{0}" ha gli stessi
         # caratteri, ma non lo stesso significato)
@@ -3842,10 +5659,14 @@ class Verifica:
         sup_sub = {**{c: "^{" + t + "}" for c, t in zip("⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻", "0123456789+-")},
                    **{c: "_{" + t + "}" for c, t in zip("₀₁₂₃₄₅₆₇₈₉₊₋", "0123456789+-")},
                    **{v: "^{" + k + "}" for k, v in pdf2md.LETTERE_SU.items()}}
-        md_tab = [ln for ln in (getattr(self, "md_tabella", "") or "").split("\n")
-                  if ln.startswith("|") and not re.match(r"^\|\s*:?-{3}", ln)]
-        celle_md = [[re.sub(r"(?<!\\)\$", " ", c).translate(str.maketrans(sup_sub)).strip()
-                     for c in ln.strip().strip("|").split("|")] for ln in md_tab]
+        # (la posizione di ogni riga nel blocco, senza quella dei trattini)
+        nel_blocco = [(n, ln) for n, ln in enumerate((getattr(self, "md_tabella", "") or "").split("\n"))
+                      if ln.startswith("|") and not re.match(r"^\|\s*:?-{3}", ln)]
+        # nell'ordine della pagina: i titoli che nel .md stanno sotto l'intestazione le tornano sopra
+        sopra = getattr(self, "titoli_sopra", 0)
+        nel_blocco = nel_blocco[1:sopra + 1] + nel_blocco[:1] + nel_blocco[sopra + 1:]
+        celle_md = [[re.sub(r"(?<!\\)\$", " ", c).translate(str.maketrans(sup_sub)).strip() for c in riga]
+                    for riga in righe_del_md("\n".join(ln for _, ln in nel_blocco))]
         usa_md = len(celle_md) == len(tp_l.righe)
         # se le righe non tornano, la cella del .md si trova dal contenuto (solo se e' una sola)
         senza_comandi = lambda s: "".join(ch for ch in re.sub(r"\\[a-zA-Z]+", "", s) if ch.isalnum())  # noqa: E731
@@ -3853,8 +5674,6 @@ class Verifica:
         for riga_md in celle_md:
             for cella in riga_md:
                 per_contenuto.setdefault(senza_comandi(cella), []).append(cella)
-        righe_b = [[("".join(c for c, _ in forti_di(t)), cs, "⁣" in t) for t, cs, rs in riga]
-                   for riga in tp.righe]
         # posizione di ogni cella nella griglia (colonna d'inizio e di fine), tenendo conto delle celle unite
         occupate: set = set()
         griglia: list[list[dict]] = []
@@ -3867,10 +5686,12 @@ class Verifica:
                 for dr in range(rs):
                     for dc in range(cs):
                         occupate.add((r + dr, c + dc))
+                posto_md = None   # la riga del blocco e la colonna della cella del .md
                 da_md = False   # lx viene dalla cella del .md finale (e non dalla lettura grezza di MinerU)?
                 if usa_md:
                     lx = celle_md[r][c] if c < len(celle_md[r]) else ""
                     da_md = c < len(celle_md[r])
+                    posto_md = [nel_blocco[r][0], c] if da_md else None
                 else:
                     lx = tp_l.righe[r][j][0] if r < len(tp_l.righe) and j < len(tp_l.righe[r]) else ""
                     chiave = senza_comandi(lx)
@@ -3881,13 +5702,29 @@ class Verifica:
                         da_md = True
                     if len(uguali_md) == 1:
                         lx = uguali_md[0]
-                celle_r.append({"t": "".join(x for x, _ in forti_di(t)), "c0": c, "c1": c + cs - 1,
-                                "f": "⁣" in t, "r": r, "lx": lx, "da_md": da_md})
+                        dove_sta = [[nel_blocco[y][0], x] for y, riga_md in enumerate(celle_md) for x, cella in enumerate(riga_md)
+                                    if cella == lx]
+                        posto_md = dove_sta[0] if len(dove_sta) == 1 else None
+                # la cella del .md, per guardare l'altezza dei suoi indici: con un'intestazione su piu' righe il .md ne ha di meno, e sotto di lei
+                # ogni riga sta al suo posto; una sua riga e' una parte di «Gruppo – nome»
+                suo, sua_riga = (lx, posto_md) if da_md else (None, None), r if r < sopra else max(sopra, r - (len(tp_l.righe) - len(celle_md)))
+                if not da_md and sua_riga < len(celle_md) < len(tp_l.righe) and c < len(celle_md[sua_riga]):
+                    parti = celle_md[sua_riga][c].split(" – ") if sua_riga == sopra else [celle_md[sua_riga][c]]
+                    suo = next(((x, [nel_blocco[sua_riga][0], c]) for x in parti if senza_comandi(x) == chiave), suo)
+                celle_r.append({"t": "".join(x for x, _ in forti_di(t)), "v": t, "c0": c, "c1": c + cs - 1, "suo": suo,
+                                "f": "⁣" in t, "r": r, "lx": lx, "da_md": da_md, "posto_md": posto_md})
                 c += cs
             griglia.append(celle_r)
+        # i caratteri della pagina di ogni cella che torna, se copre una colonna sola; e le celle di cui si e' guardata l'altezza degli indici
+        sotto: dict[tuple[int, int], list[int]] = {}
+        guardate: set[tuple[int, int]] = set()
+        ferme: list[tuple[list[dict], list[int]]] = []   # le righe con una cella che non torna, e i loro caratteri nella pagina
+        # le celle che il .md porta diverse dalla lettura, con il testo che avevano li' dove si sa; e quelle che qui si confrontano
+        cambiate: dict[tuple[int, int], str | None] = getattr(self, "celle_cambiate", {})
+        viste: set[tuple[int, int]] = getattr(self, "celle_viste", set())
         # A: righe di testo
         car = [n for n in idx if pg.forti([n])]
-        if not car or not righe_b:
+        if not car or not griglia:
             return [("controllate", 0)]
         alt = sorted(pg.alt[n] for n in car)[len(car) // 2] or 0.01
         taglie_tab = sorted(pg.taglia[n] for n in car if pg.taglia[n] > 1.5)
@@ -3900,8 +5737,51 @@ class Verifica:
                 linee.append([n])
         forti_linea = [collections.Counter(c for n in ln for c, _ in pg.forti([n])) for ln in linee]
 
-        def in_riga(unita: list) -> str:
-            """Caratteri di una cella nell'ordine di lettura: per righe (apici e pedici restano nella
+        # i caratteri del PDF di ogni cella che non torna, per il posto che ha fra quelle che controlla_celle rende
+        nella_cella: dict[int, list[int]] = {}
+        # e dove sta quella cella nel .md, dove si sa
+        cella_del_md: dict[int, list[int] | None] = {}
+
+        segni_stampati = [n for n in idx if pg.ch[n].strip() and not pg.forti([n])]
+        chiuse = chiuse_in_riga(pg, segni_stampati)
+
+        def segni_fra(n: int | None, dopo: int | None) -> list[int]:
+            """I segni che la pagina stampa fra due caratteri vicini di una cella, o in fondo alla riga del primo, se il secondo sta su quella sotto;
+            davanti al primo della cella e dopo l'ultimo, dove l'altro non c'e'."""
+            qui = dopo if n is None else n
+            largo = pg.x1[qui] - pg.x0[qui]
+            stessa = None in (n, dopo) or abs(pg.cy[n] - pg.cy[dopo]) < 0.7 * alt
+            da = pg.x0[dopo] - 4 * largo if n is None else pg.x0[n]
+            fine = pg.x0[dopo] if dopo is not None and stessa else pg.x1[n] + 1.5 * largo
+            return [m for m in segni_stampati if da < pg.cx[m] < fine and abs(pg.cy[m] - pg.cy[qui]) < 0.7 * alt]
+
+        @functools.cache
+        def disegno(m: int) -> dict | None:
+            """Cio' che la pagina stampa nel posto di un carattere. Niente dove non vi stampa niente, o dove non si puo' guardare."""
+            if not getattr(self, "doc", None) or verso or getattr(pg, "ruotata", False):
+                return None
+            return disegno_carattere(self.doc[p], self.doc[p].get_textpage(), pg.numero[m], pg.taglia[m])
+
+        def si_vede(m: int, vicino: int) -> bool:
+            """La pagina stampa il segno m? Certi PDF ne portano di bianchi, o coperti. Un trattino lo si trova anche sotto il carattere vicino: nel suo
+            riquadro stretto c'e' un segno piu' largo che alto, o non c'e' lui. Dove non si puo' guardare, o il colore e' cosi' chiaro che non si vede
+            nemmeno il vicino, si'. Disegnarli costa: si guarda solo il segno che il .md non ha."""
+            return not disegno(vicino) or bool(disegno(m)) and (disegno(m)["forma"] > 1.2 or not TRATTINO_FRA_CIFRE.match(pg.ch[m]) and not e_un_meno(m))
+
+        def e_un_meno(m: int) -> bool:
+            """Un trattino, o un meno, qualunque codice gli dia lo strato di testo: quello di fine riga, che c'e' anche dopo un segno alzato, o nessuno,
+            se il font non lo dice, e allora lo dice la pagina, che vi stampa una barra piena."""
+            if norm(pg.ch[m]) in MENO_IN_CELLA or trattino_del_pdf(pg, m):
+                return True
+            err = getattr(pg, "err", None)
+            barra = disegno(m) if err and err[m] else None
+            return bool(barra) and barra["forma"] > 2 and barra["bit"].count("0") <= 14
+
+        def trattino_accanto(n: int, dopo: int, nel_md: bool) -> bool:
+            return any((TRATTINO_FRA_CIFRE.match(pg.ch[m]) or e_un_meno(m)) and (nel_md or si_vede(m, n)) for m in segni_fra(n, dopo))
+
+        def righe_stampate(unita: list) -> list[list]:
+            """Caratteri nell'ordine di lettura: per righe (apici e pedici restano nella
             loro riga), poi da sinistra a destra."""
             unita = sorted(unita, key=lambda u: pg.cy[u[1]])
             righe_c: list[list] = []
@@ -3910,13 +5790,254 @@ class Verifica:
                     righe_c[-1].append(u)
                 else:
                     righe_c.append([u])
-            return "".join(u[0] for rc in righe_c for u in sorted(rc, key=lambda u: pg.x0[u[1]]))
+            return [sorted(rc, key=lambda u: pg.x0[u[1]]) for rc in righe_c]
+
+        def in_riga(unita: list) -> str:
+            return "".join(u[0] for u in in_riga_unita(unita))
+
+        def in_riga_unita(unita: list) -> list:
+            return [u for rc in righe_stampate(unita) for u in rc]
+
+        def segni_cambiati(c: dict) -> bool:
+            """Se la cella e' cambiata anche nei segni: dove e' cambiata una cifra sola i segni sono quelli della lettura."""
+            if (c["r"], c["c0"]) not in cambiate:
+                return False
+            letta = cambiate[c["r"], c["c0"]]
+            return letta is None or segni_della_cella(letta) != segni_della_cella(c["v"])
+
+        @functools.cache
+        def vicini_dei_segni() -> dict[int, tuple[int, float]]:
+            """Di ogni segno della tabella il carattere piu' vicino, e quanto vuoto c'e' fra i due, in corpi. Uno solo: in righe fitte un segno sta vicino
+            anche alla riga accanto, e l'altezza conta piu' del vuoto. Una riga stampata di soli segni non ne ha: il vuoto e' infinito."""
+            # certi PDF non dicono la grandezza di un carattere
+            vuoto = lambda n, m: max(pg.x0[n] - pg.x1[m], pg.x0[m] - pg.x1[n], 0) * pg.w / (pg.taglia[m] or 10)  # noqa: E731
+            out = {}
+            for n in segni_stampati:
+                vicini = [m for ln in linee if abs(pg.cy[ln[0]] - pg.cy[n]) < 1.6 * alt for m in ln if abs(pg.cy[n] - pg.cy[m]) < 0.8 * alt]
+                m = min(vicini or car, key=lambda m: vuoto(n, m) + 3 * abs(pg.cy[n] - pg.cy[m]) / alt)
+                out[n] = m, vuoto(n, m) if vicini else math.inf
+            return out
+
+        def segni_della_riga(gruppo: list[list[int]]) -> dict[int, int | None]:
+            """I segni che la pagina porta nelle righe del gruppo, ognuno con il carattere che ha accanto: None se sta da solo, in una cella
+            senza lettere ne' cifre."""
+            di_testo = {n for ln in gruppo for n in ln}
+            return {n: m if quanto <= 1.2 else None for n, (m, quanto) in vicini_dei_segni().items() if m in di_testo and quanto < math.inf}
+
+        @functools.cache
+        def segni_della_tabella() -> tuple[list[tuple[str, int | None, int, bool]], collections.Counter, collections.Counter]:
+            """I segni che la pagina porta: quale, il suo carattere, quello piu' vicino, e se fra i due c'e' un vuoto. Una parentesi disegnata conta come una
+            scritta. E quanti ne ha in piu' la pagina, e quanti il .md, in tutta la tabella: un segno che il .md ha nella cella accanto, o nella riga accanto,
+            non manca."""
+            segni = [(x, n, m, quanto > 1.2) for n, (m, quanto) in vicini_dei_segni().items() for x in segno_unico(pg.ch[n])]
+            segni += [("°", n, n, False) for n in car if gradi(pg.ch[n]) != pg.ch[n]]
+            for x, px, su, giu in self.parentesi_disegnate(p) if getattr(self, "doc", None) and not verso else []:
+                quanto, m = min(((max(px - pg.x1[m], pg.x0[m] - px, 0) * pg.w / (pg.taglia[m] or 10), m) for m in car if su < pg.cy[m] < giu), default=(9, None))
+                segni += [(x, None, m, False)] if quanto <= 1.2 else []
+            a, b = collections.Counter(x[0] for x in segni), sum((segni_della_cella(c["v"]) for riga in griglia for c in riga), collections.Counter())
+            return segni, a - b, b - a
+
+        # i segni che le celle hanno gia' detto: quelli solo nella pagina, e quelli solo nel .md
+        gia_detti = collections.Counter(), collections.Counter()
+
+        # le celle vuote e quelle di soli segni, «(%)» sotto un nome o «±» fra due colonne strette: la pagina li stampa piu' vicini a una cella accanto
+        soli_segni = {(c["r"], k): segni_della_cella(c["v"]) for riga in griglia for c in riga if not c["t"] for k in range(c["c0"], c["c1"] + 1)}
+
+        def altri_segni(c: dict, fila: list[int]) -> tuple[list[int], str, str]:
+            """Dei segni di una cella, senza i trattini, quelli che ha uno solo fra la pagina e il .md: i loro caratteri nella pagina, e come la nota li
+            scrive. La fila sono i suoi caratteri nell'ordine di lettura, che e' quello del .md: si guarda fra ognuno e il dopo, e si dice solo cio'
+            che si sa (segni_del_vuoto)."""
+            _, di_piu, di_meno = segni_della_tabella()
+            if not (set(di_piu) | set(di_meno)) & SEGNI_DI_CELLA:
+                return [], "", ""
+            accanto = [soli_segni[q] for q in ((c["r"] - 1, c["c0"]), (c["r"] + 1, c["c0"]), (c["r"], c["c0"] - 1), (c["r"], c["c1"] + 1)) if q in soli_segni]
+            testo = gradi(c["v"])
+            bordi = [-1, *(k for _, k in forti_di(testo)), len(testo)]
+            scritti = [[x for y in testo[da + 1:al] for x in segno_unico(y)] for da, al in zip(bordi, bordi[1:])]
+            stampati: list[list[int]] = [[] for _ in scritti]
+            for n, (m, quanto) in vicini_dei_segni().items():
+                # un segno lontano da ogni carattere, dove il .md ha accanto una cella vuota, o di soli segni, e' il suo
+                if m not in fila or quanto > 1.2 and accanto:
+                    continue
+                # sta fra due caratteri della sua riga, e il piu' vicino puo' non essere ne' l'uno ne' l'altro: in «m³)» la parentesi e' piu' vicina alla «m»
+                k, in_riga_con = fila.index(m), lambda q: abs(pg.cy[q] - pg.cy[n]) < 0.8 * alt
+                while k < len(fila) and pg.cx[fila[k]] < pg.cx[n] and in_riga_con(fila[k]):
+                    k += 1
+                while k and pg.cx[n] < pg.cx[fila[k - 1]] and in_riga_con(fila[k - 1]):
+                    k -= 1
+                stampati[k].append(n)
+            for k, m in enumerate(fila):
+                stampati[k] += [m] if gradi(pg.ch[m]) != pg.ch[m] else []
+            persi, troppi = [], collections.Counter()
+            for k, (li, qui) in enumerate(zip(scritti, stampati)):
+                qui.sort(key=lambda n: pg.x0[n])
+                suoi, di_troppo = self.segni_del_vuoto(p, fila[k - 1] if k else None, fila[k] if k < len(fila) else None, qui, li, SEGNI_DI_CELLA)
+                persi += [(segno_unico(pg.ch[qui[x]]), qui[x], k) for x in suoi]
+                troppi.update(li[x] for x in di_troppo)
+            # quelli che il .md ha nella cella accanto, o altrove nella tabella, non mancano: uno attaccato a una lettera della cella, o fra due, e' il suo
+            restano, soli = sum(accanto, collections.Counter()), []
+            alla_pari = lambda n, *lettere: all(abs(pg.cy[n] - pg.cy[m]) <= 0.4 * alt for m in lettere)  # noqa: E731
+            for x, n, k in persi:
+                m, quanto = vicini_dei_segni().get(n, (n, 0))
+                if restano[x] > 0 and not (quanto <= 0.25 and alla_pari(n, m) or 0 < k < len(fila) and alla_pari(n, *fila[k - 1:k + 1])):
+                    restano[x] -= 1
+                elif sum(y == x for y, _ in soli) < di_piu[x] and si_vede(n, fila[max(0, k - 1)]):
+                    soli.append((x, n))
+            # e un segno cambiato in una di quelle celle e' il suo
+            troppi = (troppi + (restano if soli and accanto else collections.Counter())) & di_meno
+            nel_pdf, nel_md = "".join(x for x, _ in soli), "".join(x * q for x, q in troppi.items() if x in SEGNI_DI_CELLA)
+            gia_detti[0].update(nel_pdf)
+            gia_detti[1].update(nel_md)
+            return sorted(n for _, n in soli), nel_pdf, nel_md
+
+        def segni_diversi(nel_pdf: list[int], nel_md: str) -> str:
+            """La nota di una cella cambiata i cui segni non sono quelli della pagina; vuota se lo sono."""
+            a, b = segni_della_cella("".join(pg.ch[n] for n in nel_pdf)), segni_della_cella(nel_md)
+            gia_detti[0].update(a - b)
+            gia_detti[1].update(b - a)
+            return "" if a == b else nota_dei_segni("".join((a - b).elements()), "".join((b - a).elements()))
+
+        def livello_o_ordine(suoi: list[int], latex: str) -> tuple[list[int], str] | None:
+            """Di una cella cambiata che porta le lettere e le cifre della pagina, il carattere che sta a un'altra altezza, «D_{1}» e «D1», o,
+            con una nota vuota, tutti, se stanno in un altro ordine, «10^{21}» e «10^{12}». None se torna. Di un carattere di cui non si sa
+            l'altezza, in una frazione o in fondo a un indice lungo, non si dice."""
+            a, b = ([x for x in lista if x[0].isalnum()] for lista in (livelli_pdf(pg, suoi, normale_tab), livelli_latex(latex, display=False)))
+            sicuri = ("base", "sup", "sub")
+            if [x[0] for x in a] == [x[0] for x in b]:
+                return next((([n], f"'{ch}': nel PDF è {NOMI_LIVELLO[lva]}, nel .md è {NOMI_LIVELLO[lvb]}") for (ch, lva, n, _), (_, lvb, _) in zip(a, b)
+                             if lva != lvb and lva in sicuri and lvb in sicuri and not self.nel_suo_livello(pg, n, lva, lvb)), None)
+            # un apice sopra un pedice si legge in due ordini: contano le lettere di ogni altezza, ognuna nel suo ordine
+            return (suoi, "") if {x[1] for x in a + b} <= set(sicuri) and any(
+                [x[0] for x in a if x[1] == lv] != [x[0] for x in b if x[1] == lv] for lv in sicuri) else None
+
+        def tratto(n: int) -> list[int]:
+            """Cio' che sta attaccato a un carattere, alla stessa altezza; una barra ai capi e' della riga."""
+            fila = sorted((m for m in idx if pg.ch[m].strip() and abs(pg.base[m] - pg.base[n]) <= 0.12 * pg.taglia[n]), key=lambda m: pg.x0[m])
+            da = fino = fila.index(n)
+            while da and (pg.x0[fila[da]] - pg.x1[fila[da - 1]]) * pg.w < 0.6 * pg.taglia[n]:
+                da -= 1
+            while fino + 1 < len(fila) and (pg.x0[fila[fino + 1]] - pg.x1[fila[fino]]) * pg.w < 0.6 * pg.taglia[n]:
+                fino += 1
+            return [m for k, m in enumerate(fila[da:fino + 1]) if pg.ch[m] not in "/\u2044" or 0 < k < fino - da]
+
+        def nota_degli_indici(voci: list[tuple[list[int], str, str, str]]) -> tuple[list[int], str]:
+            """La nota di una cella con tutti gli indici che non tornano, e i loro caratteri: di quelli che stanno attaccati un pezzo solo, «s;dry», con il
+            segno che hanno davanti o in coda, «−1/4». Di uno che nella pagina non si ritrova la voce porta le lettere."""
+            per_tratto, pezzi = collections.defaultdict(set), []
+            for suoi, nel_pdf, nel_md, lettere in voci:
+                for n in suoi if not lettere else suoi[:1]:
+                    per_tratto[(*((n,) if lettere else tratto(n)), nel_pdf, nel_md, lettere)].update(suoi if lettere else [n])
+            for (*fila, nel_pdf, nel_md, lettere), suoi in per_tratto.items():
+                if not lettere:
+                    da, a = min(map(fila.index, suoi)), max(map(fila.index, suoi)) + 1
+                    da -= bool(da and pg.ch[fila[da - 1]] in MENO_IN_CELLA | {"+", "±"})
+                    a += bool(a < len(fila) and pg.ch[fila[a]] in MENO_IN_CELLA | {"+"})
+                    suoi = fila[da:a]
+                scritti = lettere or re.sub(r"\s+", " ", "".join("".join(c for c, _ in pg.forti([n])) or pg.zona([n]) for n in suoi))
+                pezzi.append((sorted(suoi, key=lambda n: pg.x0[n]), f"'{scritti}': nel PDF è {NOMI_LIVELLO[nel_pdf]}, nel .md è {NOMI_LIVELLO[nel_md]}"))
+            pezzi.sort(key=lambda x: (pg.x0[x[0][0]], pg.cy[x[0][0]]))
+            return sorted({n for x, _ in pezzi for n in x}), "apici e pedici diversi: " + "; ".join(nota for _, nota in pezzi)
+
+        def indici_diversi(suoi: list[int], latex: str, sbagliati: list[tuple[list[int], str, str, str]]) -> tuple[list[tuple[list[int], str, str, str]], tuple | None]:
+            """Di una cella che nessuno ha toccato, gli indici che non tornano: quelli gia' trovati e i caratteri che la pagina stampa in apice o a pedice
+            e il .md porta in linea, o all'altezza opposta, ognuno con quelli che stanno con lui, «−1/4». Se non ce n'e', il meno che ha uno solo dei due."""
+            if re.search(r"\\x\w*arrow", latex):
+                return sbagliati, None   # il testo sopra una freccia la pagina lo stampa alzato, e non e' un indice
+            # «™» e «º» sono caratteri gia' alti
+            latex = "".join({"<super>": "^{%s}", "<sub>": "_{%s}"}.get(unicodedata.decomposition(x).split(" ")[0], "%s") % x for x in latex)
+            tutti = livelli_latex(latex, False, "/\u2044" + "".join(MENO))
+            a = [x for x in livelli_pdf(pg, suoi, normale_tab) if x[0].isalnum()]
+            b = [(c, lv, k) for k, (c, lv, _) in enumerate(tutti) if c.isalnum()]
+            piatto = "".join(c for c, _, _ in tutti).replace("\u2044", "/")
+            basi, quota = [pg.base[n] for _, lv, n, _ in a if lv == "base"], {}
+            for _, lv, n, _ in a:
+                if n in pg.citazioni:
+                    continue
+                vicino = livello_dal_vicino(pg, n)
+                if lv == "altro" and basi and normale_tab:
+                    # lontano dalla sua lettera, dopo una parentesi: l'altezza la dice la riga della cella
+                    d = min((pg.base[n] - y for y in basi), key=abs) / normale_tab
+                    quota[n] = "sup" if 0.15 < d < 0.6 else "sub" if -0.6 < d < -0.08 else lv
+                elif vicino in (lv, "") or lv == "base" and pg.taglia[n] < 0.97 * (normale_tab or 0):
+                    quota[n] = vicino or lv   # un indice di corpo 8 fra lettere di corpo 9 e' un indice
+
+            def di_frazione(suo: list[int], livello: str) -> bool:
+                """Una frazione composta con le cifre piccole, «½», la pagina la stampa con il numeratore alzato o il denominatore abbassato, e con la
+                barra o con una riga disegnata: nel .md sta in linea."""
+                parti = [sorted((suo, tratto(m)), key=lambda x: -pg.base[x[0]]) for m in suoi if quota.get(m) not in ("base", livello)]
+                return any("/".join("".join(pg.ch[q] for q in x) for x in due) in piatto for due in parti)
+
+            def conta(m: int, prima: int | None, dopo: int | None) -> bool:
+                """Un meno in apice, «kg^{−1}», staccato fra due lettere, «a − b», o attaccato al numero che ha dopo, «−20 °C»: il trattino di una
+                parola, «SP-1», no."""
+                if prima is not None and (livello_dal_vicino(pg, m) or dopo is not None and pg.ch[m] == "−"
+                                          and max(pg.x0[m] - pg.x1[prima], pg.x0[dopo] - pg.x1[m]) * pg.w > 0.2 * pg.taglia[m]):
+                    return True
+                return dopo is not None and pg.ch[dopo].isdigit() and abs(pg.base[m] - pg.base[dopo]) < 0.12 * pg.taglia[dopo] \
+                    and (pg.x0[dopo] - pg.x1[m]) * pg.w < 0.25 * pg.taglia[dopo] \
+                    and (prima is None or pg.ch[m] == "−" or (pg.x0[m] - pg.x1[prima]) * pg.w > 0.15 * pg.taglia[dopo])
+            voci, nel_md_di = [], {}
+            for blocco in difflib.SequenceMatcher(None, [x[0] for x in a], [x[0] for x in b], autojunk=False).get_matching_blocks():
+                if blocco.size < 3 and not blocco.size == len(a) == len(b):
+                    continue
+                for (_, _, n, _), (_, nel_md, _) in zip(a[blocco.a:blocco.a + blocco.size], b[blocco.b:blocco.b + blocco.size]):
+                    nel_md_di[n] = nel_md
+            # con lui quelli che gli stanno attaccati, e che il .md porta alla stessa altezza. Anche quella opposta: un pedice scritto in apice ha le stesse cifre, e
+            # nessun altro confronto lo direbbe. Li' lo deve dire la lettera accanto: nel denominatore di una frazione un esponente sta piu' in basso della riga
+            for n, nel_md in nel_md_di.items():
+                opposta = nel_md in ("sup", "sub") and nel_md != quota.get(n) and livello_dal_vicino(pg, n) == quota.get(n)
+                if quota.get(n) in ("sup", "sub") and (nel_md == "base" or opposta) and not di_frazione(tratto(n), quota[n]):
+                    voci.append(([m for m in tratto(n) if nel_md_di.get(m) == nel_md], quota[n], nel_md, ""))
+            detti = {n for x in voci for n in x[0]}
+            voci += [x for x in sbagliati if not set(x[0]) <= detti]
+            if voci or not a or [x[0] for x in a] != [x[0] for x in b]:
+                return voci, None
+            capi, dal_md = [None, *(x[2] for x in a), None], [-1, *(x[2] for x in b), len(tutti)]
+            stampati = [segni_fra(x, y) for x, y in zip(capi, capi[1:])]
+            scritti = [[lv for c, lv, _ in tutti[x + 1:y] if c in MENO] for x, y in zip(dal_md, dal_md[1:])]
+            trattini = [[m for m in x if e_un_meno(m) and (nel_md or si_vede(m, dopo if prima is None else prima))]
+                        for x, nel_md, prima, dopo in zip(stampati, scritti, capi, capi[1:])]
+            if sum(map(len, trattini)) == sum(map(len, scritti)):
+                return [], None   # un apice sopra un pedice si legge in due ordini, e il suo meno cambia di posto
+            for k, (prima, dopo) in enumerate(zip(capi, capi[1:])):
+                perso = next((m for m in trattini[k] if not scritti[k] and conta(m, prima, dopo)), None)
+                if perso is not None:
+                    return [], ([perso], pg.ch[perso] if norm(pg.ch[perso]) in MENO else "−", "")
+                if scritti[k] and not stampati[k] and (scritti[k][0] != "base" or prima is None and pg.ch[dopo].isdigit()):
+                    return [], (suoi, "", "−")
+            return [], None
+
+        def diverse(c: dict, lettere: list[tuple[str, int]], sbagliati: list[tuple[list[int], str, str, str]]) -> list[tuple[list[int], str, str, list[int] | None]]:
+            """Cio' che si dice di una cella le cui lettere tornano: in un punto tutti gli indici, quelli gia' trovati e gli altri, e in un altro tutti i
+            segni che ha uno solo fra la pagina e il .md, con il meno e con un trattino fra due cifre, «10–20 °C». Gli indici che nessuno ha ancora
+            trovato, e i segni che non sono quel trattino, solo se nessuno l'ha toccata. Di ognuno i caratteri della pagina, la nota, il testo e il
+            posto nel .md."""
+            fila, intatta = [n for _, n in lettere], (c["r"], c["c0"]) not in cambiate
+            suoi, (latex, posto) = list(dict.fromkeys(fila)), c["suo"] if c["suo"][0] is not None else (c["lx"], c["posto_md"])
+            voci, meno = indici_diversi(suoi, latex, sbagliati) if intatta and c["suo"][0] is not None else (sbagliati, None)
+            out = [(*nota_degli_indici(voci), latex.strip(), posto)] if voci else []
+            # un apice sopra un pedice, «SO4» con «2–» in alto, si legge in due ordini: fra le sue due cifre non c'e' un trattino
+            solo_md = next((nel_md for (cifre, nel_md), n, dopo in zip(coppie_con_trattino(c["v"]), fila, fila[1:])
+                            if cifre and nel_md != trattino_accanto(n, dopo, nel_md) and not (abs(pg.cy[n] - pg.cy[dopo]) < 0.7 * alt and pg.x0[dopo] < pg.cx[n])),
+                           None) if "".join(x for x, _ in lettere) == c["t"] and not meno else None
+            posti, persi, troppi = altri_segni(c, fila) if intatta and "".join(x for x, _ in lettere) == c["t"] else ([], "", "")
+            if meno or solo_md is not None or persi or troppi:
+                suo, trattino, di_troppo = meno or ([] if solo_md is None else sorted(set(fila)), "–" if solo_md is False else "", "–" if solo_md else "")
+                out.append((sorted({*suo, *posti}) or suoi, nota_dei_segni(trattino + persi, di_troppo + troppi),
+                            latex.strip() if meno else c["v"].replace("\u2063", "").strip(), posto if meno else c["posto_md"]))
+            return out
 
         def controlla_celle(gruppo: list[list[int]], righe: list[list[dict]]) -> list[tuple[str, str, str]]:
             """Le colonne di una tabella non si sovrappongono: da sinistra a destra, i caratteri del PDF
             devono essere prima tutti quelli della colonna 1, poi tutti quelli della colonna 2, e cosi' via
             (le colonne legate da una cella unita contano come una). Dentro una colonna, dall'alto in basso,
             prima quelli della riga piu' in alto. Dentro ogni cella, infine, lo stesso ordine di lettura."""
+            segni = segni_della_riga(gruppo) if any((c["r"], c["c0"]) in cambiate for riga in righe for c in riga) else {}
+
+            def con_i_segni(suoi: list[int]) -> tuple[list[int], str]:
+                """I segni che la pagina porta accanto ai caratteri di una cella, e il testo che la cella ha sulla pagina con loro."""
+                accanto = [n for n, m in segni.items() if m in suoi]
+                return accanto, pg.zona(sorted([*suoi, *accanto], key=lambda n: pg.x0[n]))
             unita = [(c, n) for ln in gruppo for n in ln for c, _ in pg.forti([n])]
             unita.sort(key=lambda u: (pg.x0[u[1]], pg.cy[u[1]]))
             linea_di = {n: j for j, ln in enumerate(gruppo) for n in ln}
@@ -3930,22 +6051,30 @@ class Verifica:
                     colonne.append({"c1": c["c1"], "celle": [c]})
 
             def nome(c):
-                return f"cella riga {c['r'] + 1}, colonna {c['c0'] + 1}"
+                viste.add((c["r"], c["c0"]))
+                return nome_della_cella(c["r"], c["c0"])
 
             def uguali(seg, t):
                 return collections.Counter(u[0] for u in seg) == collections.Counter(t)
 
+            def adesso(celle: list[dict]) -> str:
+                """Cio' che il .md porta nelle celle, anche in una rimessa com'era nella lettura per confrontarla."""
+                return "".join(c.get("nuova", c["t"]) for c in celle)
+
             out = []
+            nella_cella.clear()
+            cella_del_md.clear()
             pos = 0
             for col in colonne:
                 per_riga = collections.defaultdict(list)
                 for c in col["celle"]:
                     per_riga[c["r"]].append(c)
-                tutto = "".join(c["t"] for r in sorted(per_riga) for c in sorted(per_riga[r], key=lambda c: c["c0"]))
+                in_ordine = [c for r in sorted(per_riga) for c in sorted(per_riga[r], key=lambda c: c["c0"])]
+                tutto = "".join(c["t"] for c in in_ordine)
                 seg = unita[pos:pos + len(tutto)]
                 pos += len(tutto)
                 if not uguali(seg, tutto):
-                    out.append((nome(col["celle"][0]), "".join(u[0] for u in seg), tutto))
+                    out.append((nome(col["celle"][0]), "".join(u[0] for u in seg), adesso(in_ordine)))
                     break  # dopo una colonna fuori posto le successive sono spostate anche loro
                 seg_y = sorted(seg, key=lambda u: pg.cy[u[1]])
                 q = 0
@@ -3956,14 +6085,14 @@ class Verifica:
                     sub = seg_y[q:q + len(tt)]
                     q += len(tt)
                     if not uguali(sub, tt):
-                        out.append((nome(cc[0]), "".join(u[0] for u in sub), tt))
+                        out.append((nome(cc[0]), "".join(u[0] for u in sub), adesso(cc)))
                         break
                     # una riga del PDF appartiene a una sola riga della tabella: se questa riga prende caratteri
                     # da una riga del PDF gia' usata dalla riga sopra, i conti tornano solo per caso (due celle
                     # scambiate che differiscono per un carattere che c'e' anche nella riga accanto)
                     linee_ora = {linea_di[u[1]] for u in sub if u[1] in linea_di}
                     if linee_ora & linee_prima:
-                        out.append((nome(cc[0]), "".join(u[0] for u in sub), tt))
+                        out.append((nome(cc[0]), "".join(u[0] for u in sub), adesso(cc)))
                         break
                     linee_prima = linee_ora
                     sub_x = sorted(sub, key=lambda u: (pg.x0[u[1]], pg.cy[u[1]]))
@@ -3972,9 +6101,19 @@ class Verifica:
                         s2 = sub_x[w:w + len(c["t"])]
                         w += len(c["t"])
                         if not uguali(s2, c["t"]):
-                            out.append((nome(c), "".join(u[0] for u in s2), c["t"]))
+                            out.append((nome(c), "".join(u[0] for u in s2), adesso([c])))
                             break
-                        letto = in_riga(s2)
+                        letto, finora = in_riga(s2), len(out)
+                        viste.add((c["r"], c["c0"]))
+                        guardate.add((c["r"], c["c0"]))
+                        if c["c0"] == c["c1"] and "nuova" not in c:
+                            sotto[c["r"], c["c0"]] = [u[1] for u in s2]
+                        if "nuova" in c:
+                            # la riga torna con la cella com'era nella lettura, e il .md non la porta piu' cosi'
+                            idx_m = sorted(set(u[1] for u in s2))
+                            out.append((nome(c), con_i_segni(idx_m)[1], c["nuova"]))
+                            nella_cella[len(out) - 1], cella_del_md[len(out) - 1] = idx_m, c["posto_md"]
+                            continue
                         # il segno meno della cella: «10⁻²» e «10²» hanno le stesse cifre allo stesso livello, li
                         # distingue solo il segno. Si contano i segni meno del PDF dentro il riquadro dei
                         # caratteri della cella (piu' un carattere a sinistra, per il meno davanti) e quelli
@@ -3988,35 +6127,70 @@ class Verifica:
                             xa, xb = min(pg.x0[n] for n in idx_m) - 1.3 * largo, max(pg.x1[n] for n in idx_m)
                             ya = min(pg.cy[n] - pg.alt[n] / 2 for n in idx_m)
                             yb = max(pg.cy[n] + pg.alt[n] / 2 for n in idx_m)
-                            meno_pdf = sum(1 for n in idx if pg.ch[n] in "−-–‐"
-                                           and xa <= pg.cx[n] <= xb and ya <= pg.cy[n] <= yb)
-                            meno_md = sum(1 for ch in c["lx"] if ch in "−-–‐")
+                            meni = [n for n in segni_stampati if xa <= pg.cx[n] <= xb and ya <= pg.cy[n] <= yb and e_un_meno(n)]
+                            meno_md = sum(1 for ch in c["lx"] if ch in MENO_IN_CELLA)
+                            meno_pdf = len(meni) if len(meni) <= meno_md else sum(si_vede(n, idx_m[-1]) for n in meni)
                             if meno_pdf != meno_md:
-                                out.append((nome(c), letto, c["lx"].strip(),
-                                            f"segni meno: nel PDF {meno_pdf}, nel .md {meno_md}"))
+                                _, persi, troppi = altri_segni(c, [u[1] for u in in_riga_unita(s2)]) if (c["r"], c["c0"]) not in cambiate else ([], "", "")
+                                out.append((nome(c), letto, c["lx"].strip(), f"segni meno: nel PDF {meno_pdf}, nel .md {meno_md}" if not persi + troppi else
+                                            nota_dei_segni("−" * (meno_pdf - meno_md) + persi, "−" * (meno_md - meno_pdf) + troppi)))
+                                nella_cella[len(out) - 1], cella_del_md[len(out) - 1] = idx_m, c["posto_md"]
                                 continue
+                        sbagliati = []
                         if letto != c["t"] and not c["f"]:
                             out.append((nome(c), letto, c["t"]))
-                        elif c["f"] and c.get("lx"):
+                            nella_cella[len(out) - 1], cella_del_md[len(out) - 1] = idx_m, c["posto_md"]
+                            continue
+                        if c["f"] and c.get("lx"):
                             # apici e pedici della cella: stessi caratteri, ma allo stesso livello?
                             idx_c = list(dict.fromkeys(u[1] for u in s2))
                             lx_piatto = re.sub(r"\s+", "", c["lx"]).replace("−", "-")
-                            for _, ch, lva, lvb in confronta_livelli(livelli_pdf(pg, idx_c, normale_tab),
-                                                                     livelli_latex(c["lx"], display=False)):
+                            nel_pdf_c = livelli_pdf(pg, idx_c, normale_tab)
+                            for chiave, ch, lva, lvb in confronta_livelli(nel_pdf_c, livelli_latex(c["lx"], display=False), chiuse):
                                 if (lva, lvb) == ("sup", "base") and any(
                                         ch in x and x.replace("−", "-") in lx_piatto
                                         for x in getattr(self, "apici_md", ())):
                                     continue  # nel .md finale e' gia' un apice (m²)
-                                out.append((nome(c), letto, c["lx"].strip(),
-                                            f"'{ch}': nel PDF è {NOMI_LIVELLO[lva]}, nel .md è {NOMI_LIVELLO[lvb]}"))
-                                break
+                                if not self.nel_suo_livello(pg, chiave, lva, lvb):
+                                    suoi_ = posti_del_livello(nel_pdf_c, chiave, ch, lva)
+                                    sbagliati.append((suoi_ or idx_m, lva, lvb, "" if suoi_ else ch))
+                        for posti, nota, nel_md_c, posto_c in diverse(c, in_riga_unita(s2), sbagliati):
+                            out.append((nome(c), letto, nel_md_c, nota))
+                            nella_cella[len(out) - 1], cella_del_md[len(out) - 1] = posti, posto_c
+                        if len(out) == finora and (c["r"], c["c0"]) in cambiate:
+                            suoi_segni, stampata = con_i_segni(idx_m)
+                            altezza = livello_o_ordine(list(dict.fromkeys(u[1] for u in s2)), c["lx"])
+                            nota = altezza[1] if altezza else segni_diversi(suoi_segni, c["v"]) if segni_cambiati(c) else ""
+                            if altezza or nota:
+                                out.append((nome(c), stampata, c["lx"].strip() or c["t"], *([nota] if nota else [])))
+                                nella_cella[len(out) - 1], cella_del_md[len(out) - 1] = altezza[0] if altezza else idx_m, c["posto_md"]
+            # una cella che la lettura aveva vuota, e la pagina anche
+            out += [(nome(c), "", c["nuova"]) for riga in righe for c in riga if "nuova" in c and not c["t"]]
             return out
+
+        def com_era(r: int, li: int) -> tuple[int, int] | None:
+            """Una riga che non torna con il PDF, provata con le celle cambiate com'erano nella lettura, una sola o piu' d'una: se cosi' torna,
+            sono quelle a non essere come la pagina, e di ognuna si sa che cosa la pagina porta."""
+            sue = [c for riga in griglia[r:r + 3] for c in riga if cambiate.get((c["r"], c["c0"])) is not None]
+            for quante in range(1, len(sue) + 1 if len(sue) <= 6 else 2):
+                for alcune in itertools.combinations(sue, quante):
+                    adesso = [c["t"] for c in alcune]
+                    for c in alcune:
+                        c["t"] = "".join(x for x, _ in forti_di(cambiate[c["r"], c["c0"]]))
+                    trovato = prova_riga(r, li)
+                    if trovato and trovato[1] > li and all(c["r"] < r + trovato[0] for c in alcune):
+                        for c in alcune:
+                            c["nuova"] = c["lx"].strip()
+                        return trovato
+                    for c, t in zip(alcune, adesso):
+                        c["t"] = t
+            return None
 
         def prova_riga(r: int, li: int, max_righe: int = 3):
             """Le righe di B da r (1, 2 o 3 insieme, per le celle unite in verticale) corrispondono
             alle linee del PDF da li in poi? Restituisce (quante righe di B, linea dopo l'ultima) o None."""
             for quante in range(1, max_righe + 1):
-                bag_b = collections.Counter("".join(c for riga in righe_b[r:r + quante] for c, _, _ in riga))
+                bag_b = collections.Counter("".join(c["t"] for riga in griglia[r:r + quante] for c in riga))
                 if not bag_b:
                     return quante, li
                 acc = collections.Counter()
@@ -4029,16 +6203,31 @@ class Verifica:
             return None
 
         problemi = []
+        # per ogni problema, nell'ordine, i caratteri delle righe del PDF che riguarda, e quelli della cella, se e' di una cella
+        # sola e la tabella non e' stampata di traverso (gruppo_tabella)
+        righe_pdf: list[list[int]] = getattr(self, "righe_dei_problemi", [])
+        celle_pdf: list[list[int]] = getattr(self, "celle_dei_problemi", [])
+        # e la riga del blocco del .md, con la colonna se il problema e' di una cella
+        nel_md: list[list[int | None] | None] = getattr(self, "posti_md_dei_problemi", [])
+
+        def delle(da: int, a: int) -> list[int]:
+            return [n for ln in linee[da:a] for n in ln]
+
         controllate = 0
+        righe_di: dict[int, int] = {}   # di ogni riga stampata che torna la riga della tabella, e le righe della tabella che tornano
+        tornate: set[int] = set()
         li = 0
         r = 0
-        while r < len(righe_b):
-            trovato = prova_riga(r, li)
+        while r < len(griglia):
+            trovato = prova_riga(r, li) or com_era(r, li)
             if trovato is None:
-                vista_b = " | ".join(t for t, _, _ in righe_b[r])
+                vista_b = " | ".join(c["t"] for c in griglia[r])
+                # la riga si dice intera: delle sue celle cambiate resta da dire quella che ha cambiato un segno solo, che cosi' non si vede
+                viste |= {(c["r"], c["c0"]) for c in griglia[r] if (letta := cambiate.get((c["r"], c["c0"]), "")) is None
+                          or c["t"] != "".join(x for x, _ in forti_di(letta))}
                 vista_a = pg.zona(linee[li]) if li < len(linee) else "(fine della tabella)"
                 # che cosa non torna: caratteri della riga di B che il PDF non ha subito, e viceversa
-                bag_b = collections.Counter("".join(c for c, _, _ in righe_b[r]))
+                bag_b = collections.Counter("".join(c["t"] for c in griglia[r]))
                 acc = collections.Counter()
                 fine = li
                 while fine < len(linee) and sum((bag_b - acc).values()) and not ((acc + forti_linea[fine]) - bag_b):
@@ -4050,45 +6239,143 @@ class Verifica:
                                  f"mancano '{manca[:40]}', la riga dopo nel PDF porta anche "
                                  f"'{''.join(sorted(extra.elements()))[:40]}'"))
                 # dove ricomincia la corrispondenza? si cerca poco piu' avanti, in B e nel PDF
-                ripresa = next(((r2, l2) for r2 in range(r + 1, min(r + 4, len(righe_b)))
-                                for l2 in range(li, min(li + 7, len(linee))) if prova_riga(r2, l2, 1)), None)
+                ripresa = next(((r2, l2) for torna in (lambda r2, l2: prova_riga(r2, l2, 1), com_era) for r2 in range(r + 1, min(r + 4, len(griglia)))
+                                for l2 in range(li, min(li + 7, len(linee))) if torna(r2, l2)), None)
+                # una riga della tabella puo' stare su piu' righe stampate: tutte quelle fino a dove il confronto riprende
+                # se non riprende, fino alla riga stampata che le somiglia di piu': la prima puo' essere il resto della riga sopra
+                # (nell'ordine: in una tabella di numeri un'altra riga puo' portare le stesse cifre)
+                di_b = "".join(c["t"] for c in griglia[r])
+
+                def simile(q: int) -> float:
+                    stampata = "".join(c for n in sorted(linee[q], key=lambda n: pg.x0[n]) for c, _ in pg.forti([n]))
+                    return difflib.SequenceMatcher(None, di_b, stampata, autojunk=False).ratio()
+                fino = max(ripresa[1] if ripresa else
+                           max(range(li, min(li + 7, len(linee))), key=simile, default=li) + 1, fine, li + 1)
+                righe_pdf.append(delle(li, fino))
+                ferme.append((griglia[r], delle(li, fino)))
+                celle_pdf.append([])
+                nel_md.append([nel_blocco[r][0], None] if usa_md else None)
                 if ripresa is None:
-                    if r + 1 < len(righe_b):
-                        problemi.append((r + 1, "", "", f"righe da {r + 2} a {len(righe_b)} non confrontabili "
+                    if r + 1 < len(griglia):
+                        problemi.append((r + 1, "", "", f"righe da {r + 2} a {len(griglia)} non confrontabili "
                                                             "cella per cella dopo la differenza"))
+                        righe_pdf.append(delle(fino, len(linee)))
+                        celle_pdf.append([])
+                        nel_md.append(None)
                     li = len(linee)
                     break
                 r, li = ripresa
                 continue
             quante, fine = trovato
+            righe_di.update((q, r) for q in range(li, fine))
+            tornate.update(range(r, r + quante))
             if fine > li:
                 controllate += quante
-                for cella, nel_pdf, nel_b, *nota in controlla_celle(linee[li:fine], griglia[r:r + quante]):
-                    problemi.append((r, nel_pdf, nel_b, f"{cella}: " + (
-                        nota[0] if nota and nota[0].startswith("segni meno") else
+                ferme += [(riga, delle(li, fine)) for riga in griglia[r:r + quante]]
+                for x, (cella, nel_pdf, nel_b, *nota) in enumerate(controlla_celle(linee[li:fine], griglia[r:r + quante])):
+                    righe_pdf.append(delle(li, fine))
+                    celle_pdf.append([] if verso else nella_cella.get(x, []))
+                    nel_md.append(cella_del_md.get(x))
+                    problemi.append((r, nel_pdf, nel_b, f"{cella} " + (
+                        nota[0] if nota and nota[0].startswith(("segni ", "apici e pedici ")) else
                         f"apici e pedici diversi: {nota[0]}" if nota else
                         "nel PDF, in quella posizione, i caratteri (o il loro ordine) sono diversi")))
+                # una cella di soli segni, «–», non ha un carattere che dica dove sta: se una e' cambiata si contano quelli della riga
+                di_segni = [c for riga in griglia[r:r + quante] for c in riga if not c["t"] and "nuova" not in c]
+                viste |= {(c["r"], c["c0"]) for c in di_segni}
+                if any(segni_cambiati(c) for c in di_segni):
+                    da_soli = [n for n, m in segni_della_riga(linee[li:fine]).items() if m is None]
+                    nota = segni_diversi(da_soli, "".join(c["v"] for c in di_segni))
+                    if nota:
+                        righe_pdf.append(delle(li, fine))
+                        celle_pdf.append([])
+                        nel_md.append(None)
+                        problemi.append((r, pg.zona(da_soli), "", "in una cella di soli segni, " + nota))
             li = fine
             r += quante
+        # dove una riga si ferma a una cella che non torna, le altre si ritrovano dai due capi della riga stampata, finche' le lettere tornano: un
+        # indice portato in linea vi sta lo stesso
+        for riga, suoi in ferme:
+            lettere = [u for ln in righe_stampate([(c, n) for n in suoi for c, _ in pg.forti([n])]) for u in ln]
+            testo, piene = "".join(u[0] for u in lettere), [c for c in riga if c["t"]]
+            if all((c["r"], c["c0"]) in guardate for c in piene):
+                continue
+            posto: dict[int, int] = {}
+            da, fino = 0, len(testo)
+            for c in piene:
+                if not testo.startswith(c["t"], da):
+                    break
+                posto[c["c0"]] = da
+                da += len(c["t"])
+            for c in reversed(piene):
+                if not testo.endswith(c["t"], 0, fino):
+                    break
+                fino -= len(c["t"])
+                posto.setdefault(c["c0"], fino)
+            for c in piene:
+                if c["c0"] not in posto or (c["r"], c["c0"]) in guardate or (c["r"], c["c0"]) in cambiate:
+                    continue
+                for posti, nota, nel_md_c, posto_c in diverse(c, lettere[posto[c["c0"]]:posto[c["c0"]] + len(c["t"])], []):
+                    righe_pdf.append(suoi)
+                    celle_pdf.append([] if verso else posti)
+                    nel_md.append(posto_c)
+                    problemi.append((c["r"], c["t"], nel_md_c, f"{nome_della_cella(c['r'], c['c0'])} {nota}"))
+        # una cella di un segno solo, «±», lontano da ogni lettera, non ha un carattere che dica dove sta: se quel segno manca in tutta la tabella si dice una
+        # volta, dove la pagina lo stampa. Una riga che non torna ha gia' il suo punto
+        tutti, di_piu, di_meno = segni_della_tabella()
+        in_riga_giusta = {n for q in righe_di for n in linee[q]}
+        soli = [(x, n, m) for x, n, m, solo in tutti if solo and m in in_riga_giusta and x in SEGNI_DI_CELLA]
+        a, b = collections.Counter(x for x, _, _ in soli), sum((q for (y, _), q in soli_segni.items() if y in tornate), collections.Counter())
+        persi, troppi = (x & (y - z) for x, y, z in zip((a - b, b - a), (di_piu, di_meno), gia_detti))
+        uno = next(((n, m) for x, n, m in soli if x in persi and self.segno_certo(p, n) and si_vede(n, m)), None)
+        if uno:
+            nota = nota_dei_segni("".join(x * q for x, q in persi.items()), "".join(x * q for x, q in troppi.items() if x in SEGNI_DI_CELLA))
+            stampata = next(k for k, ln in enumerate(linee) if uno[1] in ln)
+            righe_pdf.append(linee[stampata])
+            celle_pdf.append([] if verso else [uno[0]])
+            nel_md.append(None)
+            problemi.append((righe_di[stampata], "".join(persi), "", "in una cella di soli segni, " + nota))
+        # accanto a una cella vuota le lettere tornano anche se il testo sta nella colonna sbagliata: dove stanno le colonne lo dicono le celle che
+        # nessuno ha cambiato
+        colonne: dict[int, tuple[float, float]] = {}
+        for (y, c), suoi in sotto.items():
+            if (y, c) not in cambiate:
+                da, a = colonne.get(c, (math.inf, -math.inf))
+                colonne[c] = min(da, *(pg.x0[n] for n in suoi)), max(a, *(pg.x1[n] for n in suoi))
+        for (y, c), suoi in sotto.items():
+            if (y, c) in cambiate and c in colonne:
+                x0, x1 = min(pg.x0[n] for n in suoi), max(pg.x1[n] for n in suoi)
+                sua = max(colonne, key=lambda k: min(x1, colonne[k][1]) - max(x0, colonne[k][0]))
+                if min(x1, colonne[c][1]) <= max(x0, colonne[c][0]) and min(x1, colonne[sua][1]) > max(x0, colonne[sua][0]):
+                    righe_pdf.append(sorted(suoi))
+                    celle_pdf.append([] if verso else sorted(suoi))
+                    nel_md.append(next(x["posto_md"] for x in griglia[y] if x["c0"] == c))
+                    problemi.append((y, pg.zona(sorted(suoi, key=lambda n: pg.x0[n])), "", f"{nome_della_cella(y, c)} nel PDF sta sotto la colonna {sua + 1}"))
         if li < len(linee):
-            problemi.append((len(righe_b) - 1, " / ".join(pg.zona(ln) for ln in linee[li:li + 3]), "(niente)",
+            righe_pdf.append(delle(li, len(linee)))
+            celle_pdf.append([])
+            nel_md.append(None)
+            problemi.append((len(griglia) - 1, " / ".join(pg.zona(ln) for ln in linee[li:li + 3]), "(niente)",
                              "nel PDF ci sono righe in piu' alla fine della tabella"))
         return [("controllate", controllate)] + problemi
 
     def inchiostro(self, p: int, indici: list[int]) -> bool:
         """C'e' qualcosa di stampato dove stanno questi caratteri? Si disegna la pagina (una volta) e si contano
         i punti scuri nel riquadro stretto dei caratteri: basta l'1% per dire che si vede."""
+        pg = self.pagina(p)
+        return self.macchiato(p, min(pg.x0[n] for n in indici), min(pg.cy[n] - pg.alt[n] / 2 for n in indici),
+                              max(pg.x1[n] for n in indici), max(pg.cy[n] + pg.alt[n] / 2 for n in indici))
+
+    def macchiato(self, p: int, sinistra: float, su: float, destra: float, giu: float) -> bool:
+        """C'e' qualcosa di stampato in un riquadro, in frazioni della pagina?"""
         cache = self.__dict__.setdefault("_disegni", {})
         if p not in cache:
             cache.clear()   # una pagina per volta: bastano per fuori_zona, che lavora pagina per pagina
             cache[p] = self.doc[p].render(scale=2).to_pil().convert("L")
         img = cache[p]
-        pg = self.pagina(p)
         W, H = img.size
-        x0 = max(0, int(min(pg.x0[n] for n in indici) * W))
-        x1 = min(W, int(max(pg.x1[n] for n in indici) * W) + 1)
-        y0 = max(0, int(min(pg.cy[n] - pg.alt[n] / 2 for n in indici) * H))
-        y1 = min(H, int(max(pg.cy[n] + pg.alt[n] / 2 for n in indici) * H) + 1)
+        x0, x1 = max(0, int(sinistra * W)), min(W, int(destra * W) + 1)
+        y0, y1 = max(0, int(su * H)), min(H, int(giu * H) + 1)
         if x1 <= x0 or y1 <= y0:
             return False   # il riquadro cade tutto fuori dalla pagina: li' non c'e' nulla di stampato
         pezzo = img.crop((x0, y0, x1, y1))
@@ -4110,7 +6397,7 @@ class Verifica:
                 pg = self.pagina(p)
                 righe: dict[int, list[int]] = collections.defaultdict(list)
                 for n in range(len(pg.ch)):
-                    if pg.ch[n].strip() and (pg.cy[n] < 0.07 or pg.cy[n] > 0.93):
+                    if pg.ch[n].strip() and (pg.cy[n] < 0.07 or pg.cy[n] > 0.93) and n not in getattr(pg, "filigrana", ()):
                         righe[round(pg.cy[n] / 0.006)].append(n)
                 viste = {re.sub(r"\s+", "", "".join(pg.ch[n] for n in sorted(r, key=lambda n: pg.cx[n]))).lower()
                          for r in righe.values()}
@@ -4120,6 +6407,8 @@ class Verifica:
     def fuori_zona(self, p: int, fuori: list[int]):
         """Testo del PDF che non sta in nessuna zona letta da MinerU: raggruppato per righe."""
         pg = self.pagina(p)
+        if filigrana := getattr(pg, "filigrana", ()):
+            self.stat["caratteri di una filigrana (non sono testo della pagina)"] += len(filigrana)
         forti = {n for _, n in pg.forti(fuori)}
         if not forti:
             return
@@ -4129,20 +6418,16 @@ class Verifica:
                 righe[-1].append(n)
             else:
                 righe.append([n])
-        # le figure di MinerU (corpo dell'immagine) allargate un poco: le etichette di un disegno (nomi,
-        # numeri sugli assi, frecce con lettere) spesso stanno appena fuori dal riquadro che MinerU ritaglia,
-        # ma sono contenuto della figura, che nel .md c'e' come immagine e non si verifica
-        # (il riquadro e' quello allargato alle etichette, lo stesso del ritaglio che pdf2md mette nel .md)
-        fgp = self.foglie(p)
-        figure = [figura_allargata(pg, fgp, k) for k, fg in fgp.items()
-                  if fg["padre"] in ("image", "chart") and fg["tipo"].endswith("_body")]
-        M = 0.03
+        # le etichette di un disegno (nomi, numeri sugli assi, frecce con lettere) che l'immagine salvata mostra sono contenuto della
+        # figura, che nel .md c'e' come immagine e non si verifica. Di una mappa che non dice il riquadro dell'immagine contano
+        # anche quelle appena fuori
+        figure_p = self.immagini_mostrate(p)
         for r in righe:
             nf = sum(n in forti for n in r)
             if not nf:
                 continue
-            if figure and all(any(b[0] - M <= pg.cx[n] <= b[2] + M and b[1] - M <= pg.cy[n] <= b[3] + M
-                                  for b in figure) for n in r):
+            if figure_p and all(any(b[0] - M <= pg.cx[n] <= b[2] + M and b[1] - M <= pg.cy[n] <= b[3] + M
+                                    for b, M in figure_p) for n in r):
                 self.stat["caratteri dentro figure (non verificabili)"] += nf
                 self.stat["caratteri fuori zona ma attaccati a una figura"] += nf
                 continue
@@ -4168,7 +6453,376 @@ class Verifica:
             bbox = [min(xs) - 0.01, min(ys) - 0.01, max(xs) + 0.01, max(ys) + 0.01]
             self.stat["caratteri del PDF fuori da ogni zona"] += nf
             self.punto("testo fuori da ogni zona", p, bbox, None, testo[:200], "(non presente)",
-                       "testo del PDF che MinerU non ha messo in nessun blocco")
+                       "testo del PDF che MinerU non ha messo in nessun blocco", giallo=r)
+
+    # ---- figure
+
+    TESTO_TOLTO = "testo tolto con una figura"
+    DISEGNO_CHE_MANCA = "disegno che manca"
+    FIGURA_SALTATA = "figura saltata dalla lettura"
+    FIGURA_A_PEZZI = "figura a pezzi"
+    DIDASCALIA_SOLA = "didascalia senza figura"
+    SCRITTA_FUORI = "scritta di una figura fuori dall'immagine"
+    FUORI_POSTO = "figura fuori posto"
+    PANNELLO_ALTRUI = "pannello di un'altra figura"
+    SENZA_NOME = "figura senza nome"
+    NOME_DOPPIO = "due figure con lo stesso nome"
+    TESTO_NELLA_DIDASCALIA = "testo in una didascalia"
+    FUORI_ORDINE = "testo fuori ordine"
+    SENZA_INIZIO = "un testo che nel .md comincia a metà di una frase"
+
+    def immagini_mostrate(self, p: int, tabelle: bool = False) -> list[tuple[list[float], float]]:
+        """I riquadri della pagina che le immagini del .md mostrano, ognuno con la tolleranza con cui si guarda. Li dice la mappa. Una
+        mappa scritta prima che li dicesse ha un'immagine per pezzo, salvata con le sue etichette, e il suo riquadro si rifa'. Di
+        un'immagine che una persona ha messo al posto di un testo non si sa che cosa mostra. L'immagine di una tabella porta i disegni delle
+        celle, e non sta per le sue parole: conta solo se si chiede."""
+        out = []
+        for k, e in enumerate(self.elementi):
+            if e["tipo"] == "figura" and "](figures/" in self.md[k] and any(x["p"] == p for x in e["fonti"]) and (tabelle or not e.get("tabella")):
+                fg = self.foglie(p)
+                out += [(e["riquadro"], 0.0)] if e.get("riquadro") else \
+                    [(figure.figura_allargata(self.pagina(p), fg, (x["i"], x["s"])), 0.03) for x in e["fonti"]
+                     if x["p"] == p and (x["i"], x["s"]) in fg and figure.e_un_corpo(fg[x["i"], x["s"]])]
+        return out
+
+    def testi_tolti(self, assegnati: dict):
+        """Ogni testo uscito dal .md con una figura: o era un'etichetta che la figura porta, o e' un punto, perche' nessun altro confronto lo
+        direbbe. Dove il PDF non ha i caratteri di quel testo valgono le parole della lettura."""
+        def solo_lettere(t: str) -> str:
+            return "".join(c for c in t if c.isalnum())
+        for sc in self.mappa["scartati"]:
+            if sc.get("motivo") != "figura":
+                continue
+            p, k, scritto = sc["p"], (sc["i"], sc["s"]), sc.get("testo") or ""
+            pg, idx = self.pagina(p), assegnati[p][0].get(k, [])
+            forti, letti = len(pg.forti(idx)), sum(c.isalnum() for c in scritto)
+            # una persona l'ha fatto scrivere: le sue lettere si confrontano con il paragrafo che le ha prese, o, se il PDF non ne ha, il paragrafo le porta
+            if (p, *k) in getattr(self, "prese_a_mano", ()) or any(figure.parte_dentro(sc["bbox"], f["bbox"]) >= 0.9 and solo_lettere(scritto) in solo_lettere(self.md[n])
+                                                                   for n, f in self.scritti_a_mano(p)):
+                continue
+            if self.etichetta_mostrata(p, k, scritto):
+                self.stat["caratteri dentro figure (non verificabili)"] += forti or letti
+                continue
+            self.stat["caratteri usciti con una figura (da guardare)"] += forti or letti
+            suo = 2 * forti >= letti and not pg.ruotata
+            self.punto(self.TESTO_TOLTO, p, sc["bbox"], None, pg.zona(idx) if suo else scritto, "(non presente)",
+                       "un testo del PDF che non e' entrato nel .md, come se fosse un'etichetta di una figura", giallo=idx if suo else None)
+
+    def etichetta_mostrata(self, p: int, k: tuple[int, int | None], testo: str) -> bool:
+        """Se il testo di quella zona era un'etichetta: dice poche parole, non e' un titolo ne' una formula, e in un'immagine salvata si legge per
+        intero; o sta scritto dentro un'immagine del PDF; o e' la lettera di un pannello, che sta nel nome dell'immagine. Una formula che era una
+        figura ha il suo punto."""
+        if any(e.get("saltata") and any((x["p"], x["i"], x["s"]) == (p, *k) for x in e["fonti"]) for e in self.elementi if e["tipo"] == "figura"):
+            return True
+        nomi = " ".join(m[1] for n, e in enumerate(self.elementi) if e["tipo"] == "figura" and any(x["p"] == p for x in e["fonti"]) for m in [re.search(r"\(([A-Za-z, ]+)\)\]\(", self.md[n])] if m)
+        if figure.e_un_pannello(testo) and all(c.lower() in nomi.lower() for c in re.findall("[A-Za-z]", testo)):
+            return True
+        t = figure.Foglio(self.doc[p], lambda: self.pagina(p)).testi(self.pagine_b[p])
+        if k not in t.fg:
+            return False
+        parole, tipo, dove = max(t.parole[k], figure.parole_di(testo)), t.fg[k]["tipo"], t.dove(k)
+        if k not in t.disegnate and (parole > figure.POCHE_PAROLE or parole and tipo.endswith("_title") or tipo == "equation" or k in t.titoli):
+            return False
+        riquadri = [[r[0] - M, r[1] - M, r[2] + M, r[3] + M] for r, M in self.immagini_mostrate(p)]
+        return any(all(r[0] <= x <= r[2] and r[1] <= y <= r[3] for x, y in dove) if dove else figure.parte_dentro(t.fg[k]["bbox"], r) >= (0.5 if figure.e_un_pannello(testo) else 0.9)
+                   for r in riquadri)
+
+    @staticmethod
+    def immagini_giuste(p: int, x: dict) -> dict[str, list[float]]:
+        """I file delle immagini giuste, se i pannelli di pannelli_altrui sono dell'altra figura, ognuno con il suo riquadro: quella dell'altra, con loro, e quella che adesso li mostra, senza.
+        Se sono tutti dell'altra la seconda non c'e'."""
+        return {"figures/p{:03d}-{}-{:02d}-{:02d}-{:02d}-{:02d}.png".format(p, y, *(round(100 * v) for v in x[y])): x[y] for y in ("con", "senza") if y == "con" or x["senza"] != x["con"]}
+
+    def figure_da_guardare(self):
+        """I punti sulle figure: un disegno che la pagina porta e nessuna immagine del .md mostra; una figura che la lettura aveva
+        saltato, e che nel .md c'e' senza che nessuno l'abbia vista; una figura che resta a pezzi, o fuori posto; una didascalia che non ha la sua figura; una
+        scritta di una figura che l'immagine salvata non mostra, o taglia; un pannello che puo' essere di un'altra figura; un'immagine senza nome accanto a una
+        didascalia. L'immagine di un disegno che manca, quella che porterebbe la scritta, e le due con il pannello al suo posto si salvano con le altre: se la
+        persona dice che ci va, basta un collegamento."""
+        testo, a_pezzi = "\n\n".join(self.md), collections.defaultdict(list)
+        for k, e in enumerate(self.elementi):
+            if e.get("saltata") and e["tipo"] == "figura":
+                self.punto(self.FIGURA_SALTATA, e["fonti"][0]["p"], e["riquadro"], k, "(un disegno)", self.md[k],
+                           "un disegno che la lettura del PDF aveva saltato, o preso per una formula: il programma l'ha messo nel .md come figura", c="")
+            elif e.get("a_pezzi") and e["tipo"] == "figura":
+                a_pezzi[e["fonti"][0]["p"], tuple(e["a_pezzi"])].append(k)
+        for (p, _), quali in a_pezzi.items():
+            self.punto(self.FIGURA_A_PEZZI, p, figure.unione(self.elementi[k]["riquadro"] for k in quali), quali[0], f"(una figura in {len(quali)} pezzi)",
+                       self.md[quali[0]], "una figura che nel .md resta divisa, un'immagine per pezzo, perché un'immagine sola prenderebbe "
+                       "anche il testo della pagina", c="")
+        try:
+            noti = json.loads((self.raw / f"verifica-ritagli{self.suffisso}" / DISEGNI_FUORI).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            noti = {}
+        self.fuori_noti, self.non_guardate, programma = {}, [], hashlib.sha1(Path(figure.__file__).read_bytes()).hexdigest()
+        for p in self.mappa["pagine"]:
+            # vale cio' che si sa gia', se la lettura, le immagini mostrate e il programma sono gli stessi
+            immagini, voce = self.immagini_mostrate(p), noti.get(str(p + 1)) or {}
+            mostrati, disegni = ([r for r, _ in x] for x in (immagini, self.immagini_mostrate(p, True)))
+            # le zone che il .md porta; di una mappa che non dice i riquadri non si sa che cosa le immagini tagliano
+            portate = sorted({(x["i"], -1 if x["s"] is None else x["s"]) for e in self.elementi if e["tipo"] != "figura" for x in e["fonti"] if x["p"] == p and x["i"] is not None})
+            salvate = [{"nome": m[1], "riquadro": e["riquadro"], "pezzi": [f["bbox"] for f in e["fonti"] if f["p"] == p], "blocchi": [f["i"] for f in e["fonti"] if f["p"] == p]} for k, e in enumerate(self.elementi)
+                       if e["tipo"] == "figura" and e.get("riquadro") and not e.get("tabella") and any(f["p"] == p for f in e["fonti"]) for m in [re.match(r"!\[([^\]]*)\]\(", self.md[k])] if m]
+            chiave = hashlib.sha1(json.dumps([programma, immagini, disegni, portate, [x["nome"] for x in salvate], self.pagine_b[p].get("blocks")]).encode("utf-8")).hexdigest()
+            try:
+                if voce.get("chiave") != chiave:
+                    foglio = figure.Foglio(self.doc[p], lambda p=p: self.pagina(p))
+                    voce = {"chiave": chiave, "fuori": figure.disegno_fuori(foglio, self.pagine_b[p], disegni), "nel_testo": figure.disegno_nel_testo(foglio, self.pagine_b[p], disegni),
+                            "scritte": figure.scritte_fuori(foglio, self.pagine_b[p], mostrati, {(i, None if s < 0 else s) for i, s in portate}) if not any(M for _, M in immagini) else [],
+                            "tagliate": figure.immagini_tagliate(foglio, mostrati) if not any(M for _, M in immagini) else [],
+                            "stampate": (stampate := figure.didascalie_stampate(foglio, self.pagine_b[p], disegni)), "altrui": figure.pannelli_altrui(self.pagine_b[p], salvate, stampate),
+                            "senza_nome": figure.nomi_sconosciuti(self.pagine_b[p], [x for x in salvate if x["nome"] in {y["nocap"] for y in pdf2md.LABELS.values()}])}
+                self.fuori_noti[str(p + 1)] = voce
+            except Exception as e:  # noqa: BLE001 - il testo si confronta lo stesso, e il rapporto lo dice
+                self.non_guardate.append(f"p. {p + 1} ({type(e).__name__}: {e})")
+        self.didascalie_sole()
+        self.nomi_doppi()
+        self.figure_fuori_posto()
+        self.didascalie_con_un_testo()
+        self.testi_fuori_ordine()
+        self.pezzi_senza_inizio()
+        for p, riquadri in figure.senza_i_ripetuti({int(p) - 1: x["fuori"] for p, x in self.fuori_noti.items()}).items():
+            for r in [*riquadri, *self.fuori_noti[str(p + 1)]["nel_testo"]]:
+                nome = "figures/p{:03d}-fuori-{:02d}-{:02d}-{:02d}-{:02d}.png".format(p + 1, *(round(100 * x) for x in r))
+                if f"]({nome})" in testo:
+                    self.stat["disegni che la lettura aveva saltato, messi nel .md"] += 1
+                    continue
+                self.stat["disegni che nessuna immagine del .md mostra"] += 1
+                self.punto(self.DISEGNO_CHE_MANCA, p, r, None, nome, "(non presente)", "un disegno della pagina che nessuna immagine del .md mostra", c="")
+
+        def immagine(p: str, x: dict) -> tuple[int | None, str]:
+            """L'elemento del .md che e' quell'immagine di quella pagina, e il suo testo."""
+            k = next((k for k, e in enumerate(self.elementi) if e["tipo"] == "figura" and list(e.get("riquadro") or ()) == list(x["immagine"]) and any(f["p"] == int(p) - 1 for f in e["fonti"])), None)
+            return k, self.md[k] if k is not None else "(non presente)"
+
+        for p, voce in self.fuori_noti.items():
+            for x in voce["altrui"]:
+                nomi = self.immagini_giuste(int(p), x)
+                if not all(f"]({nome})" in testo for nome in nomi):
+                    self.punto(self.PANNELLO_ALTRUI, int(p) - 1, figure.unione(x["pezzi"]), immagine(p, x)[0], " ".join(nomi), immagine(p, x)[1], f"un pannello di questa immagine può essere di «{x['altra']}», che ha sotto la sua didascalia", c="")
+                    self.punti[-1]["intere"] = nomi
+            # un documento chiama le sue figure in un modo solo: accanto a «Figure 5.1», «Case 2» e' il titolo di un disegno
+            for x in voce["senza_nome"] if not any(figure.figure_nominate(m) for m in re.findall(r"!\[([^\]]*)\]\(figures/", testo)) else ():
+                self.punto(self.SENZA_NOME, int(p) - 1, figure.unione([x["immagine"], x["riquadro"]]), immagine(p, x)[0], x["nome"], immagine(p, x)[1], "un'immagine senza nome, con accanto un testo che comincia come una didascalia", c="")
+            for x in voce["scritte"]:
+                nome = "figures/p{:03d}-intera-{:02d}-{:02d}-{:02d}-{:02d}.png".format(int(p), *(round(100 * v) for v in x["intera"]))
+                if f"]({nome})" in testo:
+                    continue
+                self.stat["scritte di una figura che la sua immagine non mostra"] += 1
+                self.punto(self.SCRITTA_FUORI, int(p) - 1, x["riquadro"], immagine(p, x)[0], nome, immagine(p, x)[1],
+                           f"la scritta «{x['testo'][:60]}» sta nel disegno, e l'immagine salvata non la mostra per intero", c="", giallo=x["caratteri"])
+                self.punti[-1]["intera"] = x["intera"]
+            for x in voce["tagliate"]:
+                nome = "figures/p{:03d}-intera-{:02d}-{:02d}-{:02d}-{:02d}.png".format(int(p), *(round(100 * v) for v in x["intera"]))
+                if f"]({nome})" not in testo:
+                    self.stat["immagini del PDF che l'immagine salvata taglia"] += 1
+                    self.punto(self.SCRITTA_FUORI, int(p) - 1, x["riquadro"], immagine(p, x)[0], nome, immagine(p, x)[1],
+                               "l'immagine salvata taglia quella del PDF, e una striscia del disegno resta fuori", c="")
+                    self.punti[-1]["intera"] = x["intera"]
+
+    def didascalie_sole(self):
+        """Ogni didascalia di figura che la pagina stampa, «Fig. N», sta nel .md in testa a un blocco suo, accanto a un'immagine che ne porta il numero. Se no
+        la figura manca, o non ha il suo nome, o nel .md e' un'altra cosa; o la didascalia e' persa, o finita altrove, o in mezzo a un altro testo. Le
+        stampate le dicono i caratteri del PDF (figure.didascalie_stampate), e i blocchi del .md che cominciano cosi'. In una pagina che ne porta molte
+        e nessuna immagine, nemmeno senza un nome, sono l'elenco delle figure."""
+        def accanto(k: int) -> set:
+            """I numeri delle figure mostrate prima o dopo quel blocco, con in mezzo solo altre immagini, didascalie, note, etichette e segni di pagina."""
+            out = set()
+            for verso in (-1, 1):
+                j = k + verso
+                while 0 <= j < len(self.md) and (self.elementi[j]["tipo"] in ("figura", "didascalia", "nota", "pagina") or figure.e_un_etichetta(self.md[j])):
+                    out |= set().union(*(figure.figure_nominate(x) for x in re.findall(r"!\[([^\]]*)\]\(", self.md[j])))
+                    j += verso
+            return out
+        immagini, didascalie, a_posto = collections.defaultdict(set), collections.defaultdict(dict), set()
+        for k, e in enumerate(self.elementi):
+            n = figure.figura_annunciata(self.md[k]) if e["tipo"] in ("testo", "didascalia", "nota") else None
+            if n and n in (vicine := accanto(k)):
+                a_posto |= {n} | vicine & figure.figure_nominate(self.md[k])   # una didascalia sola puo' essere di due figure
+            for f in e["fonti"][:1]:
+                immagini[f["p"]] |= set().union(*(figure.figure_nominate(x) for x in re.findall(r"!\[([^\]]*)\]\(", self.md[k])))
+                if n:
+                    didascalie[f["p"]].setdefault(n, (figure.nome_di_figura(self.md[k]), f["bbox"], k, None))
+        for p, voce in self.fuori_noti.items():
+            for x in voce["stampate"]:
+                didascalie[int(p) - 1].setdefault(figure.numero_di_figura(x["nome"]), (x["nome"], x["riquadro"], None, x["caratteri"]))
+        self.senza_figura, tutte, con_immagini = set(), set().union(*immagini.values()), {f["p"] for e in self.elementi if e["tipo"] == "figura" for f in e["fonti"]}
+        for p, sue in didascalie.items():
+            sole = {n: x for n, x in sue.items() if n not in a_posto}
+            for n, (nome, dove, k, riga) in sole.items() if len(sole) < 3 or p in con_immagini else ():
+                self.senza_figura.add(nome)
+                # il nome, e non la didascalia intera: corretta una parola il punto resta lo stesso, con la risposta che ha
+                self.punto(self.DIDASCALIA_SOLA, p, dove, k, nome, "(nessuna immagine)" if n not in tutte else "(lontana dalla sua immagine)" if k is not None else "(non e' un paragrafo suo)",
+                           "una didascalia di cui il .md non ha la figura, o l'ha senza il suo nome" if n not in tutte else "una didascalia che nel .md non sta, in un paragrafo suo, accanto alla sua figura", c="", giallo=riga)
+
+    def nomi_doppi(self):
+        """Piu' immagini con lo stesso nome di quante didascalie con quel nome la pagina stampa: una di loro e' di un'altra figura, o e' un pezzo che manca alla prima.
+        Di una figura divisa, o di un pannello con la sua lettera, il nome uguale e' giusto; e cosi' di pannelli in fila, se la loro didascalia non sta in mezzo a
+        loro. E un autore puo' stampare due volte lo stesso numero."""
+        sue, scritte = collections.defaultdict(list), collections.Counter()
+        for k, e in enumerate(self.elementi):
+            m = re.match(r"!\[([^\]]*)\]\(", self.md[k]) if e["tipo"] == "figura" and e["fonti"] and not e.get("a_pezzi") and not e.get("tabella") else None
+            for n in figure.figure_nominate(m[1]) if m and not re.search(r"\([A-Za-z](?:, [A-Za-z])*\)$", m[1]) else ():
+                sue[n].append(k)
+            if e["tipo"] in ("testo", "didascalia", "nota"):
+                scritte[figure.figura_annunciata(self.md[k]) if e["tipo"] == "testo" else figure.numero_di_figura(self.md[k])] += 1
+        stampate, dove = collections.Counter(), collections.defaultdict(list)
+        for p, voce in self.fuori_noti.items():
+            for x in voce["stampate"]:
+                stampate[figure.numero_di_figura(x["nome"])] += 1
+                dove[figure.numero_di_figura(x["nome"])].append((int(p) - 1, x["riquadro"]))
+
+        def in_fila(n: str, quali: list[int]) -> bool:
+            """Se sono una dopo l'altra nel .md e nella pagina, e nessuna didascalia con quel nome sta sotto una e sopra un'altra."""
+            dd = [(self.elementi[k]["fonti"][0]["p"], self.elementi[k].get("riquadro") or self.elementi[k]["fonti"][0]["bbox"]) for k in quali]
+            return quali == list(range(quali[0], quali[0] + len(quali))) and len({p for p, _ in dd}) == 1 and not any(
+                p == dd[0][0] and any(r[3] <= z[1] + 0.02 for _, r in dd) and any(r[1] >= z[3] - 0.02 for _, r in dd) for p, z in dove[n])
+        for n, quali in sue.items():
+            quante = max(1, scritte[n], stampate[n])
+            if len(quali) > quante and not in_fila(n, quali):
+                k = quali[-1]
+                e, nome = self.elementi[k], re.match(r"!\[([^\]]*)\]", self.md[k])[1]
+                self.punto(self.NOME_DOPPIO, e["fonti"][0]["p"], e.get("riquadro") or e["fonti"][0]["bbox"], k, nome, self.md[k],
+                           f"nel .md le immagini con il nome «{nome}» sono {len(quali)}, e le didascalie {quante}", c="")
+
+    def figure_fuori_posto(self):
+        """Un'immagine che nel .md viene prima di cio' che nella pagina, nella sua colonna, le sta sopra, o che sta in mezzo a un capoverso che sulla pagina le gira
+        intorno. Le didascalie non contano: nel .md vengono dopo la loro figura, anche se la pagina le stampa sopra; e se una sta lontana dalla sua lo dice
+        didascalie_sole."""
+        dove = {(f["p"], f["i"], f["s"]): k for k, e in enumerate(self.elementi) if e["tipo"] in ("testo", "didascalia", "nota") for f in e["fonti"]}
+        for (p, i, s), k in dove.items():
+            capo = figure.gira_intorno(self.pagine_b[p], i, s) if i is not None and p in self.pagine_b else None
+            if capo and dove.get((p, capo[0], None), k) != k:
+                n = next((n for n, e in enumerate(self.elementi) if e["tipo"] == "figura" and any(f["p"] == p and figure.comune(f["bbox"], capo[1]) for f in e["fonti"])), None)
+                z, b = figure.foglie_di(self.pagine_b[p])[i, s]["blocco"], self.pagine_b[p]["blocks"][capo[0]]
+                certo = figure.si_continuano(figure.testo_di(b.get("content")), figure.testo_di(z.get("content")))
+                self.punto(self.FUORI_POSTO, p, capo[1], n, re.sub(r"!\[([^\]]*)\].*", r"\1", self.md[n]) if n is not None else "", self.md[n] if n is not None else "(non presente)",
+                           "una figura che nel .md " + ("divide" if certo else "puo' dividere") + " in due un capoverso, che nella pagina le gira intorno", c="")
+        cose = collections.defaultdict(list)
+        for k, e in enumerate(self.elementi):
+            if e["fonti"] and e["tipo"] not in ("didascalia", "nota", "ritaglio") and not figure.figura_annunciata(self.md[k]):
+                cose[e["fonti"][0]["p"]].append((k, e.get("riquadro") or e["fonti"][0]["bbox"]))
+        for p, sue in cose.items():
+            for n, (k, r) in enumerate(sue):
+                if self.elementi[k]["tipo"] == "figura" and figure.fuori_posto(r, [z for j, z in sue if j != k], n):
+                    self.punto(self.FUORI_POSTO, p, r, k, re.sub(r"!\[([^\]]*)\].*", r"\1", self.md[k]), self.md[k],
+                               "una figura che nel .md viene prima di cio' che nella pagina, nella sua colonna, le sta sopra", c="")
+
+    def didascalie_con_un_testo(self):
+        """Una didascalia che nel .md continua con cio' che la lettura le ha attaccato sotto, e che puo' essere un testo della pagina: sporge di molto dalla sua
+        colonna, o comincia in minuscolo dopo che lei e' finita con un punto."""
+        for k, e in enumerate(self.elementi):
+            zone = [(f, z) for f in e["fonti"] if e["tipo"] == "didascalia" and f["i"] is not None and f["p"] in self.pagine_b
+                    for z in [figure.foglie_di(self.pagine_b[f["p"]]).get((f["i"], f["s"]))] if z]
+            for (f, a), (g, b) in zip(zone, zone[1:]):
+                prima, dopo = (figure.testo_di(z["blocco"].get("content")).strip() for z in (a, b))
+                pg = self.pagina(f["p"])
+                righe = figure.quante_righe(pg, [n for n in range(len(pg.ch)) if pg.ch[n].isalnum() and a["bbox"][0] <= pg.cx[n] <= a["bbox"][2] and a["bbox"][1] <= pg.cy[n] <= a["bbox"][3]])
+                if f["p"] == g["p"] and b["bbox"][1] >= a["bbox"][1] and (figure.numero_di_figura(prima) or figure.TAB_RE.match(prima)) and (
+                        figure.oltre_la_colonna(b["bbox"], a["bbox"], righe) or re.search(r"[.!?]\W*$", prima) and re.match(r"[a-zà-ÿ]{2,}\W", dopo)):
+                    self.punto(self.TESTO_NELLA_DIDASCALIA, g["p"], b["bbox"], k, dopo[:200], self.md[k], "la didascalia nel .md continua con un testo che puo' essere della pagina, e non suo", c="")
+
+    def pezzi_senza_inizio(self):
+        """Un blocco che nel .md comincia a meta' di una frase, e che prima di se' non ha il suo inizio: sta altrove, o gli e' stato unito un testo di un altro, come il pezzo di una didascalia. Le parole ci sono
+        tutte, e nessun confronto con il PDF lo vede. Una frase divisa in due paragrafi, uno dopo l'altro anche con una tabella o una figura in mezzo, non e' un errore: il suo inizio e' l'ultimo testo prima di lei,
+        rimasto a meta'. Un titolo in mezzo la divide davvero. Una nota, o una didascalia, puo' cominciare in minuscolo per conto suo: si dice solo se si vede che cosa continua."""
+        gia = {(p["tipo"], p["pagina"], p["pdf"]) for p in getattr(self, "punti", [])}
+        for k, e in enumerate(self.elementi):
+            zona = next((f for f in e["fonti"] if f.get("i") is not None), None)
+            if e["tipo"] not in ("testo", "nota", "didascalia") or not zona or zona["p"] not in self.pagine_b or not figure.comincia_a_meta(re.sub(r"^[>*_\s]+", "", self.md[k])):
+                continue
+            prima = [j for j in range(k - 1, -1, -1) if self.elementi[j]["tipo"] not in ("pagina", "ritaglio", "figura")]
+            if not prima or self.elementi[prima[0]]["tipo"] == "formula":
+                continue
+            suo = next((j for j in prima if self.elementi[j]["tipo"] not in ("didascalia", "nota", "tabella", "formula") and not self.di_una_didascalia(j)), None)
+            if e["tipo"] == "testo":
+                # sotto un'etichetta, «**Highlights:**», un testo comincia anche in minuscolo
+                if suo is None or (self.md[suo].startswith("**") if self.elementi[suo]["tipo"] == "titolo" else self.a_meta(suo)):
+                    continue
+                forse = self.forse_continua(suo, prima)
+            elif (self.elementi[prima[0]]["tipo"] in ("didascalia", "nota") or self.di_una_didascalia(prima[0])) and self.a_meta(prima[0]):
+                continue   # le due meta' di una didascalia, una dopo l'altra
+            elif not (forse := self.continua_una_nota(k, zona, suo)):
+                continue
+            detto = figure.testo_di(self.zona_letta(zona))[:200]
+            if (self.FUORI_ORDINE, zona["p"] + 1, detto) not in gia:   # l'altro controllo l'ha gia' detto
+                self.punto(self.FUORI_ORDINE, zona["p"], zona["bbox"], k, detto, self.md[k], self.SENZA_INIZIO + ", e il suo inizio non gli sta prima" + forse, c="")
+
+    def di_una_didascalia(self, k: int) -> bool:
+        """Se un paragrafo e' una didascalia data come testo, di una figura o di una tabella, o un suo pannello. Un paragrafo della pagina a cui ne e' stato unito uno comincia con un'altra zona, e resta un paragrafo."""
+        def pannelli(p: int) -> set:
+            noti = self.__dict__.setdefault("_pannelli", {})
+            if p not in noti:
+                noti[p] = figure.pezzi_di_didascalia(self.pagine_b[p]) if p in self.pagine_b else set()
+            return noti[p]
+        return self.elementi[k]["tipo"] == "testo" and bool(figure.figura_annunciata(self.md[k]) or figure.tabella_annunciata(self.md[k]) or any(f.get("i") in pannelli(f["p"]) for f in self.elementi[k]["fonti"][:1]))
+
+    def a_meta(self, k: int) -> bool:
+        return figure.rimasto_a_meta(re.sub(r"[*_]+$", "", self.md[k]))
+
+    def continua_una_nota(self, k: int, zona: dict, suo: int | None) -> str:
+        """Che cosa continua una nota, o una didascalia, che comincia in minuscolo: la didascalia rimasta a meta' che ha di fianco, alla stessa altezza; o il paragrafo di prima, rimasto a meta', se il testo dopo non lo continua lui."""
+        for x in figure.foglie_di(self.pagine_b[zona["p"]]).values():
+            t = figure.testo_di(x["blocco"].get("content")).strip()
+            if figure.di_fianco(x["bbox"], zona["bbox"]) and figure.rimasto_a_meta(t) and (figure.figura_annunciata(t) if x["tipo"] == "text" else figure.numero_di_figura(t)):
+                return self.puo_continuare(t)
+        dopo = next((self.md[j] for j in range(k + 1, len(self.md)) if self.elementi[j]["tipo"] == "testo" and not self.di_una_didascalia(j)), "")
+        return self.puo_continuare(self.fine_letta(suo)) if suo is not None and self.elementi[suo]["tipo"] == "testo" and self.a_meta(suo) and not figure.comincia_a_meta(dopo) else ""
+
+    def forse_continua(self, suo: int, prima: list[int]) -> str:
+        """Che cosa puo' continuare un testo senza il suo inizio, a parole: il paragrafo di prima, se e' rimasto a meta' e li divide un titolo, o l'ultimo testo rimasto a meta' a cui nel .md e' unito un pezzo di didascalia.
+        Niente, se non e' certo: una persona cambierebbe una frase giusta, e «conventional» puo' ben continuare con «VC system»."""
+        testi = [j for j in prima if self.elementi[j]["tipo"] == "testo" and not self.di_una_didascalia(j) and figure.parole_di(self.md[j]) > figure.POCHE_PAROLE][:12]
+        if testi and self.a_meta(testi[0]):
+            return self.puo_continuare(self.fine_letta(testi[0]))
+        for j in testi:
+            pezzi = [figure.testo_di(self.zona_letta(f)).strip() for f in self.elementi[j]["fonti"] if f.get("i") is not None and f["p"] in self.pagine_b]
+            for a, b in reversed(list(zip(pezzi, pezzi[1:]))):
+                if figure.rimasto_a_meta(a) and (figure.PANNELLI_IN_TESTA.match(b) or figure.figura_annunciata(b) or figure.tabella_annunciata(b)):
+                    return self.puo_continuare(a) + f", a cui nel .md è unito «{b[:50].rpartition(' ')[0] + '…' if len(b) > 50 else b}»"
+        return ""
+
+    def fine_letta(self, k: int) -> str:
+        """L'ultimo pezzo di un paragrafo con le parole della lettura, che le correzioni non cambiano: il punto che le cita resta lo stesso, con la risposta che ha."""
+        f = next((f for f in reversed(self.elementi[k]["fonti"]) if f.get("i") is not None and f["p"] in self.pagine_b), None)
+        return figure.testo_di(self.zona_letta(f)) if f else self.md[k]
+
+    @staticmethod
+    def puo_continuare(testo: str) -> str:
+        t = testo.strip()
+        return f". Può continuare «{'…' + t[-50:].partition(' ')[2] if len(t) > 50 else t}»"
+
+    def zona_letta(self, f: dict):
+        """Il contenuto della zona di una fonte, come la lettura l'ha dato."""
+        b = self.pagine_b[f["p"]]["blocks"][f["i"]]
+        return (b if f.get("s") is None else b["content"][f["s"]]).get("content")
+
+    def testi_fuori_ordine(self):
+        """Un testo che nel .md continua un paragrafo, mentre sulla pagina, subito sopra di lui nella sua colonna, un altro e' rimasto a meta': la lettura ha dato la
+        cima di una colonna troppo presto, e i due pezzi di una frase stanno in due posti. E uno che la lettura dice seguito di un altro, dove con una didascalia di mezzo la conversione
+        non sa di quale («incerti» nella mappa): finche' sta dove lei l'ha messo. Se una persona lo sposta la scelta e' sua."""
+        dove = {(f["p"], f["i"]): k for k, e in enumerate(self.elementi) if e["tipo"] == "testo" for f in e["fonti"] if f["i"] is not None and f["s"] is None}
+        for p, pagina in self.pagine_b.items():
+            x = figure.colonna_in_anticipo(pagina)
+            if x:
+                fondo, cima, _ = x
+                i = next(i for i, b in enumerate(pagina["blocks"]) if b["type"] == "text" and figure.quello_sopra(pagina, i) == cima[-1])
+                k, primo, sopra = dove.get((p, i)), dove.get((p, cima[0])), dove.get((p, cima[-1]))
+                if k is not None and (k != sopra or primo != dove.get((p, fondo))):
+                    self.punto(self.FUORI_ORDINE, p, pagina["blocks"][i]["bbox"], k, figure.testo_di(pagina["blocks"][i].get("content"))[:200], self.md[k],
+                               "un testo che nel .md continua un paragrafo, e sulla pagina ne ha subito sopra un altro rimasto a meta'", c="")
+        for x in self.mappa.get("incerti", ()):
+            (p, i), con, altrove = x["testo"], x["con"], x["altrove"]
+            k, suo, altro = (dove.get(tuple(z)) if z else None for z in (x["testo"], con, altrove))
+            # senza un paragrafo a cui era unito, il testo sta dove lei l'ha messo finche' comincia un paragrafo: in mezzo a uno l'ha messo una persona
+            comincia = next(((f["p"], f["i"]) for f in self.elementi[k]["fonti"]), None) == (p, i) if k is not None else False
+            if k is not None and altro is not None and k != altro and (k == suo if con else comincia):
+                # l'altro si dice con le parole della lettura, che le correzioni non cambiano: il punto resta lo stesso
+                b, di_altri = (self.pagine_b[q]["blocks"][j] for q, j in ((p, i), altrove))
+                fine = figure.testo_di(di_altri.get("content")).strip()
+                fine = fine if len(fine) <= 60 else "…" + fine[-60:].partition(" ")[2]
+                self.punto(self.FUORI_ORDINE, p, b["bbox"], k, figure.testo_di(b.get("content"))[:200], self.md[k], "un testo che la lettura del PDF dà come il seguito di un altro: nel .md "
+                           + ("continua un paragrafo" if con else "sta da solo") + f", e può continuare «{fine}»", c="")
 
     # ---- struttura
 
@@ -4196,13 +6850,89 @@ class Verifica:
             self.punto("struttura", self.mappa["pagine"][0], None, None, str([p + 1 for p in self.mappa["pagine"]])[:80],
                        str(segni)[:80], "i segni di pagina non corrispondono alle pagine convertite")
         # numerazione: figure, tabelle, formule
-        fig = re.findall(r"!\[(?:Fig(?:ure|ura)?|Abb|Chart)\.?\s*(\d+(?:\.\d+)*)", testo)
+        # un'immagine puo' mostrare due figure, «Fig.1, Fig.2»; di una didascalia senza la sua figura c'e' gia' un punto, e il suo numero nella
+        # serie c'e'. «Scheme 1», «Extended Data Fig. 1» e «Figure S1» non sono della serie
+        fig = [n for x in (*re.findall(r"!\[([^\]]*)\]\(", testo), *sorted(getattr(self, "senza_figura", ()))) for n in re.findall(r"(?:^|, )(?i:Fig(?:ure|ura)?|Abb|Chart)\.?\s*(\d+(?:\.\d+)*)(?!\d|[A-Z]{1,2}[.\-–]\d)", x)]
         tab = [m.group(1) for k, e in enumerate(self.elementi) if e["tipo"] == "didascalia"
-               for m in [re.match(r"\*\s*Tab(?:le|ella)?\.?\s*(\d+(?:\.\d+)*)", self.md[k])] if m]
+               for m in [re.match(r"\*\s*Tab(?:le|ella)?\.?\s*(\d+(?:\.\d+)*)(?!\d|[A-Z]{1,2}[.\-–]\d)", self.md[k])] if m]
         eq = numeri_delle_formule(testo)
         for nome, serie in (("figure", fig), ("tabelle", tab), ("formule", eq)):
             self.serie(nome, serie)
         self.rimandi(testo, set(fig), set(tab), set(eq))
+
+    # come il PDF scrive il numero di ogni serie: di una formula fra parentesi, in fondo a una riga; di una tabella o di una
+    # figura con il suo nome, in testa alla didascalia. Un font di formule molto usato scrive le due parentesi con i codici di «ð»
+    # e di «Þ», che la tabella dei simboli traduce solo quando la persona li ha confermati
+    NUMERO_NEL_PDF = {"formule": r"[(ð]\s*{}\s*[)Þ]", "tabelle": r"(?i:table|tabella|tab\.)\s*{}(?![\d.]*\d)",
+                      "figure": r"(?i:figure|figura|fig\.)\s*{}(?![\d.]*\d)"}
+    # il testo che cita una formula: il numero fra parentesi e' preceduto dal suo nome
+    CITA_UNA_FORMULA = re.compile(r"(?i:\beqs?\.?|\bequations?|\bequazion[ei]|\bformul[ae]e?)\s*$")
+    # il vuoto, in larghezze di pagina, che stacca il numero di una formula dalla colonna accanto: fra due colonne ce ne sono
+    # almeno due centesimi, fra due parole meno di uno
+    VUOTO_FRA_COLONNE = 0.015
+
+    def posto_del_numero(self, nome: str, numeri: list[str]) -> tuple[int | None, list[int]]:
+        """La pagina e i caratteri del primo dei numeri che il PDF porta: il .md l'ha perso, e chi guarda deve sapere dove
+        cercarlo. Vale il posto che ha niente accanto dal suo lato - a destra il numero di una formula, a sinistra la testa di una
+        didascalia -, se e' uno solo, o il primo con la formula accanto; senza un posto cosi' si mostra dove il testo cita il numero la prima volta. Niente se il
+        numero non si trova."""
+        citata = None
+        for numero in numeri:
+            schema = re.compile(self.NUMERO_NEL_PDF[nome].format(r"\s*".join(re.escape(c) for c in numero)))
+            soli, con_la_formula = [], []
+            for p in self.mappa["pagine"]:
+                pg = self.pagina(p)
+                testo = "".join(c if len(c) == 1 else " " for c in pg.ch)
+                for m in schema.finditer(testo):
+                    ks = [n for n in range(*m.span()) if testo[n].strip()]
+                    a, b = ks[0], ks[-1]
+                    riga = [j for j, c in enumerate(pg.ch) if c.strip() and j not in ks
+                            and abs(pg.cy[j] - pg.cy[a]) < pg.alt[a] / 2]
+                    # nessun carattere accanto: a sinistra attaccato, come nel fascicolo «6(8)», o a destra nella colonna
+                    prima = any(-0.01 < pg.x0[a] - pg.x1[j] < (0.01 if nome == "formule" else 0.04) for j in riga)
+                    dopo = nome == "formule" and any(pg.x1[b] < pg.x0[j] < pg.x1[b] + self.VUOTO_FRA_COLONNE for j in riga)
+                    cita = nome != "formule" or self.CITA_UNA_FORMULA.search(testo[max(0, m.start() - 16):m.start()])
+                    if not prima and not dopo and not (nome == "formule" and cita):
+                        soli.append((p, ks))
+                        # il numero di una formula ha la formula a sinistra, sulla sua riga; quello di un elenco non ha niente
+                        if nome == "formule" and any(pg.x1[j] < pg.x0[a] < pg.x1[j] + 0.6 for j in riga):
+                            con_la_formula.append((p, ks))
+                    elif cita and citata is None:
+                        citata = (p, ks)
+            if con_la_formula:
+                # due formule con lo stesso numero capitano, e il .md non ne porta nessuna: vale la prima
+                return con_la_formula[0]
+            if len(soli) == 1:
+                return soli[0]
+            if soli and nome != "formule":
+                # «Table 2. Results» e «Table 2 Results» sono didascalie; «Table 2 shows», in testa a una riga, e' una frase
+                def didascalia(x) -> bool:
+                    pg, b = self.pagina(x[0]), x[1][-1]
+                    dopo = "".join(pg.ch[b + 1:b + 4]).strip()[:1]
+                    return dopo in (".", ":", "|", "") or dopo.isupper()
+                return next((x for x in soli if didascalia(x)), soli[0])
+        return citata or (None, [])
+
+    def segno_del_numero(self, nome: str, numeri: list[str], vicini: list[str]) -> dict:
+        """Che cosa il ritaglio segna per i numeri che il .md non porta: il posto del primo che il PDF porta, con la riga rossa;
+        con il suo numero, perche' ne possono mancare piu' d'uno; se il testo del PDF non ne porta nessuno, il giallo sul piu' vicino della serie, che dice in che punto del
+        documento guardare, con il suo numero, perche' il messaggio dica che quello segnato non e' il numero che manca."""
+        for n in numeri:
+            p, dove = self.posto_del_numero(nome, [n])
+            if dove:
+                return {"caratteri": dove, "altrove": p, "numero": n}
+        for v in vicini:
+            p, dove = self.posto_del_numero(nome, [v])
+            if dove:
+                return {"giallo": dove, "altrove": p, "vicino": v}
+        return {}
+
+    @staticmethod
+    def i_piu_vicini(numero: str, serie) -> list[str]:
+        """I numeri della serie con lo stesso prefisso, dal piu' vicino al numero dato: a pari distanza prima quello di sotto."""
+        *prefisso, ultimo = numero.split(".")
+        suoi = {int(x.split(".")[-1]) for x in serie if x.split(".")[:-1] == prefisso}
+        return [".".join([*prefisso, str(n)]) for n in sorted(suoi, key=lambda n: (abs(n - int(ultimo)), n))]
 
     def serie(self, nome: str, numeri: list[str]):
         """Numerazione continua: nessun buco, e la serie comincia da 1 (in un documento intero). Un numero ripetuto o
@@ -4219,10 +6949,14 @@ class Verifica:
             if buchi:
                 etich = [f"{pref + '.' if pref else ''}{b}" for b in buchi]
                 self.punto("numerazione", self.mappa["pagine"][0], None, None, "", ", ".join(etich[:20]),
-                           f"{nome}: numeri mancanti nella serie")
+                           f"{nome}: numeri mancanti nella serie",
+                           **self.segno_del_numero(nome, etich, self.i_piu_vicini(etich[0], visti)))
             if min(vals) != 1 and not self.suffisso:
+                # mancano i numeri prima del primo: il ritaglio mostra il primo di loro che il PDF porta
+                primi = [f"{pref + '.' if pref else ''}{b}" for b in range(1, min(vals))]
                 self.punto("numerazione", self.mappa["pagine"][0], None, None, "", str(min(vals)),
-                           f"{nome}: la serie non comincia da 1")
+                           f"{nome}: la serie non comincia da 1",
+                           **(self.segno_del_numero(nome, primi, self.i_piu_vicini(primi[-1], visti)) if primi else {}))
 
     def rimandi(self, testo: str, fig: set, tab: set, eq: set):
         """Ogni figura, tabella o formula citata nel testo deve esistere nel .md (solo per documenti interi)."""
@@ -4230,8 +6964,8 @@ class Verifica:
             return  # in un capitolo i rimandi possono puntare ad altri capitoli
         corpo = re.sub(r"!?\[[^\]]*\]\([^)]*\)", " ", testo)
         citate = {
-            "figura": (set(re.findall(r"\bFig(?:ure|s|ures)?\.?\s*(\d+(?:\.\d+)*)", corpo)), fig),
-            "tabella": (set(re.findall(r"\bTables?\s*(\d+(?:\.\d+)*)", corpo)), tab),
+            "figura": ({n for altra, n in re.findall(rf"((?i:{figure.ALTRA_SERIE}))?\bFig(?:ure|s|ures)?\.?\s*(\d+(?:\.\d+)*)(?!\d|[A-Z]{{1,2}}[.\-–]\d)", corpo) if not altra}, fig),
+            "tabella": (set(re.findall(r"\bTables?\s*(\d+(?:\.\d+)*)(?!\d|[A-Z]{1,2}[.\-–]\d)", corpo)), tab),
             "formula": (set(re.findall(r"\bEqs?\.?\s*\(?(\d+(?:\.\d+)*)\)?", corpo)), eq),
         }
         for nome, (cit, esistenti) in citate.items():
@@ -4240,7 +6974,9 @@ class Verifica:
                 continue
             for n in sorted(cit - esistenti, key=lambda x: [int(y) for y in x.split(".")]):
                 self.punto("rimando", self.mappa["pagine"][0], None, None, "", f"{nome} {n}",
-                           f"citata nel testo, ma nel .md non c'e' nessuna {nome} con questo numero")
+                           f"citata nel testo, ma nel .md non c'e' nessuna {nome} con questo numero",
+                           **self.segno_del_numero({"figura": "figure", "tabella": "tabelle", "formula": "formule"}[nome], [n],
+                                                   self.i_piu_vicini(n, esistenti)))
 
     # ---- uscita
 
@@ -4274,6 +7010,28 @@ class Verifica:
         cartella.mkdir(exist_ok=True)
         immagini: dict[int, object] = {}
         voluti = set()
+        # i caratteri di ogni punto, con il codice che il PDF da' loro: chi disegna il ritaglio li riconosce, o non li usa
+        f_segni = cartella / SEGNI_DEI_PUNTI
+        try:
+            segni = json.loads(f_segni.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            segni = {}
+        # di due segni che a occhio si confondono, che cosa dice quale sia: si compone finche' il punto porta i suoi caratteri
+        simili = sosia.Sosia(self)
+        for p in self.punti:
+            detto = simili.frase(p)
+            s = p.pop("segno", None)
+            if not s:
+                # un punto che oggi non ha caratteri non tiene quelli di un giro di prima
+                segni.pop(p["id"], None)
+            elif p.get("pagina"):
+                q = s.get("altrove", p["pagina"] - 1)
+                o = self.pagina(q).originale
+                segni[p["id"]] = {"pagina": q + 1, **{k: True for k in ("altrove", "dubbio") if k in s},
+                                  **{k: s[k] for k in ("vicino", "numero", "nel_md", "cella_md") if k in s},
+                                  **({"cella": [[n, o[n]] for n in s["cella"]]} if s.get("cella") else {}), "caratteri": [[n, o[n]] for n in s["caratteri"]],
+                                  "posto": [s["posto"], o[s["posto"]]] if s["posto"] is not None else None,
+                                  "giallo": [[n, o[n]] for n in s["giallo"] if not o[n].isspace()], **({"simili": detto} if detto else {})}
         # la zona di ogni ritaglio gia' fatto: se la regola che sceglie la zona cambia, il ritaglio si rifa'
         f_zone = cartella / "_zone.json"
         try:
@@ -4283,6 +7041,9 @@ class Verifica:
         for p in self.punti:
             if not p.get("bbox"):
                 continue
+            for nome, r in (p.get("intere") or ({p["pdf"]: p.get("intera") or p["bbox"]} if p.get("tipo") in (Verifica.DISEGNO_CHE_MANCA, Verifica.SCRITTA_FUORI) else {})).items():
+                if not (self.cartella / nome).exists():
+                    pdf2md.Ritagli(self.pdf, self.cartella).salva(p["pagina"] - 1, r, "fuori", *nome.split("/"), margine=0.0)
             f = cartella / f"{p['id']}.png"
             voluti.add(f.name)
             p["ritaglio"] = f"{cartella.name}/{f.name}"
@@ -4296,6 +7057,8 @@ class Verifica:
             img = immagini[pidx]
             w, h = img.size
             x0, y0, x1, y1 = p["bbox"]
+            if p.get("tipo") in (Verifica.DISEGNO_CHE_MANCA, Verifica.FIGURA_SALTATA, Verifica.FIGURA_A_PEZZI, Verifica.SCRITTA_FUORI, Verifica.FUORI_POSTO, Verifica.PANNELLO_ALTRUI, Verifica.SENZA_NOME, Verifica.NOME_DOPPIO, Verifica.TESTO_NELLA_DIDASCALIA, Verifica.FUORI_ORDINE):
+                x0, y0, x1, y1 = 0, y0 - 0.1, 1, y1 + 0.1   # largo, perche' si capisca dove si e'
             box = (max(0, int((x0 - 0.01) * w)), max(0, int((y0 - 0.008) * h)),
                    min(w, int((x1 + 0.01) * w)), min(h, int((y1 + 0.008) * h)))
             if box[2] > box[0] and box[3] > box[1]:
@@ -4311,6 +7074,10 @@ class Verifica:
         for f in cartella.glob("*.png"):
             if tenuti is not None and f.name not in tenuti:
                 f.unlink()
+        (cartella / DISEGNI_FUORI).write_text(json.dumps(getattr(self, "fuori_noti", {})), encoding="utf-8")
+        di_oggi = {p["id"] for p in self.punti}
+        f_segni.write_text(json.dumps({k: v for k, v in segni.items() if k in di_oggi or noti is None or k in noti}),
+                           encoding="utf-8")
         f_zone.write_text(json.dumps({k: v for k, v in zone.items() if k in voluti
                                       or (tenuti is None or k in tenuti) and (cartella / k).exists()}),
                           encoding="utf-8")
@@ -4346,6 +7113,10 @@ class Verifica:
         self.dopo_al_primo_giro: list[str] = []
         self.avvisi_registro: list[str] = list(R.avvisi)
         della_persona: dict[str, bool] = {}
+        try:
+            tenuti = riscrivi.punti_tenuti(self.raw, self.suffisso)
+        except ValueError as e:
+            sys.exit(f"VERIFICA - {e}")
         for p in self.punti:
             v = vecchie.get(p["id"], {})
             prop = p.get("proposta") or {}
@@ -4374,6 +7145,15 @@ class Verifica:
                     # (riga per riga: il confronto puo' esserci e non portare questa riga, e allora di lei non si sa)
                     if R.di_chi(p["id"]) == "ignoto":
                         self.dopo_al_primo_giro.append(p["id"])
+            tenuto = tenuti.get(p["id"])
+            if tenuto and not r["esito"].strip() and not riaperto_dopo(r["commento"], tenuto["commento"]):
+                # la persona ha approvato il testo dopo che questa differenza le e' stata detta, o la differenza era gia'
+                # decisa: il punto si chiude prima di ogni regola. La prova e' quella di adesso, davanti al commento che la riga
+                # porta, come una descrizione di prima; un nome o una data gia' scritti restano
+                r["commento"] = persona.commento_nuovo(r, tenuto["commento"])
+                r["esito"] = tenuto["esito"]
+                for campo in ("chi", "quando"):
+                    r[campo] = r[campo] or tenuto[campo]
             if p["tipo"] == self.REFUSO_L and not r["esito"] and not r["chi"] and not r["commento"]:
                 # chiuso dalla regola generale: il registro dice la regola, non una conferma caso per caso. Una riga
                 # senza esito che porta gia' un nome o un commento e' una chiusura che una persona ha annullato, o un
@@ -4391,6 +7171,10 @@ class Verifica:
                     r["esito"], r["chi"] = "correggi", Verifica.CHI_REGOLA_SPAZIO_SEGNO
                     r["commento"] = (f"regola fissa: «{segno}» si attacca al carattere che lo precede, anche dove il PDF "
                                      "porta lo spazio")
+                elif p["tipo"] == Verifica.F_CON_UNCINO:
+                    r["esito"], r["chi"] = "correggi", Verifica.CHI_REGOLA_F
+                    r["commento"] = ("regola fissa: nel .md la «ƒ» si scrive «f», la lettera che il PDF disegna in "
+                                     "corsivo e che il suo strato di testo porta")
                 elif p["tipo"] == self.SPAZIO_DOPO_FORMULA:
                     r["esito"], r["chi"] = "correggi", Verifica.CHI_REGOLA_SPAZIO
                     r["commento"] = (f"lo strato di testo del PDF porta «{segno}» senza spazio dopo il carattere che lo "
@@ -4614,11 +7398,28 @@ class Verifica:
                 return dove[0][0], dove[0][1] + pezzo.index(prima)
         return None
 
+    def togli_le_superate(self):
+        """Una correzione che ha scritto una regola, e che pdf2md non trova piu' nel testo, e' superata: quel testo l'ha cambiato
+        un'altra regola, e dove serve ancora la sua riapre il punto. Esce dalle correzioni e dal loro esito senza chiedere niente a
+        nessuno, e la riga del registro resta come storia. Una di una persona o dei giudici resta fra le non applicate."""
+        f, f_esito = [self.raw / f"{nome}{self.suffisso}.json" for nome in ("correzioni", "correzioni-esito")]
+        if not (f.exists() and f_esito.exists()):
+            return
+        dati, es = pdf2md.leggi_correzioni(f), pdf2md.leggi_correzioni(f_esito)
+        superate = {c.get("id") for c in es.get("non_applicate", [])
+                    if persona.scritta_da_una_regola(c.get("chi")) and c.get("motivo") == "testo non trovato"}
+        if superate:
+            for g, x, voce in ((f, dati, "correzioni"), (f_esito, es, "non_applicate")):
+                x[voce] = [c for c in x[voce] if c.get("id") not in superate]
+                g.write_text(json.dumps(x, ensure_ascii=False, indent=1), encoding="utf-8")
+            self.stat["correzioni di una regola che un'altra regola ha superato"] += len(superate)
+
     def correzioni(self, registro: dict[str, dict]) -> list[dict]:
         """Ricalcola _raw/correzioni[-nome].json, le correzioni confermate che pdf2md.py applica a ogni
         rigenerazione: a ogni giro ogni correzione deve reggersi sulla sua fonte di adesso, il registro o la
         tabella dei simboli, e il file non vale come memoria. Una correzione del registro vale finche' la sua riga
-        ha l'esito "correggi" con lo stesso prima e lo stesso dopo; una della tabella dei simboli, finche' tutte le
+        ha l'esito "correggi" con lo stesso prima e lo stesso dopo, e quella di una regola finche' pdf2md la trova
+        (togli_le_superate); una della tabella dei simboli, finche' tutte le
         righe della tabella che usa sono confermate da una persona e pdf2md non l'ha lasciata tra le non applicate: le
         righe che usa stanno scritte nella correzione, perche' il punto da cui e' nata non c'e' piu' quando il .md la
         porta. Una correzione che non
@@ -4669,21 +7470,27 @@ class Verifica:
                 tenute.append(c)
             else:
                 uscite.append(c["id"])
-        # solo cio' che pdf2md ha applicato sta nel .md, e va tolto rigenerandolo
+        # solo cio' che pdf2md ha applicato sta nel .md, e va tolto: rigenerandolo, o, quando il .md e' la fonte, dal suo
+        # posto, e allora serve la correzione intera
         tolte = [i for i in uscite if i in applicate]
+        da_togliere = [c for c in dati["correzioni"] if c["id"] in tolte]
         if uscite or cambiate:
             dati["correzioni"] = tenute
             if tolte:
                 dati["tolte"] = sorted(set(dati.get("tolte", [])) | set(tolte))
+                dati["da_togliere"] = dati.get("da_togliere", []) + da_togliere
             f.write_text(json.dumps(dati, ensure_ascii=False, indent=1), encoding="utf-8")
             if tolte:
                 es["applicate"] = [i for i in es.get("applicate", []) if i not in tolte]
                 f_esito.write_text(json.dumps(es, ensure_ascii=False, indent=1), encoding="utf-8")
         self.correzioni_tolte = tolte
         presenti = {c["id"] for c in dati["correzioni"]}
+        vive = {p.get("id") for p in self.punti} | applicate
         oggi = datetime.date.today().isoformat()
         aggiunte = []
         for r in registro.values():
+            if persona.scritta_da_una_regola(r.get("chi")) and r["id"] not in vive:
+                continue   # storia: una superata (togli_le_superate) non rientra; una che serve ha il suo punto, o il .md la porta gia'
             if (r.get("esito") or "").strip().lower() == "correggi" and r.get("prima") and r.get("dopo") \
                     and r["id"] not in presenti:
                 if not numero(r.get("pagina")):
@@ -4748,8 +7555,10 @@ class Verifica:
             f.write_text(json.dumps(dati, ensure_ascii=False, indent=1), encoding="utf-8")
         return aggiunte
 
+    # «correzione»: la correzione libera che sistema l'errore della voce, libera-<id>, legata da controllo.py correggi
+    # --libera, a nome di chi in «legata_da» e il giorno in «legata_il»
     CAMPI_CAMPIONE = ["id", "tipo", "pagina", "riga", "nel_md", "esito", "chi", "quando", "commento", "parte", "punto",
-                      "giro"]
+                      "giro", "correzione", "legata_da", "legata_il"]
     # l'identificativo di una correzione che viene da una voce del campione: il prefisso e quello della voce
     PREFISSO_CAMPIONE = "campione-"
     CAMPIONE = {"formula": 10, "riga di tabella": 10, "frase": 10}
@@ -4997,6 +7806,25 @@ class Verifica:
         return out
 
     @staticmethod
+    def libere_applicate(raw: Path, suffisso: str) -> set[str]:
+        """Le correzioni libere che pdf2md ha applicato al .md e che la persona non ha ritirato. Un registro o un esito
+        che non si legge non ne da' nessuna: nel verso prudente, la voce legata resta un errore."""
+        try:
+            dati = pdf2md.leggi_correzioni(raw / f"correzioni-libere{suffisso}.json")
+            f_esito = raw / f"correzioni-libere-esito{suffisso}.json"
+            esito = pdf2md.leggi_correzioni(f_esito) if f_esito.exists() else {}
+            applicate = {i for i in esito.get("applicate", []) if isinstance(i, str)}
+            return applicate - pdf2md.libere_ritirate(dati)
+        except (OSError, ValueError, AttributeError, TypeError):
+            return set()
+
+    @staticmethod
+    def giusta_dopo(r: dict) -> bool:
+        """Una voce in cui la persona aveva trovato un errore, e che ha detto giusta dopo che un'altra correzione ne ha cambiato la frase: un
+        errore trovato, e corretto."""
+        return r.get("correzione") == ALTRA_CORREZIONE and (r.get("esito") or "").strip(" .!").lower() in ESITI_OK_CAMPIONE
+
+    @staticmethod
     def serve_un_giro_nuovo(righe: list[dict], corrette: set[str]) -> bool:
         """Se si estrae un giro nuovo del campione: quando ogni riga e' rivista, l'ultimo giro ha trovato errori, e ogni
         errore e' corretto nel .md con il testo della persona. Un errore nell'assaggio dice che altri possono stare
@@ -5005,10 +7833,13 @@ class Verifica:
         if not righe or any(not (r.get("esito") or "").strip() for r in righe):
             return False
         ultimo = max(Verifica.giro_di(r) for r in righe)
-        errori = [r for r in righe if (r.get("esito") or "").strip(" .!").lower() not in ESITI_OK_CAMPIONE
+        errori = [r for r in righe if Verifica.giusta_dopo(r) or (r.get("esito") or "").strip(" .!").lower() not in ESITI_OK_CAMPIONE
                   and r["esito"].strip().lower() not in ("corretto", "esclusa")]
         return bool(errori) and all(r["id"] in corrette for r in errori) \
             and any(Verifica.giro_di(r) == ultimo for r in errori)
+
+    def con_un_campione(self) -> bool:
+        return (self.raw / f"campione{self.suffisso}.csv").exists()
 
     def campione(self, registro: dict[str, dict] | None = None) -> dict:
         """Campione di controllo: elementi che la verifica ha confermato, estratti a caso,
@@ -5019,6 +7850,11 @@ class Verifica:
         entrano nel campione. Un elemento il cui gruppo va da una pagina all'altra ha il ritaglio fatto dei due pezzi, con
         la frase in giallo (ritaglio_del_campione). La persona scrive nella colonna esito: ok,
         oppure errore (con un commento).
+        Una voce che l'assistente ha guardato su incarico della persona porta il suo nome nella colonna chi, e i conteggi
+        dicono quante sono.
+        Un errore che la persona vi ha trovato e' corretto quando il .md porta la correzione fatta per quella voce. Se la frase cambia per
+        un'altra correzione, la voce torna alla persona con la frase di adesso; finche' aspetta lei (da_richiedere) il documento non e'
+        verificato, nemmeno con il testo riletto.
         Il campione ha anche una parte di chiusure dei giudici (colonna parte = «giudici», con il codice del punto nella
         colonna punto): il «verificato» poggia anche su di loro, e nessuna persona le vede. Si estrae una volta sola,
         quando il documento non ha piu' punti aperti, accanto agli elementi gia' estratti, che restano come sono; un
@@ -5053,6 +7889,48 @@ class Verifica:
         except (OSError, ValueError):
             applicate = set()
         corrette = {i[len(Verifica.PREFISSO_CAMPIONE):] for i in applicate if i.startswith(Verifica.PREFISSO_CAMPIONE)}
+        # un errore che la persona ha sistemato con una correzione libera, legata alla voce: e' corretto nel .md quando
+        # pdf2md ha applicato quella correzione e la persona non l'ha ritirata, come una correzione nata dalla voce
+        libere = Verifica.libere_applicate(self.raw, self.suffisso)
+        # la voce conta solo finche' e' un errore: cambiata in «ok», o chiusa altrimenti, la persona l'ha detta giusta
+        sbagliate = [r for r in righe if (r.get("esito") or "").strip(" .!").lower() not in ESITI_OK_CAMPIONE
+                     and (r.get("esito") or "").strip().lower() not in ("corretto", "esclusa", "")]
+        corrette |= {r["id"] for r in sbagliate if (r.get("correzione") or "").strip() in libere}
+        # e un errore che la persona ha corretto riscrivendo il testo con la sessione (riscrivi.py), parlando di quella voce
+        try:
+            corrette |= riscrivi.campione_corretto(self.raw, self.suffisso)
+            cambiati = [b for x in riscrivi.valide(self.raw, self.suffisso) for c in x.get("cambi", []) for b in c["prima"]]
+        except ValueError as e:
+            sys.exit(f"VERIFICA - {e}")
+        prima, adesso = ["\n\n".join(x).replace("\n", " ") for x in (cambiati, self.md)]
+
+        def voci_di(k: int) -> list[tuple[str, str]]:
+            """Cio' che un elemento da' al campione: una formula intera, le righe di una tabella, le frasi di un testo."""
+            tipo = self.elementi[k]["tipo"]
+            if tipo == "formula":
+                return [("formula", self.md[k].replace("\n", " "))]
+            if tipo == "tabella":
+                return [("riga di tabella", r) for r in self.md[k].split("\n")[2:]]
+            return [("frase", fr) for fr in Verifica.frasi_del_campione(tipo, self.md[k])] if tipo in ("testo", "didascalia", "nota", "rif") else []
+
+        # se la frase l'ha cambiata una riscrittura approvata per altro, anche una correzione della rilettura, che l'errore non ci sia piu' puo'
+        # dirlo solo la persona: la voce le torna con la frase di adesso. Lo stesso per una voce che aspettava gia' lei, e per una che lei ha detto
+        # giusta su una frase che poi e' cambiata ancora. Di una frase che non c'e' piu' non resta niente da chiedere
+        for r in righe:
+            era, detto, aspetta = r.get("nel_md") or "", r.get("commento") or "", persona.aspetta_di_nuovo(r)
+            errore = r in sbagliate and r["id"] not in corrette and era in prima
+            if era in adesso or not (aspetta or errore or Verifica.giusta_dopo(r)):
+                continue
+            frase = difflib.get_close_matches(era, [t for k, b in enumerate(self.md) for t in (*(x for _, x in voci_di(k)), b.replace("\n", " "))], 1)
+            if frase:
+                r.update(nel_md=frase[0], esito="", chi="", quando="", correzione=r.get("correzione") if aspetta else ALTRA_CORREZIONE,
+                         commento=detto if aspetta else f"{persona.DA_RICHIEDERE}un'altra correzione ha cambiato la frase; risposta di prima: "
+                                                        f"{detto or r['esito']}")
+            elif errore:
+                corrette.add(r["id"])
+            elif aspetta:
+                r.update(esito="esclusa", commento=f"esclusa: la frase non c'e' piu'; {detto}")
+        corrette |= {r["id"] for r in righe if Verifica.giusta_dopo(r)}
         dei_giudici = [r for r in righe if (r.get("parte") or "") == Verifica.PARTE_GIUDICI]
         righe = [r for r in righe if (r.get("parte") or "") != Verifica.PARTE_GIUDICI]
         immagini = {}
@@ -5065,14 +7943,8 @@ class Verifica:
                      and not any(x in con_punti for x in gruppo_di[k]["md"]) and str(self.riga[k]) not in visti]
             cand: dict[str, list] = {t: [] for t in self.CAMPIONE}
             for k in buoni:
-                tipo = self.elementi[k]["tipo"]
-                if tipo == "formula":
-                    cand["formula"].append((k, self.md[k].replace("\n", " ")))
-                elif tipo == "tabella":
-                    for r in self.md[k].split("\n")[2:]:
-                        cand["riga di tabella"].append((k, r))
-                elif tipo in ("testo", "didascalia", "nota", "rif"):
-                    cand["frase"] += [(k, fr) for fr in Verifica.frasi_del_campione(tipo, self.md[k])]
+                for tipo, testo in voci_di(k):
+                    cand[tipo].append((k, testo))
             rnd = random.Random(f"campione-{self.cartella.name}-{self.suffisso}" + (f"-{giro}" if giro > 1 else ""))
             scelti = []
             avanzo = 0
@@ -5091,9 +7963,11 @@ class Verifica:
                               "giro": str(giro)})
             return nuove
 
+        # un testo che l'assistente rilegge per intero non ha bisogno di un altro campione a caso
+        riletto = (self.raw / f"rilettura{self.suffisso}.json").exists()
         if not righe:
             righe = estrai(set(), 1)
-        elif Verifica.serve_un_giro_nuovo(righe, corrette):
+        elif not riletto and Verifica.serve_un_giro_nuovo(righe, corrette):
             righe += estrai({str(r.get("riga")) for r in righe}, max(Verifica.giro_di(r) for r in righe) + 1)
         if (registro is not None and not dei_giudici
                 and all(p.get("esito") for p in self.punti) and not Verifica.gia_verificato(self)):
@@ -5112,10 +7986,9 @@ class Verifica:
         # la pagina del campione, da leggere con qualunque lettore Markdown
         out = [f"# Campione di controllo — {self.mappa['file']} ({self.cartella.name})", "",
                "Elementi che la verifica ha confermato (nessuna differenza tra le letture), estratti a caso. "
-               "Per ognuno: confrontare il testo del .md con il ritaglio dell'originale, carattere per carattere, "
-               f"e scrivere nel file `_raw/campione{self.suffisso}.csv` la colonna `esito` (`ok`, o `si`, oppure `errore`, "
-               "con un commento; `corretto` per un errore trovato e poi corretto con una regola generale) e il "
-               "proprio nome nella colonna `chi`. Un altro segno, anche una crocetta, conta come errore.", "",
+               "Ognuno si confronta con il ritaglio dell'originale, carattere per carattere, nel controllo in chat: l'esito e il "
+               f"nome di chi l'ha dato li scrivono i programmi in `_raw/campione{self.suffisso}.csv`, che si legge e non si "
+               "scrive a mano.", "",
                "Un paragrafo che va da una pagina all'altra ha il ritaglio fatto di due pezzi, uno sopra l'altro e "
                "separati da una riga tratteggiata: sopra la fine della prima pagina, sotto l'inizio della seconda, con "
                "la frase in giallo.", ""]
@@ -5149,13 +8022,16 @@ class Verifica:
                     and (r.get("esito") or "").strip().lower() != "esclusa"]
         rivisti, corretti, errori, dalla_persona = conta(elementi)
         g_rivisti, g_corretti, g_errori, g_dalla_persona = conta(dei_giudici)
+        assistente = [sum(1 for r in x if r.get("chi") == persona.ASSISTENTE) for x in (rivisti, g_rivisti)]
         return {"estratti": len(elementi), "rivisti": len(rivisti), "errori": len(errori), "corretti": len(corretti),
+                "dall_assistente": assistente[0], "giudici_dall_assistente": assistente[1],
                 "errori_id": [r["id"] for r in errori],
                 "giudici_estratti": len(dei_giudici), "giudici_rivisti": len(g_rivisti),
                 "giudici_errori": len(g_errori), "giudici_corretti": len(g_corretti),
                 "giudici_errori_id": [r["id"] for r in g_errori],
                 "corretti_dalla_persona": len(dalla_persona), "giudici_corretti_dalla_persona": len(g_dalla_persona),
-                "giri": max((Verifica.giro_di(r) for r in elementi), default=0)}
+                "giri": max((Verifica.giro_di(r) for r in elementi), default=0),
+                **({"da_richiedere": n} if (n := sum(map(persona.aspetta_di_nuovo, righe))) else {})}
 
     def correzioni_applicate(self) -> list[dict]:
         """Le correzioni confermate che pdf2md ha applicato davvero al .md."""
@@ -5166,7 +8042,7 @@ class Verifica:
         return [c for c in pdf2md.leggi_correzioni(f).get("correzioni", []) if c["id"] in fatte]
 
     def correzioni_libere_aperte(self) -> tuple[list[dict], list[dict], str]:
-        """Le correzioni libere che il .md non porta: quelle registrate da controllo.py correggi che pdf2md non ha
+        """Le correzioni libere che il .md non porta: quelle del registro che pdf2md non ha
         ancora visto - non sono ne' fra le applicate ne' fra le non applicate di _raw/correzioni-libere-esito -, e
         quelle che pdf2md non ha potuto applicare, con il motivo. Finche' ce n'e' una, il .md porta un testo che una
         persona ha chiesto di correggere, e il documento non e' verificato. Una non applicata che il registro non porta
@@ -5228,8 +8104,15 @@ class Verifica:
         # chiusi i giudici o una regola generale, e la riga dello stato lo dice
         da_persona = {p["blocco_md"] for p in visti if p["blocco_md"] is not None
                       and not chiuso_da_regola((registro.get(p["id"]) or {}).get("chi"))}
-        cmp = self.campione(registro)
-        s = {"campione": cmp, "data": datetime.date.today().isoformat(), "md_sha256": getattr(self, "md_sha256", None),
+        # un documento nuovo lo rilegge tutto l'assistente (rilettura.py), e un campione a caso non si estrae piu'; chi ne ha gia'
+        # uno, rivisto da una persona, lo tiene
+        cmp = self.campione(registro) if getattr(self, "con_un_campione", lambda: True)() else dict(SENZA_CAMPIONE)
+        import rilettura
+        try:
+            ril = rilettura.conti(self.raw, self.suffisso, self.raw.parent / (f"{self.suffisso[1:]}.md" if self.suffisso else "testo.md"))
+        except ValueError as e:
+            sys.exit(f"VERIFICA - {e}")
+        s = {"campione": cmp, "rilettura": ril, "data": datetime.date.today().isoformat(), "md_sha256": getattr(self, "md_sha256", None),
              "elementi": len(el),
              "confermati": len([k for k in el if k not in con_punti_aperti and k not in con_punti_visti]),
              "visti": len([k for k in el if k in con_punti_visti and k in da_persona]),
@@ -5246,24 +8129,43 @@ class Verifica:
         giudici_fatti = (cmp.get("giudici_rivisti", 0) == cmp.get("giudici_estratti", 0)
                          and not cmp.get("giudici_errori", 0))
         campione_fatto = cmp["estratti"] and cmp["rivisti"] == cmp["estratti"] and not cmp["errori"] and giudici_fatti
+        # un errore che una persona ha trovato nel campione, e che nessuno ha corretto, sta nel .md anche se il testo e' riletto; e puo'
+        # portarne uno la voce che aspetta di nuovo lei
+        senza_errori = not cmp["errori"] and not cmp.get("giudici_errori") and not cmp.get("da_richiedere")
+        riletto = rilettura.riletto(ril)
         # gli esiti del registro che il programma non sa applicare: una correzione chiesta che non entra nel .md
         ignoti = getattr(self, "esiti_ignoti", [])
         senza_pagina = getattr(self, "correzioni_senza_pagina", [])
-        if (not aperti and not simboli_da_confermare and not non_applicate and not da_applicare and not da_togliere and not ignoti
-                and not senza_pagina and not libere_da_applicare and not libere_non_applicate
-                and not libere_illeggibili and campione_fatto):
+        # una correzione che la persona ha chiesto o ritirato, e che il testo non porta ancora com'e' lei la vuole
+        a_meta = (non_applicate or da_applicare or da_togliere or ignoti or senza_pagina or libere_da_applicare or libere_non_applicate or libere_illeggibili)
+        try:
+            prima = json.loads((self.raw / f"stato-verifica{self.suffisso}.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            prima = None
+        prima = prima if isinstance(prima, dict) else {}
+        if not aperti and not simboli_da_confermare and not a_meta and (riletto and senza_errori or campione_fatto and not ril["da_chiedere"] and not ril.get("aspettano_l_altro")):
+            # un documento che era gia' verificato sullo stesso .md tiene la data di allora: la data dice quando il
+            # documento e' arrivato a «verificato», non quando la verifica e' stata lanciata l'ultima volta
+            if (s["md_sha256"] and prima.get("md_sha256") == s["md_sha256"] and str(prima.get("riga") or "").startswith("verificato il ")
+                    and re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(prima.get("data") or ""))):
+                s["data"] = prima["data"]
             s["riga"] = (f"verificato il {s['data']}{' da ' + ', '.join(chi) if chi else ''}. "
                          f"{s['elementi']} elementi: {s['confermati']} confermati dalle letture, {s['visti']} visti "
                          f"da una persona, {s['chiusi_da_regola']} chiusi dai giudici o da una regola generale, 0 aperti. "
-                         f"Campione: {cmp['rivisti']} elementi confermati rivisti, "
+                         + ((f"Testo riletto sulle pagine: {ril['paragrafi']} paragrafi"
+                             + persona.chi_ha_guardato(ril["letti"], ril["dall_assistente"])
+                             + (f", {ril['corretti']} corretti e approvati" if ril["corretti"] else "") + ". ") if riletto else "")
+                         + ("" if not cmp["estratti"] or riletto and not cmp["rivisti"] else f"Campione: {cmp['rivisti']} elementi confermati rivisti"
+                         + persona.chi_ha_guardato(cmp['rivisti'], cmp.get('dall_assistente', 0)) + ", "
                          + (f"{cmp['corretti']} errori trovati e corretti con una regola generale. "
                             if cmp.get("corretti") else "")
                          + (f"{cmp['corretti_dalla_persona']} errori trovati e corretti dalla persona, in "
                             f"{cmp.get('giri', 1)} giri del campione. " if cmp.get("corretti_dalla_persona") else "")
                          + ("0 errori. " if not cmp.get("corretti") and not cmp.get("corretti_dalla_persona") else "")
-                         + ((f"Chiusure dei giudici nel campione: {cmp['giudici_rivisti']} riviste, "
+                         + ((f"Chiusure dei giudici nel campione: {cmp['giudici_rivisti']} riviste"
+                             + persona.chi_ha_guardato(cmp['giudici_rivisti'], cmp.get('giudici_dall_assistente', 0)) + ", "
                              + (f"{cmp['giudici_corretti']} errori trovati e corretti con una regola generale. "
-                                if cmp.get("giudici_corretti") else "0 errori. ")) if cmp.get("giudici_estratti") else "")
+                                if cmp.get("giudici_corretti") else "0 errori. ")) if cmp.get("giudici_estratti") else ""))
                          + f"Non verificabile: contenuto di {figure} figure ([rapporto]({rapporto}))")
         else:
             da_fare = [f"{len(aperti)} punti da guardare"]
@@ -5286,13 +8188,22 @@ class Verifica:
                 da_fare.append(f"{len(ignoti)} righe del registro con un esito da correggere")
             if senza_pagina:
                 da_fare.append(f"{len(senza_pagina)} correzioni senza il numero della pagina")
+            if ril["da_chiedere"]:
+                da_fare.append(f"{ril['da_chiedere']} correzioni della rilettura da approvare")
+            da_uno = ril.get("aspettano_l_altro", 0)
+            if da_uno or ril["letti"] and ril["letti"] + ril["da_chiedere"] < ril["paragrafi"] or not cmp["estratti"] and not ril["letti"] and ril["paragrafi"]:
+                da_fare.append(f"testo da rileggere sulle pagine ({ril['letti']} paragrafi letti su {ril['paragrafi']}" + (f", e {da_uno} da un lettore solo" if da_uno else "") + ")")
+            if cmp.get("da_richiedere"):
+                da_fare.append(f"{cmp['da_richiedere']} voci del campione da richiedere alla persona")
             if cmp["errori"]:
                 quali = ", ".join(cmp.get("errori_id", [])[:10])
                 da_fare.append(f"{cmp['errori']} errori trovati nel campione (da studiare{': ' + quali if quali else ''})")
+            elif riletto or ril["da_chiedere"] or ril["letti"]:
+                pass   # il testo lo rilegge tutto l'assistente: di un campione a caso non c'e' bisogno
             elif cmp["estratti"] and cmp["rivisti"] < cmp["estratti"]:
                 da_fare.append(f"campione da rivedere ({cmp['rivisti']} di {cmp['estratti']})")
-            elif not cmp["estratti"]:
-                da_fare.append("nessun elemento confermato da mettere nel campione di controllo")
+            elif not cmp["estratti"] and not ril["paragrafi"]:
+                da_fare.append("nessun paragrafo da rileggere")
             if cmp.get("giudici_errori"):
                 quali = ", ".join(cmp.get("giudici_errori_id", [])[:10])
                 da_fare.append(f"{cmp['giudici_errori']} errori trovati fra le chiusure dei giudici del campione "
@@ -5301,9 +8212,27 @@ class Verifica:
                 da_fare.append(f"chiusure dei giudici del campione da rivedere "
                                f"({cmp.get('giudici_rivisti', 0)} di {cmp['giudici_estratti']})")
             s["riga"] = f"in corso ({s['data']}): " + ", ".join(da_fare) + f" ([rapporto]({rapporto}))"
+            chiusura, trovato = Verifica.riga_di_chiusura(self, s["md_sha256"], prima), certificato.da_guardare(s)
+            # un punto che la persona ha riaperto, o una sua risposta che aspetta, non e' cio' che una verifica trova da se'
+            sua = a_meta or not senza_errori or any(persona.annullata((registro.get(p["id"]) or {}).get("commento")) for p in aperti)
+            if chiusura and not sua and not (getattr(self, "riapri", False) and trovato):
+                s["riga"], s["data"] = chiusura + (certificato.ACCANTO + trovato if trovato else ""), chiusura.split()[2].rstrip(".")
+            elif chiusura or prima.get("riaperto"):
+                s["riaperto"] = True   # il certificato, finche' go.py non lo riscrive, dice ancora «verificato»
+            if chiusura or prima.get("gia_verificato") or str(prima.get("riga") or "").startswith("verificato "):
+                s["gia_verificato"] = True   # cio' che allora valeva letto lo resta, anche se il testo e' un altro (rilettura.gia_verificato)
         (self.raw / f"stato-verifica{self.suffisso}.json").write_text(
             json.dumps(s, ensure_ascii=False, indent=1), encoding="utf-8")
         return s
+
+    def riga_di_chiusura(self, impronta: str | None, prima: dict) -> str:
+        """La riga con cui questo stesso testo e' stato verificato, se la persona non lo ha riaperto: quella dello stato di prima o, dove una
+        versione di prima ci ha scritto sopra «in corso», quella del certificato."""
+        riga = str(prima.get("riga") or "") if impronta and prima.get("md_sha256") == impronta else ""
+        cert = self.raw.parent / f"certificato{self.suffisso}.md"
+        if not riga.startswith("verificato il ") and impronta and not prima.get("riaperto") and certificato.impronta_descritta(cert) == impronta:
+            riga = certificato.riga_di_uno_verificato(cert)
+        return riga.split(certificato.ACCANTO)[0] if riga.startswith("verificato il ") else ""
 
     def aggiorna_indice(self, riga: str, di_prima: list[str] | None = None) -> str | None:
         """Scrive (o aggiorna) la riga della verifica in index.md, senza toccare il resto: della riga cambia la sola
@@ -5415,23 +8344,17 @@ class Verifica:
         return None
 
     def come_si_lavora(self) -> str:
-        """Il paragrafo del rapporto che dice alla persona come dare le risposte: con i programmi che le registrano -
-        per una correzione composta dalle letture dei giudici anche il testo giusto, con la rettifica di revisione.py -,
-        e per i due casi che nessun programma registra scrivendo nel registro con un editor di testo, non con un
-        foglio di calcolo, che cambia da se' i valori che apre; e il comando che annulla una chiusura."""
-        return ("Come si lavora: i punti si guardano nel file che `controllo.py prepara` scrive, con i ritagli; "
-                "`controllo.py leggi` scrive nel registro le risposte `ok`, che approvano la proposta o dicono che il "
-                ".md è giusto, ed elenca le altre; le correzioni composte dalle letture dei giudici si rivedono con "
-                f"`revisione.py`, che registra anche il testo giusto quando la correzione proposta è sbagliata. Il "
-                f"registro `_raw/registro{self.suffisso}.csv` porta per ogni punto `ok` se il .md è "
-                "giusto, `correggi` se la correzione si applica, `originale` se l'errore è già nel PDF. I due casi che "
-                "nessun programma registra ancora, `originale` e una correzione diversa dalla proposta di un punto che "
-                "`revisione.py` non mostra, stanno nelle "
-                "colonne `esito`, `prima`, `dopo` e `chi` del registro (`correggi` vale solo con il `prima`, il testo "
-                "del .md da sostituire, e il `dopo`): con un editor di testo, non con un foglio di calcolo, "
-                "che aprendo il file riscrive da sé i numeri e le date. Una chiusura sbagliata, dei giudici o di una "
-                "persona, non si toglie a mano: si annulla con `revisione.py annulla`. Poi si rilancia la verifica con "
-                "`--aggiorna`: applica le correzioni e ricontrolla.")
+        """Il paragrafo del rapporto che dice alla persona come dare le risposte: nel controllo in chat, dove i programmi le
+        registrano e la sessione corregge il testo; il registro si legge, e non si scrive a mano; e i comandi che annullano
+        una chiusura e un testo approvato."""
+        return ("Come si lavora: i punti si chiudono nel controllo in chat, che `go.py` prepara e la sessione di Claude Code "
+                "porta un messaggio alla volta, ognuno con il suo ritaglio. La persona dice «sì» o che cosa non va; la sessione "
+                "corregge una copia del testo, `riscrivi.py` mostra il prima e il dopo, e al «sì» il testo nuovo entra. Il "
+                f"registro `_raw/registro{self.suffisso}.csv` lo scrivono i programmi: porta per ogni punto `ok` se il .md è "
+                "giusto, `correggi` se la correzione si applica, `originale` se l'errore è già nel PDF, e chi l'ha deciso. Si "
+                "legge, e non si scrive a mano, né con un foglio di calcolo, che aprendo il file riscrive da sé i numeri e le "
+                "date. Una chiusura sbagliata, dei giudici o di una persona, si annulla con `revisione.py annulla`; un testo "
+                "approvato, con `riscrivi.py annulla`.")
 
     def rapporto_sul_registro(self) -> list[str]:
         """Le righe del rapporto su cio' che registro() ha trovato nel file: gli avvisi del suo modulo - una riga
@@ -5484,6 +8407,10 @@ class Verifica:
             righe += [f"**Correzioni senza il numero della pagina**, che pdf2md non sa dove applicare: {elenco}. Alle loro "
                       "righe del registro manca il numero della pagina del PDF, nella colonna `pagina`.", ""]
             print(f"AVVISO - correzioni senza il numero della pagina: {elenco}", flush=True)
+        if getattr(self, "non_guardate", None):
+            elenco = ", ".join(self.non_guardate[:20])
+            righe += [f"**Pagine di cui non si è potuto guardare il disegno**: se una figura manca, la verifica non lo dice: {elenco}.", ""]
+            print(f"AVVISO - pagine di cui non si e' potuto guardare il disegno: {elenco}", flush=True)
         if avviso_indice:
             # senza il collegamento al rapporto, che letto da qui porterebbe a _raw/_raw/
             # (fuori dalla f-string: una barra rovescia dentro le sue graffe Python l'ammette solo dalla 3.12)
@@ -5506,6 +8433,18 @@ class Verifica:
                  Verifica.come_si_lavora(self), ""]
         return righe
 
+    @staticmethod
+    def chiave_dell_unione(p: dict) -> tuple:
+        """Che cosa due punti con una proposta devono avere uguale per essere lo stesso problema: il blocco e la
+        correzione. Per le due regole fisse, la «ƒ» e lo spazio prima di una virgola o di un punto, anche il posto: due
+        posti con lo stesso tratto sono due posti, e un punto solo correggerebbe il primo, lasciando l'altro al giro
+        dopo."""
+        prop = p["proposta"]
+        chiave = (p["blocco_md"], prop["prima"], prop["dopo"])
+        if p["tipo"] in (Verifica.F_CON_UNCINO, Verifica.SPAZIO_PRIMA_DEL_SEGNO):
+            chiave += (tuple(p.get("posto_md") or ()),)
+        return chiave
+
     def unisci_punti(self):
         """Due punti con la stessa correzione nello stesso blocco sono lo stesso problema visto due volte (per
         esempio "DT=DX": lettere diverse e segno diverso): ne resta uno, con tutte le note, e l'identificativo di ogni
@@ -5523,7 +8462,7 @@ class Verifica:
         for p in self.punti:
             prop = p.get("proposta")
             if prop:
-                gruppi.setdefault((p["blocco_md"], prop["prima"], prop["dopo"]), []).append(p)
+                gruppi.setdefault(Verifica.chiave_dell_unione(p), []).append(p)
         da_soli: set[int] = set()
         for g in gruppi.values():
             if len(g) < 2:
@@ -5536,9 +8475,14 @@ class Verifica:
         punti = []
         for p in self.punti:
             prop = p.get("proposta")
-            chiave = (p["blocco_md"], prop["prima"], prop["dopo"]) if prop and id(p) not in da_soli else None
+            chiave = Verifica.chiave_dell_unione(p) if prop and id(p) not in da_soli else None
             if chiave and chiave in uniti:
                 uniti[chiave]["nota"] += "; " + p["nota"]
+                # il punto unito porta i caratteri di tutti e due, nella stessa pagina
+                s, altro = uniti[chiave].get("segno"), p.get("segno")
+                if altro and p["pagina"] == uniti[chiave]["pagina"]:
+                    s = s or {"caratteri": [], "posto": altro["posto"], "giallo": []}
+                    uniti[chiave]["segno"] = dict(s, caratteri=sorted(set(s["caratteri"]) | set(altro["caratteri"])))
                 continue
             if chiave:
                 uniti[chiave] = p
@@ -5548,7 +8492,11 @@ class Verifica:
             p["id"] = self.id_punto(p)
 
     def scrivi(self):
+        if not riscrivi.e_la_fonte(self.raw, self.suffisso):
+            # il .md com'e' uscito dai programmi: da qui si riconosce una modifica che una persona vi fa prima che il controllo cominci
+            riscrivi._scrivi_accanto(riscrivi.testo_noto(self.raw, self.suffisso), "\n\n".join(self.md) + "\n")
         self.unisci_punti()
+        self.togli_le_superate()
         # punti per le correzioni confermate che pdf2md non ha potuto applicare
         f_esito = self.raw / f"correzioni-esito{self.suffisso}.json"
         if f_esito.exists():
@@ -5648,10 +8596,14 @@ if __name__ == "__main__":
     ap.add_argument("--nome", help="nome del capitolo, come in pdf2md.py")
     ap.add_argument("--riga", type=int, help="per le prove: mostra il confronto del blocco a questa riga del .md")
     ap.add_argument("--aggiorna", action="store_true",
-                    help="dopo la verifica rigenera il .md con le correzioni confermate (pdf2md.py) e verifica di nuovo")
+                    help="dopo la verifica porta nel .md le correzioni confermate (pdf2md.py) e verifica di nuovo")
+    ap.add_argument("--riapri", action="store_true",
+                    help="un documento verificato torna in corso se la verifica ci trova qualcosa da chiedere; senza, resta verificato, e lo stato lo "
+                         "dice accanto. Lo passano gli altri programmi, quando la persona lo chiede o ne cambia qualcosa")
     a = ap.parse_args()
     pdf = a.pdf.resolve()
     v = Verifica(pdf, a.nome)
+    v.riapri = a.riapri
     if a.riga:
         v.solo_riga = a.riga
         v.esegui()
@@ -5664,7 +8616,7 @@ if __name__ == "__main__":
             cmd = [sys.executable, "-I", "-B", str(Path(__file__).resolve().parent / "pdf2md.py"), str(pdf)]
             if a.nome:
                 cmd += ["--pagine", intervalli(v.mappa["pagine"]), "--nome", a.nome]
-            print("Rigenero il .md con le correzioni confermate:", " ".join(cmd), flush=True)
+            print("Porto nel .md le correzioni confermate:", " ".join(cmd), flush=True)
             subprocess.run(cmd, check=True)
             v = Verifica(pdf, a.nome)
             v.esegui()

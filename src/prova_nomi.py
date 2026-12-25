@@ -13,7 +13,9 @@ una riga senza cartella, una cartella con due PDF, una cartella su due righe, e 
 che non nomina una cartella del lavoro. E le prove di proponi su scheda.json, da cui pdf2md prende titolo,
 autori, DOI e nome d'arrivo di index.md: i dati di Crossref di un altro lavoro restano fuori, e una scheda
 che go.py ha gia' scritto resta com'e'.
-nomi.py importa pypdfium2: la prova gli da' un modulo finto, perche' applica non apre il PDF.
+nomi.py importa pypdfium2: la prova gli da' un modulo finto, perche' applica non apre il PDF. E dove la libreria vera c'e',
+che cio' che nomi.py legge del PDF lo lasci libero: go.py lo rinomina subito dopo, e su Windows un file aperto non si sposta.
+Una cartella che un altro programma tiene aperta: se la lascia entro poco la rinomina si fa, se la tiene resta tutto com'era.
 
 Uso:  python -I prova_nomi.py        esce con 1 se una prova non passa
 """
@@ -24,9 +26,13 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
+sys.path.insert(0, str(QUI))
+import persona  # noqa: E402
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 ESITI = []
 
@@ -63,7 +69,7 @@ with tempfile.TemporaryDirectory() as t:
     T = Path(t)
     src, lavoro = T / "src", T / "lavoro"
     src.mkdir()
-    for f in ("nomi.py", "luoghi.py"):
+    for f in ("nomi.py", "luoghi.py", "persona.py", "scritture.py"):
         shutil.copy(QUI / f, src / f)
     doc = lavoro / "AMR.243"
     doc.mkdir(parents=True)
@@ -99,7 +105,7 @@ SELETTIVO = ("import sys" + chr(10) + "from pathlib import Path" + chr(10) + "p 
 def lotto(T):
     src, lavoro = T / "src", T / "lavoro"
     src.mkdir()
-    for f in ("nomi.py", "luoghi.py"):
+    for f in ("nomi.py", "luoghi.py", "persona.py", "scritture.py"):
         shutil.copy(QUI / f, src / f)
     (src / "pdf2md.py").write_text(SELETTIVO, encoding="utf-8")
     for vecchio in ("AMR.1", "AMR.2"):
@@ -133,13 +139,13 @@ with tempfile.TemporaryDirectory() as t:
     (src / "fallisci-bianchi-2020-x").write_text("")
     # la rinomina del PDF della seconda riga non si puo' fare; il PDF si chiama zz.pdf, perche' la cartella
     # rossi-2020-y.pdf venga prima nell'ordine: il programma deve prendere il file, non la cartella
-    (lavoro / "AMR.2" / "AMR.2.pdf").rename(lavoro / "AMR.2" / "zz.pdf")
+    persona.riprova((lavoro / "AMR.2" / "AMR.2.pdf").rename, lavoro / "AMR.2" / "zz.pdf")
     (lavoro / "AMR.2" / "rossi-2020-y.pdf").mkdir()
     r = subprocess.run([sys.executable, "-I", "-B", "-c", GUIDA, str(src), str(lavoro)], capture_output=True, env=env)
     out = (r.stdout + r.stderr).decode("utf-8", "replace")
     esito("un errore di rinomina in una riga dopo non nasconde la rinomina a meta' di una riga prima",
           r.returncode == 1 and "RINOMINE A META'" in out and "AMR.1 -> bianchi-2020-x" in out
-          and "AMR.2 -> rossi-2020-y: la rinomina non si fa" in out,
+          and "AMR.2 -> rossi-2020-y: la cartella ha gia' il nome nuovo, il PDF no" in out,
           "uscita " + str(r.returncode) + "; " + out.strip()[-600:])
 
 # Un refuso nella colonna cartella non prende la cartella di un altro documento
@@ -221,21 +227,52 @@ with tempfile.TemporaryDirectory() as t:
           and (lavoro / "AMR.1" / "AMR.1.pdf").exists() and "Traceback" not in out,
           "uscita " + str(r.returncode) + "; " + out.strip()[-600:])
 
-# Il PDF rinominato e la cartella no: il messaggio dice com'e' rimasta la riga
-GUIDA_CARTELLA = GUIDA.replace("import os, runpy, sys, types", "import os, pathlib, runpy, sys, types" + chr(10)
+# La cartella che un altro programma non lascia rinominare, e il PDF, a cartella gia' rinominata: il messaggio dice com'e' rimasta la riga, e il
+# rilancio la finisce
+GUIDA_TENUTO = GUIDA.replace("import os, runpy, sys, types", "import os, pathlib, runpy, sys, types" + chr(10)
     + "_rinomina = pathlib.Path.rename" + chr(10)
     + "def rinomina(self, d):" + chr(10)
-    + "    if self.is_dir(): raise PermissionError('cartella aperta in un altro programma')" + chr(10)
+    + "    if self.TENUTO(): raise PermissionError('aperto in un altro programma')" + chr(10)
     + "    return _rinomina(self, d)" + chr(10)
     + "pathlib.Path.rename = rinomina")
+for tenuto, detto, resta in (("is_dir", "la rinomina non si fa, e niente e' cambiato", ["AMR.1", "AMR.1.pdf", "_raw", "testo.md"]),
+                             ("is_file", "la cartella ha gia' il nome nuovo, il PDF no", ["bianchi-2020-x", "AMR.1.pdf", "_raw", "_raw/rinomina-da-finire.txt", "testo.md"])):
+    with tempfile.TemporaryDirectory() as t:
+        src, lavoro, env = lotto(Path(t))
+        righe_nomi(lavoro, [("AMR.1", "bianchi-2020-x")])
+        r = subprocess.run([sys.executable, "-I", "-B", "-c", GUIDA_TENUTO.replace("TENUTO", tenuto), str(src), str(lavoro)], capture_output=True, env=env)
+        out, cart = (r.stdout + r.stderr).decode("utf-8", "replace"), lavoro / resta[0]
+        rimasto = sorted(x.relative_to(cart).as_posix() for x in cart.rglob("*"))
+        r2 = subprocess.run([sys.executable, "-I", "-B", "-c", GUIDA, str(src), str(lavoro)], capture_output=True, env=env)
+        nuova = lavoro / "bianchi-2020-x"
+        esito(f"{detto}: il messaggio lo dice, e il rilancio finisce la rinomina",
+              r.returncode == 1 and f"AMR.1 -> bianchi-2020-x: {detto} (PermissionError" in out and "rilanciando nomi.py applica" in out and rimasto == sorted(resta[1:])
+              and r2.returncode == 0 and (nuova / "bianchi-2020-x.pdf").is_file() and (nuova / "rigenerato.txt").exists() and not (lavoro / "AMR.1").exists()
+              and not (nuova / "_raw" / "rinomina-da-finire.txt").exists(), "uscita " + str(r.returncode) + "; " + out.strip()[-600:] + str(rimasto) + r2.stdout.decode("utf-8", "replace")[-300:])
+
+
+# Un altro programma tiene davvero aperta la cartella, con un file suo, per un secondo da quando la rinomina comincia: poi la lascia, e si fa
+def lascia_dopo(tenuto, segno: Path, secondi: float) -> None:
+    fine = time.monotonic() + 60
+    while not segno.exists() and time.monotonic() < fine:
+        time.sleep(0.01)
+    time.sleep(secondi)
+    tenuto.close()
+
+
 with tempfile.TemporaryDirectory() as t:
     src, lavoro, env = lotto(Path(t))
     righe_nomi(lavoro, [("AMR.1", "bianchi-2020-x")])
-    r = subprocess.run([sys.executable, "-I", "-B", "-c", GUIDA_CARTELLA, str(src), str(lavoro)], capture_output=True, env=env)
+    altro = threading.Thread(target=lascia_dopo, args=(open(lavoro / "AMR.1" / "testo.md", "rb"), lavoro / "AMR.1" / "_raw" / "rinomina-da-finire.txt", 1))
+    altro.start()
+    # e il PDF, a cartella rinominata, si rifiuta due volte
+    due_volte = GUIDA_TENUTO.replace("if self.TENUTO():", "if self.is_file() and len(sys.argv.append(1) or sys.argv) < 6:")
+    r = subprocess.run([sys.executable, "-I", "-B", "-c", due_volte, str(src), str(lavoro)], capture_output=True, env=env)
+    altro.join()
     out = (r.stdout + r.stderr).decode("utf-8", "replace")
-    esito("il PDF rinominato e la cartella no: il messaggio dice che il PDF ha gia' il nome nuovo",
-          r.returncode == 1 and "il PDF ha gia' il nome nuovo, la cartella no" in out
-          and (lavoro / "AMR.1" / "bianchi-2020-x.pdf").exists(), "uscita " + str(r.returncode) + "; " + out.strip()[-600:])
+    esito("una cartella che un altro programma tiene aperta per un secondo si rinomina appena la lascia, e la riga e' finita",
+          r.returncode == 0 and (lavoro / "bianchi-2020-x" / "bianchi-2020-x.pdf").is_file() and (lavoro / "bianchi-2020-x" / "rigenerato.txt").exists()
+          and not (lavoro / "AMR.1").exists() and "RINOMINE A META'" not in out, "uscita " + str(r.returncode) + "; " + out.strip()[-600:])
 
 # Il nome nuovo di una riga e' la colonna cartella di un'altra: le rinomine si incrocerebbero, e si ferma nei controlli
 with tempfile.TemporaryDirectory() as t:
@@ -250,8 +287,8 @@ with tempfile.TemporaryDirectory() as t:
 # Una rinomina che cambia le sole maiuscole si fa: su un disco che non le distingue la cartella e' la stessa
 with tempfile.TemporaryDirectory() as t:
     src, lavoro, env = lotto(Path(t))
-    (lavoro / "AMR.2").rename(lavoro / "Rossi-2020-y")
-    (lavoro / "Rossi-2020-y" / "AMR.2.pdf").rename(lavoro / "Rossi-2020-y" / "Rossi-2020-y.pdf")
+    persona.riprova((lavoro / "AMR.2").rename, lavoro / "Rossi-2020-y")
+    persona.riprova((lavoro / "Rossi-2020-y" / "AMR.2.pdf").rename, lavoro / "Rossi-2020-y" / "Rossi-2020-y.pdf")
     righe_nomi(lavoro, [("Rossi-2020-y", "rossi-2020-y")])
     r = subprocess.run([sys.executable, "-I", "-B", "-c", GUIDA, str(src), str(lavoro)], capture_output=True, env=env)
     out = (r.stdout + r.stderr).decode("utf-8", "replace")
@@ -262,8 +299,8 @@ with tempfile.TemporaryDirectory() as t:
 # la colonna cartella scritta con maiuscole diverse da quelle del disco: la cartella si rinomina lo stesso
 with tempfile.TemporaryDirectory() as t:
     src, lavoro, env = lotto(Path(t))
-    (lavoro / "AMR.2").rename(lavoro / "Rossi-2020-y")
-    (lavoro / "Rossi-2020-y" / "AMR.2.pdf").rename(lavoro / "Rossi-2020-y" / "Rossi-2020-y.pdf")
+    persona.riprova((lavoro / "AMR.2").rename, lavoro / "Rossi-2020-y")
+    persona.riprova((lavoro / "Rossi-2020-y" / "AMR.2.pdf").rename, lavoro / "Rossi-2020-y" / "Rossi-2020-y.pdf")
     righe_nomi(lavoro, [("rossi-2020-y" if os.path.normcase("A") == "a" else "Rossi-2020-y", "rossi-2020-y")])
     r = subprocess.run([sys.executable, "-I", "-B", "-c", GUIDA, str(src), str(lavoro)], capture_output=True, env=env)
     out = (r.stdout + r.stderr).decode("utf-8", "replace")
@@ -353,6 +390,13 @@ sys.path.insert(0, sys.argv[1])
 import nomi
 f = Path(sys.argv[2]) / "nomi.csv"
 f.write_text("cartella;nome_proposto" + chr(10) + "AMR.1;rossi-2020-microcanali" + chr(10), encoding="utf-8")
+vera, tentativi = Path.replace, []
+def tenuto(self, d):
+    tentativi.append(1)
+    if len(tentativi) < 3:
+        raise PermissionError("nomi.csv aperto in un altro programma")
+    return vera(self, d)
+Path.replace = tenuto
 nomi.conserva_nomi(f)
 print([g.name[:5] for g in Path(sys.argv[2]).iterdir()], f.exists())
 '''
@@ -360,7 +404,7 @@ with tempfile.TemporaryDirectory() as t:
     r = subprocess.run([sys.executable, "-I", "-B", "-c", GUIDA_CONSERVA, str(QUI), t], capture_output=True)
     out = (r.stdout + r.stderr).decode("utf-8", "replace")
     copie = [g for g in Path(t).glob("nomi-*.csv") if "rossi-2020-microcanali" in g.read_text(encoding="utf-8")]
-    esito("proponi tiene accanto il nomi.csv di prima, con le correzioni", r.returncode == 0 and len(copie) == 1
+    esito("proponi tiene accanto il nomi.csv di prima, con le correzioni, anche se un altro programma lo tiene per un istante", r.returncode == 0 and len(copie) == 1
           and "AVVISO - nomi.csv c'era gia'" in out, out[-300:])
 
 # proponi e scheda.json, da cui pdf2md prende titolo, autori, DOI e nome d'arrivo di index.md, e editore.py il DOI:
@@ -436,6 +480,64 @@ with tempfile.TemporaryDirectory() as t:
           r.returncode == 0 and s["AMR.6"] == SCARTATO, dettaglio)
     esito("proponi: con i dati di Crossref che coincidono, la scheda di go.py tiene il nome d'arrivo del PDF",
           r.returncode == 0 and s["AMR.7"] == DI_GO, dettaglio)
+
+# un DOI con le parentesi: quelle che si chiudono dentro di lui sono sue, quella che lo racchiude no
+GUIDA_DOI = """import json, sys, types
+sys.modules["pypdfium2"] = types.ModuleType("pypdfium2")
+sys.path.insert(0, sys.argv[1])
+import nomi
+print(json.dumps([(nomi.DOI_RE.search(t) or [None, None])[1] for t in json.loads(sys.argv[2])]))
+"""
+TESTI_DOI = {"doi:10.1016/S0017-9310(02)00180-0, 2002": "10.1016/S0017-9310(02)00180-0", "(10.1000/182)": "10.1000/182",
+             "(doi 10.1016/0017-9310(80)90177-5).": "10.1016/0017-9310(80)90177-5", "10.1021/acs.jpcb.7b01234 and": "10.1021/acs.jpcb.7b01234",
+             "10.1002/(SICI)1097-0118(199604)21:4": "10.1002/(SICI)1097-0118(199604)21:4", "nessuno": None}
+r = subprocess.run([sys.executable, "-I", "-B", "-c", GUIDA_DOI, str(QUI), json.dumps(list(TESTI_DOI))], capture_output=True)
+try:
+    avuti = json.loads(r.stdout.decode("utf-8", "replace").strip().splitlines()[-1])
+except (ValueError, IndexError):
+    avuti = None
+esito("un DOI con le parentesi si legge intero, e la parentesi che lo racchiude resta fuori", avuti == list(TESTI_DOI.values()),
+      str(avuti) + r.stderr.decode("utf-8", "replace")[-400:])
+
+# cio' che nomi.py legge del PDF prima che la cartella nasca, con la libreria vera: due pagine, la seconda senza testo
+GUIDA_PDF = """import json, sys
+from pathlib import Path
+try:
+    import pypdfium2.raw
+except ImportError:
+    sys.exit(print("manca"))
+sys.path.insert(0, sys.argv[1])
+import nomi
+pdf = Path(sys.argv[2])
+letto = [nomi.doi_nel_pdf(pdf)[0], *nomi.pagine_senza_testo(pdf)]
+nomi.persona.riprova(pdf.rename, pdf.with_name("altro.pdf"))
+print(json.dumps(letto))
+"""
+
+
+def pdf_di_due_pagine() -> bytes:
+    testo = "BT /F1 12 Tf 72 700 Td (doi 10.1000/182) Tj ET"
+    pagina = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 6 0 R >> >>{} >>"
+    oggetti = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>", pagina.format(" /Contents 5 0 R"), pagina.format(""),
+               f"<< /Length {len(testo)} >>" + chr(10) + "stream" + chr(10) + testo + chr(10) + "endstream", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    out, posti = "%PDF-1.4" + chr(10), []
+    for n, o in enumerate(oggetti, 1):
+        posti.append(len(out))
+        out += f"{n} 0 obj" + chr(10) + o + chr(10) + "endobj" + chr(10)
+    inizio = len(out)
+    out += f"xref{chr(10)}0 {len(oggetti) + 1}{chr(10)}0000000000 65535 f {chr(10)}" + "".join(f"{x:010d} 00000 n {chr(10)}" for x in posti)
+    return (out + f"trailer{chr(10)}<< /Size {len(oggetti) + 1} /Root 1 0 R >>{chr(10)}startxref{chr(10)}{inizio}{chr(10)}%%EOF{chr(10)}").encode("latin-1")
+
+
+with tempfile.TemporaryDirectory() as t:
+    (Path(t) / "uno.pdf").write_bytes(pdf_di_due_pagine())
+    r = subprocess.run([sys.executable, "-I", "-B", "-c", GUIDA_PDF, str(QUI), str(Path(t) / "uno.pdf")], capture_output=True)
+    visto = r.stdout.decode("utf-8", "replace").strip()
+    if visto == "manca":
+        print("nota  la lettura del PDF non si prova: a questo Python manca pypdfium2")
+    else:
+        esito("il DOI e le pagine senza testo si leggono dal PDF, e poi il PDF e' libero: si rinomina subito",
+              r.returncode == 0 and visto == '["10.1000/182", 1, 2]' and (Path(t) / "altro.pdf").is_file(), visto + r.stderr.decode("utf-8", "replace")[-600:])
 
 print(f"PROVE DI NOMI: {sum(ESITI)} su {len(ESITI)} passate")
 sys.exit(0 if all(ESITI) else 1)

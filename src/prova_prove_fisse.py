@@ -12,7 +12,8 @@ che le si dice di non vedere. Non serve MinerU ne' il corpus.
 Che cosa prova: che «fissa» tiene la copia solo se la versione in uso la riproduce, e lancia i programmi su cartelle
 temporanee; il VERDE con lo stesso testo, anche con la data cambiata; il ROSSO per una correzione persa di certo, e il
 DA LEGGERE per una che non si sa se e' persa, anche su righe vicine e su una riga tornata com'era prima della
-correzione; il ROSSO per un punto chiuso da una persona che sparisce, per pdf2md che cade, per una copia ferma
+correzione, e per quella di una regola che un'altra regola ha superato; il ROSSO per un punto chiuso da una persona
+che sparisce, per pdf2md che cade, per una copia ferma
 cambiata a mano, anche con un file in piu', per un rapporto della verifica che non si legge e per un riferimento che
 non si riproduce con i programmi che l'hanno fissato; il DA LEGGERE per una riga cambiata e per un documento non piu'
 verificato, con la riga nel rapporto; «accetta», che rinnova la copia ferma e non accetta un ROSSO, un esito piu'
@@ -60,6 +61,24 @@ if piano.get("rigenera_cade"):
     def rigenera(*a):
         raise RuntimeError("la rigenerazione cade apposta")
     PF.rigenera = rigenera
+if piano.get("tenuti"):
+    # un altro programma tiene aperto cio' che finisce cosi', per tante volte
+    import os
+    vero, volte = os.replace, dict(piano["tenuti"])
+    def replace(da, a):
+        for fine in volte:
+            if str(da).endswith(fine) and volte[fine]:
+                volte[fine] -= 1
+                raise PermissionError(13, "aperto in un altro programma")
+        return vero(da, a)
+    os.replace, PF.persona.ATTESE_SOSTITUZIONE = replace, (0, 0)
+    toglie = PF.shutil.rmtree
+    def rmtree(che, ignore_errors=False, **k):
+        # la copia vecchia ha un file aperto: non si toglie, e chi non se lo aspetta si ferma
+        if str(che).endswith(".vecchia"):
+            return None if ignore_errors else toglie(str(che) + "-aperta")
+        return toglie(che, ignore_errors=ignore_errors, **k)
+    PF.shutil.rmtree = rmtree
 def lancia(programma, pdf, *a, env=None):
     doc = Path(pdf).parent
     with open(piano["log"], "a", encoding="utf-8") as h:
@@ -240,7 +259,8 @@ with tempfile.TemporaryDirectory() as t:
     esito("«fissa» con un registro fuori forma non tiene la copia, e dice che il registro non si legge",
           codice == 2 and "il registro della copia ferma non si legge" in out
           and not (b.prove / "documenti" / "doc" / "_intero").exists(), out)
-    codice, out = b.lancia("fissa", str(doc / "doc.pdf"))
+    # un altro programma tiene per un istante la cartella appena copiata, e il file appena scritto
+    codice, out = b.lancia("fissa", str(doc / "doc.pdf"), tenuti={"-in-corso": 2, ".nuovo": 2})
     rif = json.loads(b.riferimento().read_text(encoding="utf-8")) if b.riferimento().exists() else {}
     copia = b.prove / "documenti" / "doc" / "_intero" / "doc"
     lanci = [json.loads(r) for r in b.log.read_text(encoding="utf-8").splitlines()] if b.log.exists() else []
@@ -251,7 +271,7 @@ with tempfile.TemporaryDirectory() as t:
           and "registro.csv" in rif.get("registri", {}) and rif.get("stato") == STATO, out + str(rif))
     esito("i programmi lanciati lavorano in una cartella temporanea, con un file dei luoghi vuoto, e verifica con "
           "--aggiorna dopo pdf2md",
-          [x["programma"] for x in lanci[-2:]] == ["pdf2md.py", "verifica.py"] and lanci[-1]["args"] == ["--aggiorna"]
+          [x["programma"] for x in lanci[-2:]] == ["pdf2md.py", "verifica.py"] and lanci[-1]["args"] == ["--aggiorna", "--riapri"]
           and all(x["luoghi"] == "{}" and Path(x["lavoro"]) != b.lavoro and not Path(x["lavoro"]).is_relative_to(b.prove)
                   and Path(x["doc"]).is_relative_to(Path(x["lavoro"])) for x in lanci), str(lanci))
     codice, out = b.lancia("fissa", str(doc / "doc.pdf"))
@@ -457,7 +477,11 @@ with tempfile.TemporaryDirectory() as t:
     codice, out = b.lancia("accetta", rosso)
     esito("un esito ROSSO non si accetta, e la ragione e' il ROSSO",
           codice == 3 and "e' ROSSO: un esito ROSSO non si accetta" in out, out)
-    codice, out = b.lancia("accetta", da_accettare)
+    # la cartella rigenerata che non si lascia mettere al suo posto: la copia ferma torna, e «accetta» si rilancia
+    codice, out = b.lancia("accetta", da_accettare, tenuti={".nuova": 9})
+    esito("se la cartella rigenerata non prende il posto della copia ferma, perche' un altro programma la tiene, la copia ferma resta quella di prima",
+          codice == 3 and "aperto in un altro programma" in out and (copia / "testo.md").read_text(encoding="utf-8") == MD, out)
+    codice, out = b.lancia("accetta", da_accettare, tenuti={".nuova": 2, "doc": 2})
     rif = json.loads(b.riferimento().read_text(encoding="utf-8"))
     nuovo_md = MD.replace("Una frase.", "Una frase cambiata.")
     esito("«accetta» mette la cartella rigenerata al posto della copia ferma, e il riferimento prende l'impronta del .md "
@@ -465,7 +489,8 @@ with tempfile.TemporaryDirectory() as t:
           codice == 0 and (copia / "testo.md").read_text(encoding="utf-8") == nuovo_md
           and rif["md_sha256"] == hashlib.sha256(nuovo_md.encode("utf-8")).hexdigest()
           and rif["programmi"] != "un'altra versione" and rif.get("accettato") == da_accettare
-          and not list(copia.parent.glob("doc.*")), out + str(rif))
+          and [x.name for x in copia.parent.glob("doc.*")] == ["doc.vecchia"], out + str(rif))
+    shutil.rmtree(copia.parent / "doc.vecchia")   # e' cio' che fa l'accettazione dopo
     codice, out = b.lancia("accetta", vecchio_esito)
     esito("«accetta» non accetta un esito partito da una copia ferma che un'accettazione dopo ha rinnovato",
           codice == 3 and "non e' piu' quella di oggi" in out
@@ -681,6 +706,31 @@ with tempfile.TemporaryDirectory() as t:
     esito("una copia ferma fissata dopo l'ultimo «fissa-errori», senza voci nell'insieme, si dice: DA LEGGERE",
           codice == 1 and "doc2: la copia ferma non ha voci nell'insieme" in b.rapporto(), out + b.rapporto()[-600:])
 
+# ---- una correzione che non e' piu' fra le applicate: quella di una regola, il cui testo l'ha cambiato un'altra regola, si legge con la
+# riga che cambia; se il suo prima e' tornato nel .md, o se l'hanno decisa una persona, i giudici o la tabella dei simboli, e' persa
+with tempfile.TemporaryDirectory() as t:
+    b = Banco(Path(t))
+    doc = crea_documento(b.lavoro)
+    # il nome della correzione, chi la firma, e la frase a cui toglie lo spazio prima del punto
+    FIRMATE = {"fissa": ("regola fissa: spazio prima di una virgola o di un punto", "Una frase"), "generale": ("Regola generale: segno dopo una formula", "Tre frasi"),
+               "persona": ("Anna Rossi", "hot-wire resta"), "giudici": ("giudici 3/3", "cosi' via"), "simboli": ("tabella dei simboli (Anna Rossi)", "segue la caduta")}
+    (doc / "_raw" / "correzioni.json").write_text(json.dumps({"correzioni": [
+        {"id": k, "prima": f"{frase} .", "dopo": f"{frase}.", "chi": chi} for k, (chi, frase) in FIRMATE.items()]}), encoding="utf-8")
+    (doc / "_raw" / "correzioni-esito.json").write_text(json.dumps({"applicate": [*FIRMATE], "non_applicate": []}), encoding="utf-8")
+    codice, out = b.lancia("fissa", str(doc / "doc.pdf"))
+    b.cambia_programmi()
+    visti = {}
+    for k, adesso in (("fissa", "$^{1}$."), ("generale", "$^{1}$."), ("fissa", " ."), ("generale", " ."), ("persona", "$^{1}$."), ("giudici", "$^{1}$."),
+                      ("simboli", "$^{1}$.")):
+        frase = FIRMATE[k][1]
+        esce, out_ = b.lancia("documenti", md=MD.replace(f"{frase}.", frase + adesso),
+                              raw={"correzioni-esito.json": json.dumps({"applicate": [x for x in FIRMATE if x != k], "non_applicate": []})})
+        visti[k, adesso] = (esce, ultima(out_), f"la correzione del registro {k} non e' piu' fra le applicate" in b.rapporto())
+    esito("una correzione di una regola, fissa o generale, che non e' piu' fra le applicate e il cui prima non c'e' piu' nel .md da' DA LEGGERE, e il "
+          "rapporto la nomina; con il prima che torna nel .md da' ROSSO, e cosi' una di una persona, dei giudici o della tabella dei simboli",
+          codice == 0 and visti == {x: (1, "PROVE FISSE - DA LEGGERE", True) if x in (("fissa", "$^{1}$."), ("generale", "$^{1}$."))
+                                    else (2, "PROVE FISSE - ROSSO", True) for x in visti}, out[-300:] + str(visti))
+
 # ---- la sezione di un libro: si rigenera con --pagine e --nome, e i file di _raw portano il nome della sezione
 with tempfile.TemporaryDirectory() as t:
     b = Banco(Path(t))
@@ -700,7 +750,7 @@ with tempfile.TemporaryDirectory() as t:
     esito("«fissa» di una sezione: la copia nella cartella della sezione, pdf2md con --pagine e --nome, verifica con "
           "--nome e --aggiorna",
           codice == 0 and rif_libro.exists() and [x["args"] for x in lanci] == [["--pagine", "5-7", "--nome", "01-a"],
-                                                                                 ["--nome", "01-a", "--aggiorna"]],
+                                                                                 ["--nome", "01-a", "--aggiorna", "--riapri"]],
           out + str(lanci))
     rif = json.loads(rif_libro.read_text(encoding="utf-8"))
     rif["programmi"] = "un'altra versione"

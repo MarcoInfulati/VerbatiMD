@@ -272,6 +272,88 @@ esito("consegnato due volte, il documento ha gli stessi file con gli stessi byte
 esito("una consegna finita non lascia file a meta'",
       lambda: not any(x.name.endswith(".parziale") for x in fuori.rglob("*")))
 
+# ---- un documento gia' consegnato che non e' piu' verificato, con lo stesso testo: chi riceve tiene cio' che ha, e legge a che punto e'
+c_f = documento("fermo", "# Uno" + NL + "![Fig. 1](figures/p001-fig01.png)" + NL, figure=("p001-fig01.png",), certificato="# Certificato" + NL + "verificato" + NL,
+                altri=(("index.md", "# Indice" + NL + "- verificato" + NL),))
+f_f, _ = consegna.consegna(c_f, T / "fermo" / "_OUT")
+
+
+def con_il_testo_fermo():
+    suoi, consegnato = ("fermo.md", "fermo.pdf", "fermo_file/p001-fig01.png", "note.md"), impronta(f_f / "fermo.md")
+    # ancora com'era: il certificato non ha niente da aggiungere
+    consegna.consegna(c_f, T / "fermo" / "_OUT", True)
+    intatto = consegna.leggi(f_f / "certificato.md")
+    for x in suoi:
+        with open(f_f / x, "ab") as f:
+            f.write(b"di chi legge")
+    com_era = [impronta(f_f / x) for x in suoi]
+    stato(c_f, "testo.md", "in corso (2026-11-30): 2 punti da guardare")
+    scrivi_prova(c_f / "certificato.md", "# Certificato" + NL + "in corso" + NL)
+    scrivi_prova(c_f / "index.md", "# Indice" + NL + "- in corso" + NL)
+    _, avvisi_f = consegna.consegna(c_f, T / "fermo" / "_OUT", True)
+    dicono = [consegna.leggi(f_f / x) for x in ("certificato.md", "index.md", "NON-VERIFICATO.md")]
+    fermi = [impronta(f_f / x) for x in suoi] == com_era and not avvisi_f and all("in corso" in x for x in dicono)
+    # il certificato risponde del testo consegnato, e non di quello che chi legge ne ha fatto; anche se il suo di prima non c'e' piu'
+    (f_f / "certificato.md").unlink()
+    consegna.consegna(c_f, T / "fermo" / "_OUT", True)
+    senza = consegna.leggi(f_f / "certificato.md")
+    detto = consegnato in intatto and "non lo riguarda" not in intatto and all(consegnato in x and com_era[0] not in x and "non lo riguarda" in x for x in (dicono[0], senza))
+    (f_f / "fermo.md").unlink()
+    consegna.consegna(c_f, T / "fermo" / "_OUT", True)
+    di_nuovo = consegna.leggi(f_f / "certificato.md")
+    return fermi and detto and "di chi legge" not in consegna.leggi(f_f / "fermo.md") and consegnato in di_nuovo and "non lo riguarda" not in di_nuovo
+
+
+esito("con il testo fermo la consegna non tocca il testo, il PDF, le figure e i file di chi riceve, e riscrive il certificato, l'indice e NON-VERIFICATO.md; il certificato porta "
+      "l'impronta del testo consegnato, e dice se il file e' cambiato; se il testo manca consegna tutto", con_il_testo_fermo)
+
+# ---- una consegna che si ferma lascia insieme il testo e il certificato di prima, e uno che e' gia' quello non si tocca
+c_i = documento("insieme", "# Uno" + NL + "![Fig. 1](figures/p001-fig01.png)" + NL, figure=("p001-fig01.png",), certificato="# Certificato" + NL + "verificato" + NL)
+f_i, _ = consegna.consegna(c_i, T / "insieme" / "_OUT")
+
+
+def che_si_ferma():
+    vera, quali, esiti_ = consegna.persona.sostituisci_file, ("insieme.md", "certificato.md", "insieme.pdf", "insieme_file/p001-fig01.png"), []
+    scrivi_prova(c_i / "testo.md", "# Uno, corretto" + NL + "![Fig. 1](figures/p001-fig01.png)" + NL)
+    scrivi_prova(c_i / "certificato.md", "# Certificato" + NL + "verificato, del testo corretto" + NL)
+    prima = [impronta(f_i / x) for x in quali]
+    toccati = []
+
+    def tenuto(quale):
+        def sostituisci(tmp, f, *a):
+            toccati.append(f.name)
+            if f.name == quale:
+                tmp.unlink()
+                raise PermissionError(13, "tenuto aperto", str(f))
+            return vera(tmp, f, *a)
+        return sostituisci
+    for quale in ("insieme.md", "certificato.md", "insieme.pdf"):
+        consegna.persona.sostituisci_file = tenuto(quale)
+        try:
+            consegna.consegna(c_i, T / "insieme" / "_OUT")
+            esiti_.append("scritta")
+        except PermissionError:
+            esiti_.append([impronta(f_i / x) for x in quali] == prima)
+        finally:
+            consegna.persona.sostituisci_file = vera
+    dopo = consegna.leggi(f_i / "certificato.md")
+    return esiti_ == [True, True, "scritta"] and not {"insieme.pdf", "p001-fig01.png"} & set(toccati) and "corretto" in consegna.leggi(f_i / "insieme.md") and "del testo corretto" in dopo and impronta(f_i / "insieme.md") in dopo
+
+
+esito("se il testo o il certificato consegnati non si lasciano scrivere restano quelli di prima tutti e due; il PDF e le figure, che sono gia' quelli, non si riscrivono, e tenerli aperti non ferma niente", che_si_ferma)
+
+
+def scritto_dalla_consegna():
+    """Con il testo fermo, un file che e' cio' che la consegna scrive dal testo di lavoro l'ha scritto lei, anche se il certificato che ha accanto parla d'altro."""
+    scrivi_prova(c_i / "testo.md", "# Uno, corretto ancora" + NL)
+    scrivi_prova(f_i / "insieme.md", consegna.testo_per_la_consegna(consegna.leggi(c_i / "testo.md"), "insieme")[0])
+    consegna.consegna(c_i, T / "insieme" / "_OUT", True)
+    dopo = consegna.leggi(f_i / "certificato.md")
+    return impronta(f_i / "insieme.md") in dopo and "non lo riguarda" not in dopo
+
+
+esito("con il testo fermo, un testo consegnato che e' quello di lavoro non si dice cambiato da altri", scritto_dalla_consegna)
+
 # ---- la consegna non finisce dentro i documenti, dove cancellerebbe il lavoro
 c7 = documento("dentro", "# Dentro" + NL, stati={}, altri=[("index-righe-tolte.txt", "roba di lavoro" + NL)])
 errore_dentro = prendi_errore(c7, c7.parent)
@@ -374,10 +456,10 @@ cert16 = {
 }
 esito("cio' che il paragrafo afferma del certificato e' cio' che il certificato perde: una riga o una voce che "
       "portava solo un rapporto in _raw, o un ritaglio fra parentesi tonde, se ne va; una cella perde il solo "
-      "collegamento; un collegamento a una figura scritto senza parentesi, e una riga senza collegamenti, restano",
+      "collegamento; di un collegamento a una figura scritto senza parentesi resta il testo, e una riga senza collegamenti resta",
       lambda: cert16 == {"rapporto in _raw, voce": "", "rapporto in _raw, riga": "",
                          "ritaglio fra parentesi": "", "formula fra parentesi in una cella": "| a | vedi |",
-                         "figura senza parentesi": "- **Figura:** [f](figures/a.png)",
+                         "figura senza parentesi": "- **Figura:** f",
                          "riga che non porta collegamenti": "- **Stato:** verificato, 0 aperti"},
       lambda: repr(cert16))
 
@@ -428,9 +510,22 @@ esito("nel certificato consegnato ogni riga che resta e' quella di lavoro senza 
       lambda: all(u == consegna.senza_i_collegamenti_al_lavoro(r) if u else
                   consegna.etichetta_sola(consegna.senza_i_collegamenti_al_lavoro(r), r)
                   for r, u in zip(righe18, uscite18))
-      and uscite18 == ["- **Stato:** verificato, giudici 3/3", "| a | vedi |", "", "", "- **Figura:** [f](figures/a.png)",
+      and uscite18 == ["- **Stato:** verificato, giudici 3/3", "| a | vedi |", "", "", "- **Figura:** f",
                        "", "- **Stato:** verificato, 0 aperti"],
       lambda: repr(uscite18))
+
+# ---- il testo di una decisione puo' portare il collegamento al ritaglio di una formula, o l'immagine di una figura: in consegna non
+# portano a niente, e ne resta il testo
+riga24 = ("| pagina 4 | [image from the original PDF](formulas/p004-eq02.png) | [(8): image from the original PDF](formulas/p004-eq02.png) ¶ "
+          "![Figure 3](figures/p004-fig01.png) | Ada Neri | [doi](https://a.example/b) `[x](formulas/y.png)` |")
+c24 = documento("cert-formula", "$$x = 1$$" + NL + NL + "[(8): image from the original PDF](formulas/p004-eq02.png)" + NL,
+                formule=("p004-eq02.png",), certificato="# Certificato" + NL + NL + riga24 + NL)
+f24, avvisi24 = consegna.consegna(c24, T / "cert-formula" / "_OUT")
+cert24 = consegna.leggi(f24 / "certificato.md")
+esito("un ritaglio e una figura nominati nel testo di una decisione escono dal certificato consegnato con il solo indirizzo, e il testo "
+      "resta: nessun collegamento morto, e nessun avviso; un indirizzo di rete e il codice fra apici inversi restano com'erano",
+      avvisi24 == [] and "| pagina 4 | image from the original PDF | (8): image from the original PDF ¶ Figure 3 | Ada Neri | "
+      "[doi](https://a.example/b) `[x](formulas/y.png)` |" in cert24, lambda: cert24 + str(avvisi24))
 
 # ---- un collegamento rotto si cerca dove chi legge lo vede: non nel codice fra apici inversi, e con il percorso
 # decodificato
@@ -456,8 +551,22 @@ esito("un testo che la verifica non dichiara verificato esce con NON-VERIFICATO.
       and "- `aperto.md`: in corso (2026-12-13): 19 punti da guardare" in segno20 and "index.md" not in segno20
       and avvisi20 == [], lambda: segno20 + str(avvisi20))
 stato(c20, "testo.md", VERIFICATO)
-f20b, avvisi20b = consegna.consegna(c20, T / "aperto" / "_OUT")
-esito("quando il testo e' verificato il segno esce dalla consegna, che l'aveva scritto, e non resta un file di troppo",
+# chi riceve ha il segno aperto ancora per un istante
+togli_vero, rifiuti20 = Path.unlink, [1, 1]
+
+
+def togli_tenuto(self, *a, **k):
+    if self.name == SEGNO and rifiuti20 and rifiuti20.pop():
+        raise PermissionError(13, "aperto in un altro programma")
+    return togli_vero(self, *a, **k)
+
+
+Path.unlink = togli_tenuto
+try:
+    f20b, avvisi20b = consegna.consegna(c20, T / "aperto" / "_OUT")
+finally:
+    Path.unlink = togli_vero
+esito("quando il testo e' verificato il segno esce dalla consegna, che l'aveva scritto, anche se un altro programma lo tiene per un istante, e non resta un file di troppo",
       not (f20b / SEGNO).exists() and avvisi20b == []
       and sorted(x.name for x in f20b.iterdir()) == ["aperto.md", "aperto.pdf", "index.md"],
       lambda: str(sorted(x.name for x in f20b.iterdir())) + str(avvisi20b))
@@ -474,6 +583,18 @@ f22, _ = consegna.consegna(c22, T / "libro-a-meta" / "_OUT")
 segno22 = consegna.leggi(f22 / SEGNO) if (f22 / SEGNO).is_file() else ""
 esito("di un libro il segno nomina le sole sezioni non verificate",
       "- `02-due.md`: in corso: 4 punti da guardare" in segno22 and "01-uno.md" not in segno22, lambda: segno22)
+
+# la riga dello stato, come la verifica la scrive, porta il collegamento al rapporto in _raw: in consegna _raw non c'e',
+# e NON-VERIFICATO.md lo porta senza, con il resto della riga com'e'
+c23 = documento("con-rapporto", "# Con rapporto" + NL,
+                stati={"testo.md": "in corso (2026-12-21): 3 punti da guardare ([rapporto](_raw/verifica.md))"})
+f23, avvisi23 = consegna.consegna(c23, T / "con-rapporto" / "_OUT")
+segno23 = consegna.leggi(f23 / SEGNO) if (f23 / SEGNO).is_file() else ""
+esito("in NON-VERIFICATO.md la riga dello stato esce senza il collegamento al rapporto in _raw, che in consegna non "
+      "porta a niente, e senza le parentesi che lo portavano; il resto della riga resta",
+      "- `con-rapporto.md`: in corso (2026-12-21): 3 punti da guardare" + NL in segno23
+      and "_raw" not in segno23 and "](" not in segno23 and "()" not in segno23 and avvisi23 == [],
+      lambda: segno23 + str(avvisi23))
 
 print(f"PROVE DELLA CONSEGNA: {sum(ESITI)} su {len(ESITI)} passate", flush=True)
 TEMP.cleanup()

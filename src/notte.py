@@ -42,6 +42,7 @@ from pathlib import Path
 QUI = Path(__file__).resolve().parent
 PYTHON = sys.executable
 sys.path.insert(0, str(QUI))
+import persona  # noqa: E402
 from luoghi import AMBIENTE_MINERU as AMBIENTE, LAVORO  # noqa: E402
 
 
@@ -209,7 +210,7 @@ def capitoli_da_indice(pdf: Path) -> dict[str, str]:
 def stato(cartella: Path, nome: str | None) -> dict:
     f = cartella / "_raw" / f"stato-verifica{'-' + nome if nome else ''}.json"
     s = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
-    # il riepilogo legge campione come oggetto con quattro conteggi, riga come testo, e calcola il limite
+    # il riepilogo legge campione e rilettura come oggetti con i loro conteggi, riga come testo, e calcola il limite
     # dell'errore sui conteggi: uno stato che non ha questa forma e' uno stato rotto, e chi lo chiama lo
     # mette fra gli errori invece di fermarsi a meta' del riepilogo
     if not forma_dello_stato(s):
@@ -218,19 +219,39 @@ def stato(cartella: Path, nome: str | None) -> dict:
 
 
 def forma_dello_stato(s) -> bool:
+    """Se uno stato ha la forma che verifica.py scrive. La guardano la notte e il mattino, perche' lo stesso file non sia buono per
+    l'uno e rotto per l'altro."""
     if not isinstance(s, dict) or not isinstance(s.get("riga", ""), str):
         return False
-    c = s.get("campione", {})
-    if not isinstance(c, dict):
+    c, r = s.get("campione", {}), s.get("rilettura", {})
+    if not isinstance(c, dict) or not isinstance(r, dict):
         return False
-    conti = [c.get(k, 0) for k in ("rivisti", "errori", "estratti", "corretti", "giudici_rivisti", "giudici_errori",
-                                    "giudici_estratti", "giudici_corretti")]
+    conti = [c.get(p + k, 0) for p in ("", "giudici_") for k in ("estratti", "rivisti", "errori", "corretti", "corretti_dalla_persona",
+                                                                "dall_assistente")] + [r.get(k, 0) for k in ("paragrafi", "letti", "da_chiedere")]
     if not all(isinstance(x, int) and not isinstance(x, bool) and x >= 0 for x in conti):
         return False
     # gli errori e i corretti sono voci riviste: insieme non possono superarle, in ciascuna delle due parti del
-    # campione, gli elementi confermati e le chiusure dei giudici
-    return (c.get("errori", 0) + c.get("corretti", 0) <= c.get("rivisti", 0)
-            and c.get("giudici_errori", 0) + c.get("giudici_corretti", 0) <= c.get("giudici_rivisti", 0))
+    # campione, gli elementi confermati e le chiusure dei giudici; e cosi' le voci guardate dall'assistente
+    return all(errori_trovati(c, p) <= c.get(p + "rivisti", 0) and c.get(p + "dall_assistente", 0) <= c.get(p + "rivisti", 0)
+               for p in ("", "giudici_"))
+
+
+def errori_trovati(c: dict, parte: str = "") -> int:
+    """Gli errori che il campione ha trovato, in una delle sue due parti: quelli ancora da correggere, quelli corretti con una regola
+    generale e quelli corretti dalla persona. Un errore corretto dopo era sfuggito a tutte le letture come gli altri."""
+    return sum(c.get(parte + k, 0) for k in ("errori", "corretti", "corretti_dalla_persona"))
+
+
+def resta_della_rilettura(s: dict) -> tuple[int, int]:
+    """Quante correzioni della rilettura aspettano la persona, e a quanti paragrafi manca una lettura sulle pagine. Niente, di un
+    documento verificato; e un documento con un campione che nessuno ha cominciato a rileggere si chiude con quello."""
+    r = s.get("rilettura") or {}
+    letti, da_chiedere = r.get("letti", 0), r.get("da_chiedere", 0)
+    if s.get("riga", "").startswith("verificato"):
+        return 0, 0
+    if not letti and not da_chiedere and not r.get("aspettano_l_altro") and (s.get("campione") or {}).get("estratti"):
+        return 0, 0
+    return da_chiedere, max(0, r.get("paragrafi", 0) - letti - da_chiedere)
 
 
 def notte(lavoro: Path, solo: str | None = None):
@@ -259,11 +280,12 @@ def notte(lavoro: Path, solo: str | None = None):
             # rinomina invece di copiare, cosi' un fallimento non lascia un doppione
             try:
                 cartella.mkdir()
-                pdf.rename(cartella / pdf.name)
+                persona.riprova(pdf.rename, cartella / pdf.name)
             except OSError as e:
                 errori.append(f"`{pdf.name}`: non si mette nella sua cartella ({type(e).__name__}), resta dov'e'")
+                # una cartella vuota che resta terrebbe fuori il PDF anche la notte dopo
                 try:
-                    cartella.rmdir()
+                    persona.riprova(cartella.rmdir)
                 except OSError:
                     pass
                 continue
@@ -332,21 +354,23 @@ def notte(lavoro: Path, solo: str | None = None):
         out += ["## Errori", ""] + [f"- {e}" for e in errori] + [""]
     out += ["## Documenti", "", "| Documento | Passi fatti stanotte | Punti da guardare | Simboli da confermare | Campione | Stato |",
             "|---|---|---|---|---|---|"]
-    tot_rivisti = tot_errori = tot_corretti = 0
+    tot_rivisti = tot_errori = tot_corretti = tot_persona = tot_assistente = g_assistente = 0
     # le chiusure dei giudici del campione si contano a parte: la stima dell'errore che sfugge a tutte le letture si
     # fa sui soli elementi confermati, e le chiusure dei giudici hanno la loro
-    g_estratti = g_rivisti = g_errori = g_corretti = 0
+    g_estratti = g_rivisti = g_errori = g_corretti = g_persona = 0
     for etich, passi, s in righe_doc:
         c = s.get("campione", {})
         tot_rivisti += c.get("rivisti", 0)
-        # un errore del campione corretto poi con una regola generale e' sfuggito a tutte le letture come gli altri:
-        # conta nella stima dell'errore che sfugge, come la riga dello stato lo conta fra gli errori trovati
-        tot_errori += c.get("errori", 0) + c.get("corretti", 0)
+        tot_assistente += c.get("dall_assistente", 0)
+        g_assistente += c.get("giudici_dall_assistente", 0)
+        tot_errori += errori_trovati(c)
         tot_corretti += c.get("corretti", 0)
+        tot_persona += c.get("corretti_dalla_persona", 0)
         g_estratti += c.get("giudici_estratti", 0)
         g_rivisti += c.get("giudici_rivisti", 0)
-        g_errori += c.get("giudici_errori", 0) + c.get("giudici_corretti", 0)
+        g_errori += errori_trovati(c, "giudici_")
         g_corretti += c.get("giudici_corretti", 0)
+        g_persona += c.get("giudici_corretti_dalla_persona", 0)
         giudici = f" · giudici {c.get('giudici_rivisti', 0)} / {c['giudici_estratti']}" if c.get("giudici_estratti") else ""
         st = "verificato" if s.get("riga", "").startswith("verificato") else ("in corso" if s else "—")
         out.append(f"| {cella(etich)} | {cella(passi)} | {s.get('punti_aperti', '—')} | {s.get('simboli_da_confermare', '—')} | "
@@ -354,15 +378,17 @@ def notte(lavoro: Path, solo: str | None = None):
     out += ["", "## Campione di controllo " + (f"della sola cartella {solo}" if solo is not None else "su tutto l'archivio"), ""]
     if tot_rivisti:
         lim = limite_superiore(tot_errori, tot_rivisti)
-        out.append(f"Elementi confermati rivisti da una persona: {tot_rivisti}; errori trovati: {tot_errori}"
-                   + (f" (di cui {tot_corretti} corretti poi con una regola generale)" if tot_corretti else "") + ". "
+        out.append(f"Elementi confermati rivisti{'' if tot_assistente else ' da una persona'}: {tot_rivisti}"
+                   f"{persona.chi_ha_guardato(tot_rivisti, tot_assistente)}; errori trovati: {tot_errori}"
+                   + corretti_poi(tot_corretti, tot_persona) + ". "
                    f"Con una sicurezza del 95%, l'errore che sfugge a tutte le letture è sotto il {100 * lim:.2f}%.")
     else:
         out.append("Nessun elemento del campione è ancora stato rivisto: la stima dell'errore residuo non è disponibile.")
     if g_rivisti:
         lim = limite_superiore(g_errori, g_rivisti)
-        out.append(f"Chiusure dei giudici del campione riviste da una persona: {g_rivisti} di {g_estratti}; errori trovati: "
-                   f"{g_errori}" + (f" (di cui {g_corretti} corretti poi con una regola generale)" if g_corretti else "")
+        out.append(f"Chiusure dei giudici del campione riviste{'' if g_assistente else ' da una persona'}: {g_rivisti} di "
+                   f"{g_estratti}{persona.chi_ha_guardato(g_rivisti, g_assistente)}; errori trovati: "
+                   f"{g_errori}" + corretti_poi(g_corretti, g_persona)
                    + f". Con una sicurezza del 95%, l'errore delle chiusure dei giudici è sotto il {100 * lim:.2f}%.")
     elif g_estratti:
         out.append(f"Nessuna delle {g_estratti} chiusure dei giudici del campione è ancora stata rivista: la stima del "
@@ -380,6 +406,12 @@ def notte(lavoro: Path, solo: str | None = None):
     print("\n".join(out))
     if solo_manca:
         sys.exit(1)
+
+
+def corretti_poi(con_una_regola: int, dalla_persona: int) -> str:
+    """Quanti degli errori trovati nel campione sono gia' corretti, e come; niente se nessuno lo e'."""
+    detti = [f"{n} corretti poi {come}" for n, come in ((con_una_regola, "con una regola generale"), (dalla_persona, "dalla persona")) if n]
+    return f" (di cui {', '.join(detti)})" if detti else ""
 
 
 def cella(testo: str) -> str:

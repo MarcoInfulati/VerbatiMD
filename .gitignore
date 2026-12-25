@@ -19,6 +19,8 @@
 /_OUT/
 # I luoghi di una macchina, che chi usa dichiara accanto ai programmi: fatti della postazione.
 /src/luoghi.json
+# I modelli che chi usa ha scelto per leggere le pagine, che go.py modelli scrive accanto ai programmi.
+/src/modelli.json
 # I permessi della sessione di Claude Code, che go.py permessi scrive con il Python di chi installa:
 # fatti della postazione.
 /.claude/settings.local.json

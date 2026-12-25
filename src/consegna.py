@@ -25,7 +25,8 @@ nome che il testo prende qui. Dentro un recinto di codice non si cambia niente: 
 cambiarlo sarebbe cambiare quello che il documento dice. Il resto del testo non si tocca, carattere per
 carattere, fini riga comprese: la consegna non e' un'altra conversione.
 
-Il certificato. Esce com'era, perche' e' la prova di cio' che la verifica ha deciso, e sotto prende il
+Il certificato. Esce com'era, perche' e' la prova di cio' che la verifica ha deciso, salvo i collegamenti a
+cio' che resta nel lavoro, che a chi riceve non aprirebbero niente; e sotto prende il
 paragrafo «La consegna», che dice il nome e l'impronta del testo consegnato: il certificato che
 certificato.py scrive nomina il testo di lavoro, e il testo consegnato ha i collegamenti riscritti, quindi
 un'altra impronta. Senza quel paragrafo chi riceve non puo' verificare niente di cio' che ha in mano.
@@ -34,7 +35,9 @@ Il certificato esce anche quando restano punti aperti, perche' il certificato st
 Un testo non verificato. Si consegna lo stesso, perche' chi riceve possa leggere il lavoro com'e', ma la
 consegna lo dice dove chi riceve guarda: accanto al testo esce NON-VERIFICATO.md, con ogni testo che la
 verifica non dichiara verificato e la riga del suo stato, e chi lancia la consegna lo legge nella riga che
-la annuncia. Un testo di cui la verifica non ha scritto uno stato non e' verificato: nessuno l'ha detto.
+la annuncia. La riga dello stato vi entra senza il collegamento al rapporto in _raw, che la consegna non
+porta: come nel certificato, se ne va il collegamento, fra parentesi tonde con le parentesi, e il resto resta.
+Un testo di cui la verifica non ha scritto uno stato non e' verificato: nessuno l'ha detto.
 Senza quel file una cartella con il testo e il PDF sembrerebbe pronta, e il certificato che manca non lo
 nota nessuno. Il file lo scrive e lo nomina la consegna, e lo toglie lei quando ogni testo e' verificato.
 
@@ -62,6 +65,7 @@ from urllib.parse import unquote
 QUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(QUI))
 import persona  # noqa: E402
+import riscrivi  # noqa: E402
 from luoghi import USCITA  # noqa: E402
 
 # un collegamento Markdown a un file di una delle cartelle che restano nel lavoro; il gruppo 1 dice se
@@ -69,8 +73,8 @@ from luoghi import USCITA  # noqa: E402
 RITAGLIO = re.compile(r"(!?)\[([^\]\n]*)\]\((figures|formulas|tables|_raw)/([^)\s]+)\)")
 # lo stesso collegamento scritto fra parentesi tonde, come index.md scrive il rapporto della verifica:
 # togliendo il solo collegamento resterebbe una coppia di parentesi vuota. Nel certificato se ne va anche
-# quello a una figura, che vi sta come prova; nel testo una figura si mostra, e il suo collegamento si
-# riscrive verso la cartella delle figure invece di uscire
+# quello a una figura; nel testo una figura si mostra, e il suo collegamento si riscrive verso la cartella
+# delle figure invece di uscire
 FRA_PARENTESI = re.compile(r" ?\(\[[^\]\n]*\]\((?:figures|formulas|tables|_raw)/[^)\s]+\)\)")
 FRA_PARENTESI_NEL_TESTO = re.compile(r" ?\(\[[^\]\n]*\]\((?:formulas|tables|_raw)/[^)\s]+\)\)")
 # un collegamento a un file, non a un indirizzo e non a un pezzo della pagina
@@ -82,6 +86,9 @@ CODICE_IN_LINEA = re.compile(r"(`+)(?!`).*?(?<!`)\1(?!`)")
 VOCE = re.compile(r"^\s*[-*+]\s+(.*)$")
 # un collegamento a _raw, la cartella dei rapporti della verifica, che resta nel lavoro
 AL_LAVORO = re.compile(r"(!?)\[([^\]\n]*)\]\(_raw/([^)\s]+)\)")
+# nel certificato, un collegamento a un ritaglio o a una figura: il gruppo 2 e' il testo, che resta. Il gruppo 1
+# dice il codice fra apici inversi, dove non e' un collegamento e non si tocca
+CITATO_O_RITAGLIO = re.compile(CODICE_IN_LINEA.pattern + r"|!?\[([^\]\n]*)\]\((?:figures|formulas|tables)/[^)\s]+\)")
 # il collegamento che index.md porta al testo del documento
 AL_TESTO = re.compile(r"\]\(testo\.md\)")
 # una riga che apre o chiude un recinto di codice: tre o piu' apici inversi, o tre o piu' tilde,
@@ -127,9 +134,12 @@ def righe_e_recinto(testo: str) -> tuple[list[tuple[str, bool]], str]:
 
 
 def senza_i_collegamenti_al_lavoro(riga: str) -> str:
-    """La riga senza i collegamenti alle cartelle che restano nel lavoro, dove togliere il solo collegamento
-    lascerebbe una coppia di parentesi vuota."""
-    return AL_LAVORO.sub("", FRA_PARENTESI.sub("", riga))
+    """La riga del certificato, o dello stato, senza i collegamenti alle cartelle che restano nel lavoro. Escono interi
+    quelli fra parentesi tonde, dove togliere il solo collegamento lascerebbe una coppia di parentesi vuota, e
+    quelli ai rapporti in _raw; di un ritaglio o di una figura, che stanno dentro il testo di una decisione, esce
+    il solo indirizzo, e il testo resta."""
+    return CITATO_O_RITAGLIO.sub(lambda m: m.group(0) if m.group(1) else m.group(2),
+                                 AL_LAVORO.sub("", FRA_PARENTESI.sub("", riga)))
 
 
 def etichetta_sola(tolta: str, riga: str) -> bool:
@@ -202,11 +212,10 @@ def fini_riga(testo: str) -> str:
 
 
 def certificato_per_la_consegna(testo: str) -> str:
-    """Il certificato come esce: se ne vanno i collegamenti a _raw, la cartella dei rapporti della verifica,
-    e, dove sta fra parentesi tonde, quello al ritaglio di una figura, di una formula o di una tabella, perche'
-    in consegna non porta a niente; e con loro la riga, o la voce di elenco, che non portava altro e resterebbe
-    vuota. Un collegamento a una figura scritto senza le parentesi resta, perche' il certificato e' la prova di
-    cio' che la verifica ha deciso e la sua riga non si riscrive; la consegna lo dice fra i collegamenti rotti.
+    """Il certificato come esce: senza i collegamenti a cio' che resta nel lavoro, perche' in consegna non
+    porterebbero a niente - i rapporti della verifica in _raw, i ritagli e le figure
+    (senza_i_collegamenti_al_lavoro) -, e senza la riga, o la voce di elenco, che non portava altro e resterebbe
+    vuota. Il resto e' la prova di cio' che la verifica ha deciso, e non si riscrive.
     Dentro un recinto di codice non si cambia niente, come nel testo: la' il contenuto e' citato."""
     righe = []
     for riga, citata in righe_e_recinto(testo)[0]:
@@ -266,6 +275,17 @@ def il_pdf(cartella: Path) -> Path:
     return pdf[0]
 
 
+def impronta_del_consegnato(cert: Path, md: Path, nome: str, adesso: str) -> str:
+    """L'impronta del testo che la consegna ha scritto, da md. adesso e' quella del file che c'e': se e' cio' che la consegna scrive dal testo di lavoro l'ha scritto lei, anche se il
+    certificato che ha accanto parla d'altro. Se no la dice il certificato che sta nella consegna, cert, e se li' non c'e' il testo rifatto."""
+    rifatto = hashlib.sha256(testo_per_la_consegna(leggi(md), nome)[0].encode("utf-8")).hexdigest()
+    try:
+        detta = re.search(r"\*\*Testo consegnato:\*\* `[^`]*`, SHA-256 dei byte del file `([0-9a-f]{64})`", leggi(cert))
+    except (OSError, ValueError):
+        detta = None
+    return rifatto if adesso == rifatto or not detta else detta.group(1)
+
+
 def leggi(f: Path) -> str:
     """Il testo di un file, senza tradurre le fini riga: ogni riga tiene la sua (Path.read_text non lo sa
     fare prima di Python 3.13, e il Python di MinerU puo' essere piu' vecchio)."""
@@ -273,27 +293,24 @@ def leggi(f: Path) -> str:
         return apri.read()
 
 
-def scrivi(f: Path, testo: str) -> None:
-    """Accanto e poi al suo posto: chi riceve non deve mai trovare un file a meta'. Le fini riga non si
-    traducono: ogni riga tiene la sua."""
-    tmp = f.with_name(f.name + ".parziale")
-    with open(tmp, "w", encoding="utf-8", newline="") as apri:
-        apri.write(testo)
-    persona.sostituisci_file(tmp, f)
-
-
 def copia(da: Path, a: Path) -> None:
+    """Accanto e poi al suo posto: chi riceve non deve mai trovare un file a meta'. Un file che e' gia' quello non si tocca, perche' chi riceve puo' tenerlo aperto, e il PDF non cambia mai."""
+    if a.is_file() and a.stat().st_size == da.stat().st_size and impronta_dei_byte(a) == impronta_dei_byte(da):
+        return
     tmp = a.with_name(a.name + ".parziale")
     shutil.copy2(da, tmp)
     persona.sostituisci_file(tmp, a)
 
 
-def consegna(cartella: Path, uscita: Path | None = None) -> tuple[Path, list[str]]:
+def consegna(cartella: Path, uscita: Path | None = None, testo_fermo: bool = False) -> tuple[Path, list[str]]:
     """Scrive la consegna di un documento. Restituisce la cartella scritta e gli avvisi: un collegamento a
     una figura che in figures/ non c'e' e' un avviso, perche' in consegna quel collegamento sarebbe rotto,
     e la verifica lo apre come un punto. La cartella di lavoro non si tocca: si legge e si copia, e si
     rifiuta una consegna che le finirebbe dentro, perche' la consegna cancella cio' che non vale piu' e
-    cancellerebbe il lavoro."""
+    cancellerebbe il lavoro. Con testo_fermo il documento era gia' consegnato e il suo testo e' lo stesso: cio' che chi riceve ha gia' -
+    il testo, il PDF, le figure - resta com'e', e si riscrive il resto, che dice a che punto e' la verifica; il certificato porta l'impronta del testo
+    consegnato allora, e se il file e' cambiato lo dice. Prima si scrive cio' che puo' fermarsi senza danno, le figure e il PDF; poi il testo e il suo certificato, insieme o
+    nessuno: una consegna che si ferma lascia quelli di prima tutti e due, e il certificato non parla mai di un testo che non ha accanto."""
     cartella = Path(cartella).resolve()
     if not cartella.is_dir():
         raise ValueError(f"la cartella del documento {cartella} non c'è")
@@ -311,6 +328,9 @@ def consegna(cartella: Path, uscita: Path | None = None) -> tuple[Path, list[str
     detti: set[str] = set()  # i percorsi che un avviso ha gia' nominato: non si dicono due volte
     certificati = []
     aperti = []
+    testi: dict[Path, bytes] = {}   # cio' che si scrive alla fine, tutto insieme
+    testo_fermo = testo_fermo and all((fuori / nome_consegnato(md, nome)).is_file() for md in md_della_cartella(cartella)
+                                      if md.name != INDICE and not e_un_certificato(md))
     for md in md_della_cartella(cartella):
         if e_un_certificato(md):
             certificati.append(md)
@@ -318,7 +338,10 @@ def consegna(cartella: Path, uscita: Path | None = None) -> tuple[Path, list[str
         if md.name != INDICE:
             detto = stato_del_testo(cartella, md)
             if detto is not None:
-                aperti.append(f"- `{nome_consegnato(md, nome)}`: {detto}")
+                # la riga dello stato porta il collegamento al rapporto in _raw, che in consegna non c'e'
+                aperti.append(f"- `{nome_consegnato(md, nome)}`: {senza_i_collegamenti_al_lavoro(detto).strip()}")
+            if testo_fermo:
+                continue
         nuovo, viste, aperto = testo_per_la_consegna(leggi(md), nome)
         figure |= viste
         # un recinto che nessuna riga chiude rende citato tutto il testo che segue: li' i collegamenti ai
@@ -331,7 +354,7 @@ def consegna(cartella: Path, uscita: Path | None = None) -> tuple[Path, list[str
                           f"il testo che lo segue è trattato come citato"
                           + (f", e vi resta il collegamento `{resta.group(3)}/{resta.group(4)}`, che in "
                              f"consegna non porta a niente" if resta else ""))
-        scrivi(fuori / nome_consegnato(md, nome), nuovo)
+        testi[fuori / nome_consegnato(md, nome)] = nuovo.encode("utf-8")
         scritti.add(nome_consegnato(md, nome))
     if figure:
         dei_file.mkdir(exist_ok=True)
@@ -343,7 +366,8 @@ def consegna(cartella: Path, uscita: Path | None = None) -> tuple[Path, list[str
                 detti.add(f"{nome_dei_file(nome)}/{f}")
                 avvisi.append(f"un .md mostra la figura `{f}`, che in figures/ non c'è: in consegna il "
                               f"collegamento non porta a niente")
-    copia(pdf, fuori / f"{nome}.pdf")
+    if not testo_fermo:
+        copia(pdf, fuori / f"{nome}.pdf")
     for cert in certificati:
         testo_cert = certificato_per_la_consegna(leggi(cert))
         md_suo = cartella / (TESTO if cert.stem == CERTIFICATO else cert.stem[len(CERTIFICATO) + 1:] + ".md")
@@ -353,8 +377,14 @@ def consegna(cartella: Path, uscita: Path | None = None) -> tuple[Path, list[str
         dette = []
         if md_suo.exists():
             consegnato = fuori / nome_consegnato(md_suo, nome)
+            # con il testo fermo il file e' di chi riceve, che puo' averlo cambiato: il certificato risponde del testo che la consegna ha scritto
+            adesso = impronta_dei_byte(consegnato) if testo_fermo else hashlib.sha256(testi[consegnato]).hexdigest()
+            scritto = impronta_del_consegnato(fuori / cert.name, md_suo, nome, adesso) if testo_fermo else adesso
             dette.append(f"- **Testo consegnato:** `{consegnato.name}`, SHA-256 dei byte del file "
-                         f"`{impronta_dei_byte(consegnato)}`")
+                         f"`{scritto}`")
+            if scritto != adesso:
+                dette.append(f"- Il file `{consegnato.name}` che sta adesso nella consegna non ha quell'impronta: è cambiato dopo che la consegna l'ha "
+                             f"scritto, e questo certificato non lo riguarda.")
             dette.append(f"- Il testo consegnato è quello di `{md_suo.name}` con i collegamenti alle figure in "
                          f"`{nome_dei_file(nome)}/`, senza i collegamenti ai ritagli delle formule e delle "
                          f"tabelle e ai rapporti della verifica in `_raw/`, che stanno nel lavoro; una riga o "
@@ -366,27 +396,30 @@ def consegna(cartella: Path, uscita: Path | None = None) -> tuple[Path, list[str
         else:
             avvisi.append(f"`{cert.name}` esce senza il testo che certifica, che nel lavoro non c'è più: "
                           f"l'impronta che dichiara non si può verificare su niente di consegnato")
-        dette.append("- Da questo certificato sono usciti i collegamenti a ciò che resta nel lavoro: i rapporti "
-                     "della verifica in `_raw/`, e, dove stava fra parentesi tonde, il ritaglio di una figura, di "
-                     "una formula o di una tabella, che in consegna non porterebbe a niente. Con il collegamento "
+        dette.append("- Da questo certificato sono usciti i collegamenti a ciò che resta nel lavoro, che in consegna "
+                     "non porterebbero a niente: quelli ai rapporti della verifica in `_raw/`, e quelli ai ritagli e "
+                     "alle figure, interi dove stavano fra parentesi tonde; altrove ne è uscito l'indirizzo, e il "
+                     "testo resta. Con il collegamento "
                      "è uscita la riga che non portava altro, e la voce di elenco di cui sarebbe restata la sola "
                      "etichetta. "
                      "Tolti quei collegamenti, ogni altra riga è quella del certificato di lavoro, e dentro un "
                      "recinto di codice niente è cambiato.")
         testo_cert += n + n + "## La consegna" + n + n + n.join(dette) + n
-        scrivi(fuori / cert.name, testo_cert)
+        testi[fuori / cert.name] = testo_cert.encode("utf-8")
         scritti.add(cert.name)
     segno = fuori / NON_VERIFICATO
     if aperti:
-        scrivi(segno, avviso_non_verificato(nome, aperti))
+        testi[segno] = avviso_non_verificato(nome, aperti).encode("utf-8")
         scritti.add(NON_VERIFICATO)
-    elif segno.is_file():
+    riscrivi.scrivi_insieme(testi)
+    if not aperti and segno.is_file():
         # ogni testo e' verificato: il segno di una consegna di prima direbbe il falso, e l'ha scritto la consegna
         try:
-            segno.unlink()
+            persona.riprova(segno.unlink)
         except OSError as e:
             avvisi.append(f"`{NON_VERIFICATO}` non vale più e non si toglie dalla consegna ({type(e).__name__}: {e})")
-    avvisi += sistema_cio_che_non_vale(fuori, dei_file, scritti, figure)
+    if not testo_fermo:
+        avvisi += sistema_cio_che_non_vale(fuori, dei_file, scritti, figure)
     avvisi += collegamenti_rotti(fuori, detti)
     return fuori, avvisi
 

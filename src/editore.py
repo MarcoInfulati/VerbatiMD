@@ -34,6 +34,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import scritture  # noqa: E402, F401 - riscrive anche un file che un altro processo tiene per un istante
 from luoghi import CHIAVE_ELSEVIER  # noqa: E402
 AGENTE = "pdf2md-verifica/1.0 (uso personale di ricerca)"
 

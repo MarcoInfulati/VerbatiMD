@@ -21,8 +21,8 @@ dice. Una «sbagliata» lascia il punto aperto, con le parole della persona fra 
 la persona dice che sulla pagina legge il testo del .md, dove prepara ha visto che il .md porta il prima
 della correzione: la correzione conta fra le sbagliate, e il punto si chiude nel registro con l'esito
 «ok», a suo nome, perche' aperto le verrebbe chiesto di nuovo; e salvo quando la persona da' la
-rettifica e la rettifica si scrive nel registro, a suo nome, come dice il paragrafo «La rettifica». Dalla
-pagina del controllo la persona puo' anche dire che la correzione e' sbagliata descrivendo il problema senza
+rettifica e la rettifica si scrive nel registro, a suo nome, come dice il paragrafo «La rettifica». Dal
+controllo in chat la persona puo' anche dire che la correzione e' sbagliata descrivendo il problema senza
 riscrivere il testo: e' una «sbagliata» con le sue parole e, su una proposta, la descrizione entra nel commento della
 riga, «problema descritto da <chi> il <data>: …», senza esito; la riga commentata non la chiudono ne' i giudici ne'
 l'analogia, e il punto torna alla persona fra i punti aperti, con la sua descrizione. La stessa forma la scrive
@@ -211,7 +211,9 @@ del punto, una formula intera o la riga con quelle accanto, senza riquadri di ri
 controllo (controllo.segna): un giallo trasparente sul pezzo della correzione, dove leggere, che lascia
 leggere i caratteri sotto; e, sotto ogni carattere
 che la correzione cambia, e sotto nient'altro, una riga rossa: sotto, e non attorno, perche' un segno
-attorno copre il pedice, l'apice o la lettera accanto, che sono spesso cio' che si giudica. Per trovare
+attorno copre il pedice, l'apice o la lettera accanto, che sono spesso cio' che si giudica. Dove la correzione
+cambia proprio i caratteri che la verifica ha trovato diversi, quali siano lo dice lei (ritaglia_sui_caratteri);
+altrimenti si cercano. Per trovare
 quei caratteri il programma allinea il pezzo, prima il dopo e poi il prima, ai caratteri della zona, in
 modo tollerante, perche' il PDF scrive alcuni segni con caratteri suoi (Δ come un carattere di
 controllo, ≠ come un segno di controllo e un «=»), e poi confronta il prima con il dopo. Un segno che il
@@ -224,7 +226,10 @@ quello che ha attorno il testo che il blocco del .md ha attorno al pezzo; se il 
 netto, le righe sono sotto tutti. Un carattere della zona che il pezzo non porta, come una virgola del
 PDF, non si segna; un carattere che la correzione toglie, come il trattino a capo, si segna dove la zona
 lo porta. Se il pezzo non si trova, la zona resta senza righe, con il giallo sulla zona intera. Il campo
-«riquadro» dell'elenco e di domande dice «sul punto», con la riga rossa, o «senza riquadro», con il solo
+«riquadro» dell'elenco e di domande dice «sul punto», con la riga rossa, «sul posto», con il solo giallo dove al PDF
+manca un segno del .md, «in dubbio», con il solo giallo dove il carattere in piu' del PDF sta fra due uguali, «di
+traverso», per una scritta sul margine, girata, «sulla riga», con una riga intera in giallo, «sulla cella», con quella
+riga in giallo e la riga rossa sotto la cella, o «senza riquadro», con il solo
 giallo; il campo «ritaglio» il percorso dell'immagine, dalla
 cartella dei documenti.
 
@@ -347,6 +352,9 @@ FRAZIONI = ("frac", "dfrac", "tfrac", "cfrac")
 PEZZO_SOLO = re.compile(r"[^\W_]|\d+(?:\.\d+)?")
 
 
+SPAZIO_DI_LATEX = r"\\[,;:! ]|\\q?quad(?![a-zA-Z])|~|\s"
+
+
 def con_i_livelli(latex: str, visibile) -> str:
     """Il LaTeX a parole: i caratteri che si vedono, con «[pedice …]» e «[apice …]» dopo cio' che li regge e
     «[punto sopra]» dopo la lettera che porta il segno. visibile e' la funzione che riduce un tratto senza livelli.
@@ -380,7 +388,9 @@ def con_i_livelli(latex: str, visibile) -> str:
                 if len(parti) == 2 and all(parti):
                     frazione = "/".join(p if PEZZO_SOLO.fullmatch(p) else f"({p})" for p in parti)
                     # fra due cifre la frazione va fra parentesi: «2» e «1/2» accostati si leggerebbero «21/2»
-                    prima_c, dopo_c = "".join(tratto_v).rstrip()[-1:], latex[sotto[1]:].lstrip()[:1]
+                    # (anche con uno spazio di LaTeX in mezzo, «3\,\frac{1}{2}», che nel pezzo a parole non si vede)
+                    prima_c = re.sub(rf"(?:{SPAZIO_DI_LATEX})+$", "", "".join(tratto_v))[-1:]
+                    dopo_c = re.sub(rf"^(?:{SPAZIO_DI_LATEX})+", "", latex[sotto[1]:])[:1]
                     if (prima_c.isdigit() and frazione[0].isdigit()) or (dopo_c.isdigit() and frazione[-1].isdigit()):
                         frazione = f"({frazione})"
                     chiudi()
@@ -697,11 +707,11 @@ def titolo(d: C.Doc) -> str:
 
 
 def file_revisione(d: C.Doc) -> Path:
-    return LAVORO / f"revisione-{d.dir.name}{d.suf}.md"
+    return d.dir.parent / f"revisione-{d.dir.name}{d.suf}.md"
 
 
 def file_esito(d: C.Doc) -> Path:
-    return LAVORO / f"esito-revisione-{d.dir.name}{d.suf}.md"
+    return d.dir.parent / f"esito-revisione-{d.dir.name}{d.suf}.md"
 
 
 def file_elenco(d: C.Doc) -> Path:
@@ -1141,7 +1151,7 @@ def ritaglia(doc, pagine: dict, r: dict, out: Path, largo: bool = False, scatola
         # misura e' quella larga, alta quanto la riga intera, e il suo bordo basso sta gia' vicino alla riga di sotto.
         # La linea di base e' in punti, dal basso della pagina; un pedice ha la sua, e la riga va sotto il pedice
         if base_in_punti:
-            sotto = max((1 - (pg.base[k] - 0.12 * pg.taglia[k] - y_or) / pg.h) * H for k in g)
+            sotto = max(C.dove_sottolineare(pg, k, y_or) * H for k in g)
         else:
             sotto = (cy + al / 2) * H + 2 * SCALA_RITAGLIO
         # il bordo alto della riga sta due pixel sopra «sotto»: la riga, spessa, cresce verso il basso, lontano
@@ -1150,14 +1160,278 @@ def ritaglia(doc, pagine: dict, r: dict, out: Path, largo: bool = False, scatola
     C.segna(img, C.scatole_per_riga(pg, nel_pezzo, W, H), rossi, SCALA_RITAGLIO)
     # il ritaglio: la zona, con una riga intera di margine sopra e sotto, perche' una riga tagliata a meta' non si legge
     al = max(pg.alt[k] for k in zona) * H
-    box = (int(max(0, min(pg.x0[k] for k in zona) * W - al)),
+    sinistra, destra = righe_intere(pg, zona)
+    box = (int(max(0, sinistra * W - al)),
            int(max(0, min(pg.cy[k] - pg.alt[k] / 2 for k in zona) * H - 1.8 * al)),
-           int(min(W, max(pg.x1[k] for k in zona) * W + al)),
+           int(min(W, destra * W + al)),
            int(min(H, max(pg.cy[k] + pg.alt[k] / 2 for k in zona) * H + 1.8 * al)))
     if largo:
         box = (0, int(max(0, box[1] - RIGHE_ATTORNO_LARGO * 1.8 * al)), W, int(min(H, box[3] + RIGHE_ATTORNO_LARGO * 1.8 * al)))
     img.crop(box).save(out)
     return "sul punto" if gruppi else "piu' posti" if piu_posti else "senza riquadro"
+
+
+# quante parole il giallo prende da ogni lato dei caratteri del punto, e il vuoto, in corpi, che separa due parole
+PAROLE_ATTORNO = 2
+VUOTO_FRA_PAROLE = 0.15
+
+
+# il vuoto, in corpi, che separa due colonne: fra due parole di una riga giustificata e' piu' piccolo
+VUOTO_FRA_COLONNE = 1.3
+
+
+def si_stampa(c: str) -> bool:
+    """Il carattere occupa la pagina? Un simbolo senza un codice valido - il «Δ» di certi font e' U+001F - per Python e' uno
+    spazio, e sulla pagina si vede."""
+    return bool(c) and (bool(c.strip()) or c not in " \t\r\n\xa0")
+
+
+def riga_e_parole(pg, k: int, fra: tuple[float, float] | None = None) -> tuple[list[list[int]], int]:
+    """Le parole della riga del carattere k, com'e' stampata, da sinistra a destra, e quale lo porta. La riga e' quella del
+    carattere piu' grande che k ha accanto nel testo: il centro di un pedice sta fra la sua riga e quella di sotto, e
+    misurata su di lui la riga prenderebbe le lettere dell'altra. E' fatta dei caratteri il cui centro dista da quello
+    meno di mezza altezza, apici e pedici compresi, fra i due bordi dati e senza passare nella colonna accanto; una
+    parola finisce dove il vuoto supera VUOTO_FRA_PAROLE corpi."""
+    x0, x1 = fra or (0.0, 1.0)
+    cy_k, alt_k = C.centro_e_altezza(pg, k)
+
+    def vicino(j: int, cy: float, alto: float) -> bool:
+        return abs(C.centro_e_altezza(pg, j)[0] - cy) < alto / 2
+    accanto = [j for j in range(max(0, k - 4), min(len(pg.ch), k + 5)) if si_stampa(pg.ch[j])
+               and vicino(j, cy_k, max(C.centro_e_altezza(pg, j)[1], alt_k))
+               and abs(pg.x0[j] - pg.x0[k]) * pg.w < 3 * max(pg.taglia[j], pg.taglia[k])] or [k]
+    rif = max(accanto, key=lambda j: (pg.taglia[j], j == k))
+    cy_rif, alt_rif = C.centro_e_altezza(pg, rif)
+    riga = sorted({k} | {j for j, c in enumerate(pg.ch) if si_stampa(c) and x0 - 0.005 <= (pg.x0[j] + pg.x1[j]) / 2 <= x1 + 0.005
+                         and vicino(j, cy_rif, max(alt_rif, 0.004))}, key=lambda j: pg.x0[j])
+    corpo = sorted(pg.taglia[j] for j in riga)[len(riga) // 2] / pg.w
+    colonne: list[list[list[int]]] = [[[riga[0]]]]
+    for b in riga[1:]:
+        vuoto = pg.x0[b] - max(pg.x1[j] for j in colonne[-1][-1])
+        if vuoto > VUOTO_FRA_COLONNE * corpo:
+            colonne.append([[]])
+        elif vuoto > VUOTO_FRA_PAROLE * corpo:
+            colonne[-1].append([])
+        colonne[-1][-1].append(b)
+    parole = next(col for col in colonne if any(k in p for p in col))
+    return parole, next(i for i, p in enumerate(parole) if k in p)
+
+
+def fine_della_riga_sopra(pg, k: int, fra: tuple[float, float] | None) -> set[int]:
+    """Le ultime parole della riga sopra quella del carattere k, che nella sua e' nella prima parola: cio' che il .md ha in piu'
+    sta fra le due righe, e il giallo sulla sola seconda ne mostrerebbe un lato. Vuoto se la riga prima, nell'ordine del
+    PDF, non e' quella subito sopra: sta in un'altra colonna, o in un altro capoverso."""
+    j = k - 1
+    while j >= 0 and (not pg.ch[j].strip() or abs(pg.cy[j] - pg.cy[k]) < pg.alt[k] / 2):
+        j -= 1
+    # (fra due righe dello stesso capoverso le linee di base distano meno di due corpi, e un titolo o un vuoto ne aggiunge uno)
+    if j < 0 or not 0 < pg.base[j] - pg.base[k] < 1.75 * pg.taglia[k] \
+            or fra and not fra[0] - 0.01 <= pg.cx[j] <= fra[1] + 0.01:
+        return set()
+    parole, i = riga_e_parole(pg, j, fra)
+    if abs(pg.x0[parole[0][0]] - pg.x0[k]) * pg.w > 5 * pg.taglia[k]:
+        return set()   # comincia lontano da dove comincia questa, anche contando un rientro: e' un'altra colonna
+    sotto = [n for w in riga_e_parole(pg, k, fra)[0] for n in w]
+    if hasattr(pg, "font") and not {pg.font[n] for w in parole for n in w} & {pg.font[n] for n in sotto}:
+        return set()   # tutta in un altro carattere: e' un titolo
+    return {n for w in parole[max(0, i - PAROLE_ATTORNO + 1):i + 1] for n in w}
+
+
+def ritaglia_di_traverso(doc, pg, p: int, k: int, out: Path) -> str:
+    """Il ritaglio di un carattere scritto di traverso, come la nota di chi ha scaricato il PDF sul margine: la scritta,
+    girata perche' si legga, con il giallo sulle parole attorno al carattere. La riga rossa sta sotto le righe
+    orizzontali, e qui non si mette."""
+    def suo(j: int) -> bool:
+        return (0 <= j < len(pg.ch) and not pg.dritto[j]
+                and abs(pg.orx[j] - pg.orx[k]) < 0.6 * max(pg.taglia[j], pg.taglia[k], 1.0))
+    da = a = k
+    while suo(da - 1):
+        da -= 1
+    while suo(a + 1):
+        a += 1
+    parole = [[]]
+    for j in range(da, a + 1):
+        if pg.ch[j].strip():
+            parole[-1].append(j)
+        elif parole[-1]:
+            parole.append([])
+    parole = [w for w in parole if w]
+    i = next((n for n, w in enumerate(parole) if k in w), 0)
+    giallo = [j for w in parole[max(0, i - PAROLE_ATTORNO):i + PAROLE_ATTORNO + 1] for j in w] or [k]
+    vicino = [j for w in parole[max(0, i - 8):i + 9] for j in w] or [k]
+    img = doc[p].render(scale=SCALA_RITAGLIO).to_pil().convert("RGB")
+    W, H = img.size
+
+    def scatola(ks):
+        x0, x1 = min(min(pg.x0[j], pg.x1[j]) for j in ks), max(max(pg.x0[j], pg.x1[j]) for j in ks)
+        return (x0 * W, min(pg.cy[j] - pg.alt[j] / 2 for j in ks) * H, x1 * W, max(pg.cy[j] + pg.alt[j] / 2 for j in ks) * H)
+    C.segna(img, [scatola(giallo)], [], SCALA_RITAGLIO)
+    x0, y0, x1, y1 = scatola(vicino)
+    m = 2 * SCALA_RITAGLIO * pg.taglia[k]
+    img = img.crop((int(max(0, x0 - m)), int(max(0, y0 - m)), int(min(W, x1 + m)), int(min(H, y1 + m))))
+    # la scritta sale se la linea di base cresce lungo il testo
+    img.rotate(-90 if pg.base[vicino[-1]] >= pg.base[vicino[0]] else 90, expand=True).save(out)
+    return "di traverso"
+
+
+
+def righe_intere(pg, caratteri) -> tuple[float, float]:
+    """Da dove a dove vanno, nella colonna, le righe che portano i caratteri dati: un ritaglio stretto sui caratteri
+    taglierebbe a meta' le parole che gli stanno accanto, e una parola tagliata non si legge."""
+    x0, x1 = min(pg.x0[k] for k in caratteri), max(pg.x1[k] for k in caratteri)
+    if not all(hasattr(pg, a) for a in ("taglia", "w")):
+        return x0, x1
+    fatte: list[float] = []
+    for k in sorted(caratteri, key=lambda k: pg.cy[k]):
+        if any(abs(pg.cy[k] - y) < max(pg.alt[k], 0.004) * 0.6 for y in fatte):
+            continue
+        fatte.append(pg.cy[k])
+        riga = sorted((j for j, ch in enumerate(pg.ch) if si_stampa(ch)
+                       and abs(pg.cy[j] - pg.cy[k]) < max(pg.alt[j], pg.alt[k], 0.004) * 0.6), key=lambda j: pg.x0[j])
+        if k not in riga:
+            continue
+        vuoto = VUOTO_FRA_COLONNE * sorted(pg.taglia[j] for j in riga)[len(riga) // 2] / pg.w
+        i = riga.index(k)
+        a = b = i
+        while a > 0 and pg.x0[riga[a]] - pg.x1[riga[a - 1]] <= vuoto:
+            a -= 1
+        while b < len(riga) - 1 and pg.x0[riga[b + 1]] - pg.x1[riga[b]] <= vuoto:
+            b += 1
+        x0, x1 = min(x0, pg.x0[riga[a]]), max(x1, pg.x1[riga[b]])
+    return x0, x1
+
+
+# una zona alta fino a questa parte della pagina si segna in giallo tutta; una piu' alta - una tabella - e' il ritaglio
+ZONA_BASSA = 0.08
+# una zona larga meno di questa parte della pagina, meno di una colonna, si mostra con la pagina in tutta la larghezza
+ZONA_STRETTA = 0.3
+
+
+def ritaglia_la_zona(doc, r: dict, out: Path, scatola) -> str:
+    """Il ritaglio di un punto che nel testo del PDF non ha caratteri: una riga letta solo dall'immagine, una tabella. La sua zona,
+    come la verifica la scrive, con qualche riga attorno e largo quanto la pagina, perche' si veda dove sta; se e' poca
+    cosa, tutta in giallo. Rende «zona intera», o «zona senza giallo»."""
+    pagina = doc[int(r["pagina"]) - 1]
+    img = pagina.render(scale=SCALA_RITAGLIO).to_pil().convert("RGB")
+    W, H = img.size
+    x0, y0, x1, y1 = scatola
+    bassa = y1 - y0 <= ZONA_BASSA
+    if bassa:
+        C.segna(img, [(x0 * W, y0 * H, x1 * W, y1 * H)], [], SCALA_RITAGLIO)
+    img.crop((0, int(max(0, (y0 - 0.04) * H)), W, int(min(H, (y1 + 0.04) * H)))).save(out)
+    return "zona intera" if bassa else "zona senza giallo"
+
+
+def pagina_del_segno(doc, pagine: dict, segno: dict):
+    from verifica import Pagina
+    p = int(segno["pagina"]) - 1
+    if p not in pagine:
+        pagine[p] = Pagina(doc, p)
+    return pagine[p]
+
+
+def ritaglia_sui_caratteri(doc, pagine: dict, segno: dict, out: Path, scatola=None) -> str | None:
+    """Il ritaglio di un punto sui caratteri che la verifica ha trovato diversi, senza ricercarli: la riga rossa sotto
+    ognuno, il giallo sulle parole che li portano e su due per lato, e la scatola del punto intera, o qualche riga attorno. Dove
+    il PDF non ha il segno che il .md porta non c'e' niente da sottolineare: il giallo segna il posto. Rende «sul punto»,
+    «sul posto», o None se i caratteri della pagina non sono quelli che la verifica ha scritto: allora non si sa dove
+    stanno, e chi chiama li cerca per somiglianza; «di traverso» per una scritta che non e' orizzontale, «sulla riga»
+    per il testo che la verifica segna tutto in giallo - la riga di una tabella, un testo che il .md non porta -, «sulla cella» se in quella riga la riga rossa segna la cella, «in dubbio» per
+    un carattere in piu' del PDF che sta fra due uguali."""
+    p = int(segno["pagina"]) - 1
+    pg = pagina_del_segno(doc, pagine, segno)
+    come_sono = getattr(pg, "originale", pg.ch)
+    posto = [segno["posto"]] if segno.get("posto") else []
+    if not all(0 <= n < len(come_sono) and come_sono[n] == c for n, c in segno["caratteri"] + posto):
+        return None
+    rossi_k = [n for n, _ in segno["caratteri"] if si_stampa(pg.ch[n]) or si_stampa(come_sono[n])]
+    attorno = rossi_k or [n for n, _ in posto]
+    # senza un carattere ne' un posto, il giallo che la verifica ha scritto: la riga di una tabella che non torna
+    righe = [n for n, c in segno.get("giallo") or [] if n < len(come_sono) and come_sono[n] == c]
+    if not attorno and (not righe or len(righe) < len(segno["giallo"])):
+        return None
+    if attorno and not getattr(pg, "dritto", [True] * len(pg.ch))[attorno[0]]:
+        return ritaglia_di_traverso(doc, pg, p, attorno[0], out)
+    if not attorno:
+        # nella riga di una tabella, tutta in giallo, la riga rossa sta sotto la cella che non torna, dove la verifica la sa
+        rossi_k = [n for n, c in segno.get("cella") or [] if n < len(come_sono) and come_sono[n] == c and si_stampa(pg.ch[n])]
+    fra = (scatola[0], scatola[2]) if scatola is not None else None
+    giallo: set[int] = set() if attorno else set(righe)
+    for k in attorno:
+        if k in giallo and k not in (attorno[0], attorno[-1]):
+            continue
+        parole, i = riga_e_parole(pg, k, fra)
+        giallo |= {j for w in parole[max(0, i - PAROLE_ATTORNO):i + PAROLE_ATTORNO + 1] for j in w}
+        if not rossi_k and i == 0:
+            giallo |= fine_della_riga_sopra(pg, k, fra)
+    img = doc[p].render(scale=SCALA_RITAGLIO).to_pil().convert("RGB")
+    W, H = img.size
+    y_or = doc[p].get_bbox()[1]
+    rossi = []
+    for k in sorted(rossi_k, key=lambda k: pg.x0[k]):
+        y = C.dove_sottolineare(pg, k, y_or) * H - 2
+        a, b = pg.x0[k] * W, pg.x1[k] * W
+        # due caratteri attaccati sulla stessa linea di base hanno una riga sola
+        prima = next((i for i, (_, fine, y1) in enumerate(rossi)
+                      if abs(y1 - y) < 1 and a - fine < 0.1 * pg.taglia[k] * SCALA_RITAGLIO), None)
+        if prima is not None:
+            rossi[prima] = (rossi[prima][0], max(rossi[prima][1], b), rossi[prima][2])
+        else:
+            rossi.append((a, b, y))
+    C.segna(img, C.scatole_per_riga(pg, sorted(giallo), W, H), rossi, SCALA_RITAGLIO)
+    veri = {k: C.centro_e_altezza(pg, k) for k in giallo}
+    al = max(a for _, a in veri.values())
+    x0, y0 = min(pg.x0[k] for k in giallo), min(cy - a / 2 for cy, a in veri.values())
+    x1, y1 = max(pg.x1[k] for k in giallo), max(cy + a / 2 for cy, a in veri.values())
+    if scatola is not None:
+        x0, y0, x1, y1 = min(x0, scatola[0]), min(y0, scatola[1]), max(x1, scatola[2]), max(y1, scatola[3])
+        # la zona di un numero d'equazione e' di tre caratteri: da sola non dice dove sta
+        if x1 - x0 < ZONA_STRETTA:
+            x0, x1 = 0.0, 1.0
+        manca = (ZONA_BASSA - (y1 - y0)) / 2
+        if manca > 0:
+            y0, y1 = y0 - manca, y1 + manca
+    else:
+        x0, y0, x1, y1 = 0.0, y0 - 1.8 * al, 1.0, y1 + 1.8 * al
+    img.crop((int(max(0, x0 * W - al * H)), int(max(0, y0 * H - 0.8 * al * H)),
+              int(min(W, x1 * W + al * H)), int(min(H, y1 * H + 0.8 * al * H)))).save(out)
+    if not attorno:
+        return "sulla cella" if rossi else "sulla riga"
+    return "sul punto" if rossi else "in dubbio" if segno.get("dubbio") else "sul posto"
+
+
+NOTA_SUL_POSTO = ("(la riga rossa non c'è, perché lì il PDF non ha il segno che la correzione toglie dal .md: il giallo dice "
+                  "dove guardare)")
+
+
+def ritaglio_della_voce(d: C.Doc, doc, cache: dict, r: dict, out: Path) -> str:
+    """Il ritaglio di una voce della revisione, e il suo riquadro: sui caratteri che la verifica ha trovato diversi, se la
+    correzione cambia quelli; se no il pezzo si cerca. Vuoto se la zona non si trova."""
+    esatti = C.caratteri_del_punto(d, r)
+    if esatti and C.la_proposta_cambia_quelli(r, esatti, pagina_del_segno(doc, cache, esatti)):
+        # (la scatola del punto e' della sua pagina: a un segno che sta in un'altra non serve)
+        come = ritaglia_sui_caratteri(doc, cache, esatti, out, scatola=None if esatti.get("altrove") else C.scatola_del_punto(d, r))
+        if come:
+            return come
+    return ritaglia(doc, cache, r, out) or ""
+
+
+NOTE_DEL_RIQUADRO = {
+    "sul posto": NOTA_SUL_POSTO,
+    "in dubbio": "(la riga rossa non c'è, perché il carattere in più del PDF sta nel tratto più volte, e il programma non sa quale sia)",
+    "di traverso": "(il ritaglio è girato perché si legga: nella pagina il testo è scritto di traverso, e la riga rossa non c'è)",
+    "sulla riga": "(la riga rossa non c'è: il giallo segna la riga intera)"}
+
+
+# che cosa mostra il ritaglio dei riquadri con la riga rossa, sotto la domanda
+DOVE_GUARDARE = {
+    "sul punto": "Nel ritaglio il giallo segna il pezzo della correzione, e la riga rossa sta sotto i caratteri che la correzione cambia.",
+    "sulla cella": "Nel ritaglio il giallo segna la riga della tabella, e la riga rossa sta sotto la cella della correzione."}
+
+
+def nota_del_riquadro(riquadro: str, prima: str, dopo: str) -> str:
+    """Che cosa dire sotto un ritaglio della revisione senza la riga rossa; niente se la riga c'e'."""
+    return nota_senza_riga(prima, dopo) if riquadro == "senza riquadro" else NOTE_DEL_RIQUADRO.get(riquadro, "")
 
 
 def nota_senza_riga(prima: str, dopo: str) -> str:
@@ -1301,16 +1575,19 @@ def prepara(d: C.Doc, senza_ritagli: bool) -> int:
                         else "non ancora nel .md" if v["nel_md"] == "fuori"
                         else "il punto non si ritrova con certezza nel .md")), ""]
             pagina = v["pagina"].strip()
+            # il segno puo' stare nell'altra pagina di un paragrafo che ne prende due: il ritaglio e' di quella
+            segno = C.caratteri_del_punto(d, r) or {}
             rosso = cart / f"{r['id']}-rosso.png"
             v["ritaglio"], v["riquadro"] = "", ""
             if doc is not None and pagina.isdigit() and 0 < int(pagina) <= len(doc):
-                v["riquadro"] = ritaglia(doc, cache, r, rosso) or ""
+                v["riquadro"] = ritaglio_della_voce(d, doc, cache, r, rosso)
                 if v["riquadro"]:
                     v["ritaglio"] = f"{d.rel}revisione-ritagli{d.suf}/{rosso.name}"
             if v["ritaglio"]:
-                L += [f"![pagina {pagina}]({v['ritaglio']})", ""]
-                if v["riquadro"] == "senza riquadro":
-                    L += [nota_senza_riga(v["prima"], v["dopo"]), ""]
+                L += [f"![pagina {segno['pagina'] if segno.get('altrove') and v['riquadro'] != 'senza riquadro' else pagina}]"
+                      f"({v['ritaglio']})", ""]
+                nota = nota_del_riquadro(v["riquadro"], v["prima"], v["dopo"])
+                L += [nota, ""] if nota else []
             else:
                 senza += 1
                 L += [f"(senza ritaglio: cerca il testo a pagina {pagina} del PDF)", ""]
@@ -1422,7 +1699,7 @@ def differenza(prima: str, dopo: str) -> str:
 
 
 def come_si_dice(m: dict) -> dict:
-    """Come le finestre e la pagina del controllo dicono il prima e il dopo di una voce: le scritte sopra i due testi,
+    """Come le finestre e il controllo in chat dicono il prima e il dopo di una voce: le scritte sopra i due testi,
     e il testo di prima come lo nomina la scelta che non vuole la correzione. Il prima si dice «il .md porta» solo
     quando prepara ha trovato il blocco e il blocco porta il prima («fuori»); se porta il dopo («dentro»), o se il
     blocco non si individua o l'elenco e' di prima che lo dicesse («incerto»), il prima si dice come il testo senza
@@ -1557,7 +1834,7 @@ def rispondi(d: C.Doc, rid: str, imp: str, esito_v: str, testo: str, chi: str, s
              rettifica: str = "", md_giusto: bool = False, riservate: frozenset = frozenset(),
              descrizione: str = "") -> int:
     """Registra la risposta della persona a una voce. riservate sono le voci di questo documento, (id, impronta), a cui
-    la persona ha dato una risposta che si registra subito dopo, come quelle della pagina del controllo: l'analogia
+    la persona ha dato una risposta che si registra subito dopo, come quelle del controllo in chat: l'analogia
     non le riempie, e ognuna prende la risposta che la persona le ha dato. descrizione accompagna una «sbagliata» in
     cui la persona descrive il problema senza il testo giusto: su una proposta entra nel commento della riga, che resta
     aperta e torna alla persona; su una correzione gia' entrata sta fra le risposte, come ogni «sbagliata»."""
@@ -2098,17 +2375,16 @@ def ritaglio_largo(d: C.Doc, rid: str, imp: str) -> int:
     return 0
 
 
-# La parte D della pagina del controllo: le voci senza risposta, con le risposte della pagina, «È corretto», «È
-# sbagliato, riscrivo il testo» con il testo che la persona vede e «È sbagliato, descrivo il problema» con le sue
-# parole. controllo.py pagina le mette nella pagina dopo i punti aperti, e
-# rispondi-pagina passa le risposte a rispondi_dalla_pagina, che le traduce negli argomenti di rispondi come le
-# finestre li danno, e le registra con rispondi.
+# La parte D del controllo: le voci senza risposta, con le risposte «È corretto», «È sbagliato, riscrivo il testo» con
+# il testo che la persona vede e «È sbagliato, descrivo il problema» con le sue parole. Il controllo in chat di
+# controllo.py le chiede dopo i punti aperti, e passa le risposte a rispondi_dalla_pagina, che le traduce negli
+# argomenti di rispondi come le finestre li danno, e le registra con rispondi.
 # (le voci vengono dalle letture dei giudici o dal lettore delle formule: il titolo vale per tutte)
 PARTE_D = "D · correzioni da confermare"
 
 
 def codice_della_voce(v: dict) -> str:
-    """Il codice di una voce nella pagina del controllo, «r:<id>:<impronta>»: la voce si riconosce dalla coppia."""
+    """Il codice di una voce della parte D del controllo, «r:<id>:<impronta>»: la voce si riconosce dalla coppia."""
     return f"r:{v['id']}:{v['impronta']}"
 
 
@@ -2117,9 +2393,9 @@ def file_da_riscrivere(d: C.Doc) -> Path:
 
 
 def da_riscrivere(d: C.Doc) -> dict[tuple[str, str], dict]:
-    """Le rettifiche date nella pagina che il programma non ha scritto per una ragione che la persona puo' sanare
+    """Le rettifiche date nel controllo che il programma non ha scritto per una ragione che la persona puo' sanare
     riscrivendole, per voce, con il perche'. Vuoto se il file non c'e' o non e' nella forma che questo programma scrive:
-    porta un avviso per la pagina dopo, e non decide niente."""
+    porta un avviso per il controllo dopo, e non decide niente."""
     try:
         dati = json.loads(file_da_riscrivere(d).read_text(encoding="utf-8"))
         return {(x["id"], x["impronta"]): x for x in dati
@@ -2152,7 +2428,7 @@ def si_legge_come(voce: dict, testo: str, quale: str = "prima") -> bool:
 
 
 def prepara_per_la_pagina(d: C.Doc) -> int:
-    """prepara per la pagina del controllo: con i ritagli dove il Python ha le librerie dei PDF e delle immagini, senza
+    """prepara per il controllo in chat: con i ritagli dove il Python ha le librerie dei PDF e delle immagini, senza
     dove mancano o dove il PDF non si apre. Che le voci restino senza ritaglio si dice con un AVVISO."""
     try:
         import pypdfium2  # noqa: F401
@@ -2173,11 +2449,11 @@ def prepara_per_la_pagina(d: C.Doc) -> int:
 
 
 def voci_della_pagina(d: C.Doc) -> list[dict] | None:
-    """Le voci senza risposta come voci della parte D della pagina del controllo, D.1, D.2, ..., nell'ordine
+    """Le voci senza risposta come voci della parte D del controllo, D.1, D.2, ..., nell'ordine
     dell'elenco: il codice, il prima e il dopo nella forma che si legge, le scritte sopra i due testi come le dicono le
     finestre, la domanda e la riga che chiede il testo, il posto, la frase sotto il ritaglio, gli avvisi - il programma
     che non sa che cosa il .md porta, una differenza di soli spazi o maiuscole, l'espressione intera, il ritaglio senza
-    la riga rossa, la rettifica della pagina di prima che il programma non ha potuto scrivere -, il percorso del
+    la riga rossa, la rettifica del controllo di prima che il programma non ha potuto scrivere -, il percorso del
     ritaglio, se c'e', e il tratto del blocco del .md attorno al pezzo, per l'anteprima. None, dopo aver detto perche',
     se carica si ferma."""
     chiesto = da_chiedere(d)
@@ -2203,19 +2479,17 @@ def voci_della_pagina(d: C.Doc) -> list[dict] | None:
         if (m["prima_intera"], m["dopo_intera"]) != (m["prima_leggibile"], m["dopo_leggibile"]):
             avvisi.append(f"Nell'espressione intera: «{m['prima_intera']}» diventa «{m['dopo_intera']}».")
         ritaglio = d.raw / f"revisione-ritagli{d.suf}" / f"{m['id']}-rosso.png" if m.get("ritaglio") else None
-        if ritaglio and m.get("riquadro") == "senza riquadro":
-            avvisi.append(nota_senza_riga(m["prima"], m["dopo"]))
+        nota = nota_del_riquadro(m.get("riquadro") or "", m["prima"], m["dopo"]) if ritaglio else ""
+        if nota:
+            avvisi.append(nota)
         rif = rifare.get((m["id"], m["impronta"]))
         if rif:
             avvisi.append(f"Nel giro di prima hai scritto «{rif['rettifica']}», e il programma non l'ha potuto scrivere: "
                           f"{rif['perche']}. Scrivilo di nuovo.")
         if not ritaglio:
             sotto = f"Il ritaglio non c'è: cerca il testo a pagina {m['pagina']} del PDF."
-        elif m.get("riquadro") == "sul punto":
-            sotto = ("Nel ritaglio il giallo segna il pezzo della correzione, e la riga rossa sta sotto i caratteri che "
-                     "la correzione cambia.")
         else:
-            sotto = "Nel ritaglio il giallo segna la zona del punto; la riga rossa non c'è."
+            sotto = DOVE_GUARDARE.get(m.get("riquadro"), "Nel ritaglio il giallo segna la zona del punto; la riga rossa non c'è.")
         if dice["proposta"]:
             domanda = "La correzione proposta è giusta?"
             chiedi = (f"Scrivi il testo che vedi sulla pagina al posto di «{prima}»: se è proprio quello, "
@@ -2242,7 +2516,7 @@ def voci_della_pagina(d: C.Doc) -> list[dict] | None:
 
 
 def argomenti_dalla_pagina(d: C.Doc, voce: dict, esito_p: str, testo: str, nota: str) -> tuple[dict | None, str, str]:
-    """Una risposta della pagina negli argomenti di rispondi, come le finestre li danno. «È corretto» e' la «giusta»,
+    """Una risposta del controllo negli argomenti di rispondi, come le finestre li danno. «È corretto» e' la «giusta»,
     senza la nota, che non va fra le risposte. «È sbagliato, riscrivo il testo» con il testo che la persona vede e' una «sbagliata», con
     la nota dopo le parole che la risposta registra: su una proposta il testo che si legge come il prima dice che la
     correzione non serve - dove prepara ha visto che il .md porta il prima e' «il .md e' gia' giusto», e il punto si
@@ -2251,7 +2525,7 @@ def argomenti_dalla_pagina(d: C.Doc, voce: dict, esito_p: str, testo: str, nota:
     «È sbagliato, descrivo il problema» e' una «sbagliata» con le parole della persona e la descrizione, che rispondi
     scrive nel commento della riga di una proposta.
     Rende gli argomenti; o None con il perche' del rifiuto e, per una rettifica che la persona puo' riscrivere, il
-    motivo da dirle nella pagina dopo."""
+    motivo da dirle al controllo dopo."""
     if esito_p == "corretto":
         return {"esito_v": "giusta", "testo": ""}, "", ""
     t, nota = " ".join((testo or "").split()), " ".join((nota or "").split())
@@ -2282,7 +2556,7 @@ def argomenti_dalla_pagina(d: C.Doc, voce: dict, esito_p: str, testo: str, nota:
 
 
 def senza_risposta_nella_pagina(d: C.Doc) -> list[str] | None:
-    """I codici delle voci che non hanno ancora una risposta, come la pagina li porta; None, senza dire niente, se carica
+    """I codici delle voci che non hanno ancora una risposta, come il controllo li porta; None, senza dire niente, se carica
     si ferma: chi chiama conta le sue voci."""
     with contextlib.redirect_stdout(io.StringIO()):
         stato = carica(d)
@@ -2294,14 +2568,14 @@ def senza_risposta_nella_pagina(d: C.Doc) -> list[str] | None:
 
 def rispondi_dalla_pagina(d: C.Doc, chi: str, risposte: list[dict]) \
         -> tuple[list[tuple[str, str]], list[str], list[tuple[str, str]], list[str] | None]:
-    """Registra con rispondi, una per una e senza --sostituisci, le risposte della parte D della pagina del controllo:
+    """Registra con rispondi, una per una e senza --sostituisci, le risposte della parte D del controllo:
     {codice, esito, testo, nota}, con il codice «r:<id>:<impronta>», l'esito «corretto», «sbagliato» o «descritto» e il testo su una
-    riga, come rispondi-pagina li ha gia' guardati. Le «sbagliate» si registrano prima delle «giuste», e le voci a cui la
-    pagina risponde sono riservate: l'analogia non le riempie, e ognuna prende la risposta che la persona le ha dato.
+    riga, come il controllo in chat li ha gia' guardati. Le «sbagliate» si registrano prima delle «giuste», e le voci a cui la
+    risposta va sono riservate: l'analogia non le riempie, e ognuna prende la risposta che la persona le ha dato.
     Una voce che ha gia' la sua risposta non si riscrive e non e' un errore. Senza il nome di chi risponde, o quando
-    carica si ferma - il registro e' cambiato dopo la pagina -, ogni risposta si rifiuta con il perche', e niente si
-    scrive. Una rettifica che la persona puo' riscrivere non si registra: la voce resta senza risposta, e il perche' sta
-    nel file delle rettifiche da riscrivere, che la pagina dopo dice sulla voce. Rende le registrate, con la voce e il
+    carica si ferma - il registro e' cambiato dopo che le voci sono state preparate -, ogni risposta si rifiuta con
+    il perche', e niente si scrive. Una rettifica che la persona puo' riscrivere non si registra: la voce resta senza
+    risposta, e il perche' sta nel file delle rettifiche da riscrivere, che la voce dice al controllo dopo. Rende le registrate, con la voce e il
     messaggio di rispondi; i codici di quelle che avevano gia' la risposta; le rifiutate, con il perche'; e i codici
     delle voci che restano senza risposta, o None se carica si ferma."""
     chi = " ".join((chi or "").split())
@@ -2315,7 +2589,7 @@ def rispondi_dalla_pagina(d: C.Doc, chi: str, risposte: list[dict]) \
         stato = carica(d) if chiesto is not None else None
     if chiesto is None or stato is None:
         detto = (uscita.getvalue().strip().splitlines() or ["le voci non si leggono"])[-1].removeprefix("REVISIONE - ")
-        return [], [], [(r.get("codice") or "", f"{detto} La pagina si rifa' con controllo.py pagina, che rilancia "
+        return [], [], [(r.get("codice") or "", f"{detto} Le voci si rifanno con controllo.py prepara, che rilancia revisione.py "
                                                 f"prepara. Niente registrato") for r in risposte], None
     voci, date = stato
     per_chiave = {(v["id"], v["impronta"]): v for v in voci}
@@ -2326,8 +2600,8 @@ def rispondi_dalla_pagina(d: C.Doc, chi: str, risposte: list[dict]) \
         parti = codice.split(":")
         chiave = (parti[1], parti[2]) if len(parti) == 3 and parti[0] == "r" else None
         if chiave not in per_chiave:
-            rifiutate.append((codice, "nessuna voce mostrata ha questo codice: la pagina e' di prima, e si rifa' con "
-                                      "controllo.py pagina. Niente registrato"))
+            rifiutate.append((codice, "nessuna voce mostrata ha questo codice: il messaggio e' di prima, e le voci si "
+                                      "rifanno con controllo.py prepara. Niente registrato"))
         elif chiave in date:
             gia.append(codice)
         elif r.get("esito") not in ("corretto", "sbagliato", "descritto"):
@@ -2346,7 +2620,7 @@ def rispondi_dalla_pagina(d: C.Doc, chi: str, risposte: list[dict]) \
             if motivo:
                 rifare[chiave] = {"id": chiave[0], "impronta": chiave[1], "rettifica": " ".join(r["testo"].split()),
                                   "perche": motivo}
-                perche += "; la voce torna alla pagina al giro dopo, con il perche'"
+                perche += "; la voce torna al controllo dopo, con il perche'"
             rifiutate.append((r["codice"], perche))
             continue
         out = io.StringIO()

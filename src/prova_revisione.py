@@ -469,6 +469,8 @@ PEZZI = [
     # l'argomento del pedice e' un comando con il suo argomento: il contenuto non si perde
     ("R_" + B + "mathrm{e}", "R[pedice e]"), ("T_" + B + "text{max}", "T[pedice max]"), ("x_" + B + "rm s", "x[pedice s]"),
     ("T_" + B + "infty", "T[pedice ∞]"),
+    # una frazione accanto a una cifra va fra parentesi, anche con uno spazio di LaTeX in mezzo: «31/2» direbbe un altro numero
+    ("3" + B + "," + B + "frac{1}{2}", "3(1/2)"), (B + "frac{1}{2}" + B + ";3", "(1/2)3"), ("3" + B + "frac{1}{2}", "3(1/2)"),
     # un segno sopra la lettera si dice, e una correzione d'accento si vede
     (B + "dot{m}_{a}", "m[punto sopra][pedice a]"), ("m_{a}", "m[pedice a]"), (B + "bar{x}", "x[barra sopra]"),
     # un frammento: cio' che non si chiude resta nel tratto, e il testo fuori dalle formule tiene i suoi spazi
@@ -832,17 +834,16 @@ with tempfile.TemporaryDirectory() as t:
         dopo = None
     esito("una voce che ha gia' la risposta non sta piu' fra le uguali: la risposta si registra voce per voce",
           dopo == [("R.2", []), ("R.3", []), ("R.4", [])], out)
-    rc, out = lancia(lavoro, "domande", pdf)
+    # un Python senza le librerie dei PDF, anche dove ci sono: li' verifica.py non si carica
+    r = subprocess.run([sys.executable, "-I", "-B", "-c", "import runpy, sys\nsys.modules['pypdfium2'] = None\nsys.path.insert(0, sys.argv[1])\nsys.argv = ['revisione.py', *sys.argv[2:]]\n"
+                        "runpy.run_module('revisione', run_name='__main__')", str(QUI), "domande", str(pdf)], capture_output=True, env=ambiente(lavoro))
+    out = (r.stdout + r.stderr).decode("utf-8", "replace")
     try:
         senza = json.loads(out)
     except ValueError:
         senza = {}
-    if senza.get("forma_leggibile") is False:
-        esito("dove verifica.py non si carica domande lo dice, e i campi portano cio' che prepara ha scritto nell'elenco",
-              rc == 0 and senza["senza_risposta"][0]["dopo_intera"] == "T[pedice ∞,o]", out)
-    else:
-        print("nota  a questo Python verifica.py si carica: la prova di domande senza la forma che si legge non gira",
-              flush=True)
+    esito("dove verifica.py non si carica domande lo dice, e i campi portano cio' che prepara ha scritto nell'elenco",
+          r.returncode == 0 and senza.get("forma_leggibile") is False and senza["senza_risposta"][0]["dopo_intera"] == "T[pedice ∞,o]", out)
 
 GUIDA = r"""
 import argparse, csv, sys, types
@@ -2367,8 +2368,8 @@ with tempfile.TemporaryDirectory() as t:
           and risp.get("G4", {}).get("esito") == "sbagliata", str(g4))
     voci, out_v = con_la_pagina(lavoro, pdf, "voci")
     esito("una rettifica che la persona puo' riscrivere non si registra: il perche' torna con la risposta, la voce resta "
-          "senza risposta, e la pagina dopo lo dice sulla voce",
-          "x_max" in rif.get(codice(vista["G2"]), "") and "torna alla pagina" in rif.get(codice(vista["G2"]), "")
+          "senza risposta, e il controllo dopo lo dice sulla voce",
+          "x_max" in rif.get(codice(vista["G2"]), "") and "torna al controllo dopo" in rif.get(codice(vista["G2"]), "")
           and "G2" not in risp and g2["esito"] == "" and g2["commento"] == "" and restano == [codice(vista["G2"])]
           and voci is not None and len(voci) == 1 and any("«x_max»" in a and "servono le graffe" in a
                                                           for a in voci[0]["avvisi"]), str(rifiutate) + str(voci))

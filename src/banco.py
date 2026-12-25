@@ -27,6 +27,7 @@ from pathlib import Path
 QUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(QUI))
 from luoghi import CONTROLLO, COPIE, LAVORO  # noqa: E402
+import riscrivi  # noqa: E402
 
 
 def sezioni_della_notte(c: Path) -> set[str] | None:
@@ -170,6 +171,12 @@ def main():
                          "di MinerU, perche' pdf2md.py gira con lo stesso interprete")
             md = d / mappa["file"]
             etichetta = d.name + (f" / {nome}" if nome else "")
+            if riscrivi.e_la_fonte(d / "_raw", f"-{nome}" if nome else ""):
+                # pdf2md non lo rigenera, e «0 righe cambiate» direbbe che le regole nuove vi sono state provate
+                riassunto.append(f"| {etichetta} | non rigenerato: il .md e' la fonte | | |")
+                per_programmi.append({"documento": d.name, "sezione": nome, "errore": None, "non_rigenerato": True})
+                print(f"{etichetta}: non rigenerato, il .md e' la fonte", flush=True)
+                continue
             dest = copie / d.name / mappa["file"]
             dest.parent.mkdir(parents=True, exist_ok=True)
             prima = md.read_text(encoding="utf-8") if md.exists() else ""

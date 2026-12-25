@@ -32,7 +32,8 @@ prima di toccare il file:
     aver cambiato i soli campi di una decisione - prima, dopo, esito, chi, quando, commento -, non
     aggiunge e non toglie righe, e le colonne restano quelle del file;
   - sostituisci(): la verifica ricalcola il registro intero con i punti di adesso. Ogni riga che il file
-    porta deve restarci, e un esito, un nome, una data o un commento che il file porta non si cambiano;
+    porta deve restarci, e un esito, un nome, una data o un commento che il file porta non si cambiano -
+    davanti al commento, che resta intero, puo' stare quello di una decisione nuova -;
     la correzione che una persona ha scritto resta com'e'.
 Un modo non rispettato e' un errore del programma che scrive, e ferma con Perdita: niente si scrive.
 Annullare una chiusura e' una scrittura di decisioni, con annulla(): la riga perde l'esito, il nome e la
@@ -81,9 +82,10 @@ modulo segnala e non ferma, e se il valore non e' quello voluto e' la persona a 
 L'avviso torna a ogni giro finche' il file porta quel valore. Lo stesso per un identificativo: una riga
 del confronto che manca, e una riga nuova che ne e' la trasformazione, si dicono. Il modulo non ripara.
 
-Non importa la libreria dei PDF ne' gli altri programmi: lo importano tutti, anche quelli che girano
-senza quella libreria.
+Non importa la libreria dei PDF, perche' lo importano tutti, anche i programmi che girano senza; e dei programmi
+importa il solo scritture.py, che non ne importa altri.
 """
+import contextlib
 import csv
 import io
 import json
@@ -91,6 +93,8 @@ import os
 import re
 import time
 from pathlib import Path
+
+import scritture  # noqa: F401 - chi importa questo modulo riscrive anche un file che un altro processo tiene per un istante
 
 CAMPI_REGISTRO = ["id", "stato", "tipo", "pagina", "riga", "pdf", "md", "seconda_lettura", "nota",
                   "prima", "dopo", "origine", "esito", "chi", "quando", "commento"]
@@ -129,7 +133,7 @@ def gia_nel_posto(blocco: str, pos: int, prima: str, dopo: str) -> bool:
     """Se il blocco, nel posto dove sta il prima (pos), legge gia' il dopo: il dopo contiene il prima - aggiunge
     qualcosa in testa o in coda - e attorno a quel posto il blocco porta gia' cio' che il dopo aggiunge. Un'altra
     correzione ha scritto li' lo stesso testo: sostituire di nuovo lo scriverebbe due volte. pdf2md.py lo guarda
-    quando applica, controllo.py quando mostra l'anteprima: con due modi l'uno accetterebbe cio' che l'altro salta."""
+    quando applica una correzione, del registro o libera."""
     if prima == dopo or not prima:
         return False
     j = dopo.find(prima)
@@ -140,31 +144,93 @@ def gia_nel_posto(blocco: str, pos: int, prima: str, dopo: str) -> bool:
     return False
 
 
-# quanto si aspetta, in secondi, fra un tentativo e l'altro di sostituire il registro che un altro processo tiene
-ATTESE_SOSTITUZIONE = (0.05, 0.1, 0.2, 0.4, 0.8)
+def scritta_da_una_regola(chi) -> bool:
+    """Se una correzione e' firmata da una regola, generale o fissa: non da una persona, dai giudici o dalla tabella dei
+    simboli. Dove serve ancora la regola la riscrive da se'. verifica.py toglie quella che un'altra regola ha superato, e
+    prove_fisse.py non la conta fra cio' che una persona ha perso: la firma si riconosce qui, in un modo solo per tutti e due."""
+    return (chi or "").strip().lower().startswith(("regola generale", "regola fissa"))
+
+
+# quanto si aspetta, in secondi, fra un tentativo e l'altro di rinominare, spostare o sostituire cio' che un altro processo tiene
+ATTESE_SOSTITUZIONE = (0.05, 0.1, 0.2, 0.4, 0.8, 1.6)
+
+
+def riprova(azione, *argomenti):
+    """Fa l'azione, che rinomina, sposta, sostituisce o toglie un file o una cartella. Un altro processo puo' tenerli per un istante - chi
+    controlla i file appena scritti, chi li indicizza - e il sistema rifiuta: si riprova per poco, con ATTESE_SOSTITUZIONE. Il rifiuto che
+    dura, e ogni altro errore, passa a chi chiama, che dice che cosa resta com'era. Una cartella si rifiuta anche per un solo file aperto li' dentro."""
+    for attesa in ATTESE_SOSTITUZIONE:
+        try:
+            return azione(*argomenti)
+        except PermissionError:
+            time.sleep(attesa)
+    return azione(*argomenti)
+
+
+def leggi_json(f: Path):
+    """Un file JSON che un altro programma puo' riscrivere in questo momento: per un istante e' vuoto, o a meta', e non e' un file rotto. Si rilegge finche' e' intero; se resta cosi' l'errore passa a chi chiama."""
+    for attesa in ATTESE_SOSTITUZIONE:
+        try:
+            return json.loads(f.read_text(encoding="utf-8-sig"))
+        except ValueError:
+            time.sleep(attesa)
+    return json.loads(f.read_text(encoding="utf-8-sig"))
+
+
+# quanto si aspetta al piu', in secondi, che un altro programma finisca di scrivere lo stesso file; e da quanto nessuno tocca un file di passaggio, quando e' di un programma interrotto
+IL_TURNO, INTERROTTO = 12, 8
+
+
+class Riscritto(PermissionError):
+    """Mentre si aspettava il turno un altro programma ha riscritto il file: cio' che si stava per scrivere non ne sa niente."""
+
+
+def letto(f: Path) -> bytes | None:
+    return f.read_bytes() if f.exists() else None
+
+
+def accanto(f: Path, riguarda: bool = False, tengo=()) -> Path:
+    """Il file in cui si scrive prima di sostituire f, creato qui, vuoto. Finche' c'e', f lo scrive un programma solo: un altro lo trova e aspetta il suo turno. Se due programmi usassero
+    insieme lo stesso, uno metterebbe al posto di f cio' che ha scritto l'altro, credendolo suo, e una decisione si perderebbe senza che nessuno lo dica. Quello lasciato da un programma
+    interrotto, che nessuno tocca da un po', si toglie. Chi lo crea lo passa a sostituisci_file, o lo toglie; se il turno non arriva l'errore del sistema passa a chi chiama.
+    Chi ha aspettato sta per scrivere cio' che ha calcolato prima che scrivesse l'altro. Con riguarda si ferma, con Riscritto, se intanto f e' cambiato; chi non lo chiede lo guarda da se', o scrive
+    cose che si rifanno. tengo sono i file accanto che chi chiama ha gia': mentre aspetta li tocca, e nessuno li crede di un programma interrotto."""
+    tmp, fine, com_era = f.with_name(f.name + ".nuovo"), time.monotonic() + IL_TURNO, letto(f) if riguarda else None
+    while True:
+        try:
+            with open(tmp, "x"):
+                break
+        except (FileExistsError, PermissionError):   # su Windows un file che si sta togliendo c'e' ancora, per un istante, e il sistema lo nega
+            if time.monotonic() > fine:
+                raise
+        with contextlib.suppress(OSError):
+            if time.time() - tmp.stat().st_mtime > INTERROTTO:
+                tmp.unlink()
+                continue
+        for x in tengo:
+            with contextlib.suppress(OSError):
+                os.utime(x)
+        time.sleep(ATTESE_SOSTITUZIONE[0] / 5 if ATTESE_SOSTITUZIONE else 0)
+    if riguarda and letto(f) != com_era:
+        tmp.unlink(missing_ok=True)
+        raise Riscritto(13, "riscritto da un altro programma", str(f))
+    return tmp
 
 
 def sostituisci_file(tmp: Path, f: Path, prima=None):
-    """Sostituisce f con il file accanto tmp. Un altro processo puo' tenere f per un istante - chi controlla i file
-    appena scritti, chi li indicizza - e rifiutare la sostituzione: si riprova per poco, con ATTESE_SOSTITUZIONE, e ci
-    si ferma solo se il rifiuto dura. prima(), se c'e', gira prima di ogni tentativo e ferma con la sua eccezione: dopo
-    un'attesa si riguarda che f sia ancora quello letto, perche' chi lo teneva puo' averlo salvato. Quando si ferma -
-    il rifiuto che dura, un altro errore, l'eccezione di prima() - il file accanto si toglie, e l'eccezione passa a chi
-    chiama, che dice che cosa resta scritto."""
-    for attesa in ATTESE_SOSTITUZIONE + (None,):
-        try:
-            if prima is not None:
-                prima()
-            os.replace(tmp, f)
-            return
-        except PermissionError:
-            if attesa is None:
-                tmp.unlink(missing_ok=True)
-                raise
-        except BaseException:
-            tmp.unlink(missing_ok=True)
-            raise
-        time.sleep(attesa)
+    """Sostituisce f con il file accanto tmp, e riprova se un altro processo tiene f per un istante. prima(), se c'e', gira prima di ogni
+    tentativo e ferma con la sua eccezione: dopo un'attesa si riguarda che f sia ancora quello letto, perche' chi lo teneva puo' averlo
+    salvato. Quando si ferma - il rifiuto che dura, un altro errore, l'eccezione di prima() - il file accanto si toglie, e l'eccezione passa
+    a chi chiama, che dice che cosa resta scritto."""
+    def una_volta():
+        if prima is not None:
+            prima()
+        os.replace(tmp, f)
+    try:
+        riprova(una_volta)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 class FuoriForma(ValueError):
@@ -183,14 +249,40 @@ class NonSiAnnulla(ValueError):
 
 # il commento di una chiusura annullata comincia cosi': nessun'altra forma che i programmi scrivono comincia cosi'
 ANNULLATO = "annullato da "
+# la traccia intera, come annulla la scrive: le stesse due parole dette da una persona nel suo commento non lo sono
+TRACCIA_DI_ANNULLAMENTO = re.compile(re.escape(ANNULLATO) + r"\S.*? il \d{4}-\d{2}-\d{2}: ")
+
+
+def annullata(commento: str | None) -> bool:
+    """Se il commento di una riga porta la traccia di una chiusura annullata."""
+    return bool(TRACCIA_DI_ANNULLAMENTO.search(commento or ""))
+
+
 # fra il commento di una decisione nuova e quello che la riga portava gia'
 TRA_I_COMMENTI = " · "
 # il commento di una voce del campione che si chiede di nuovo comincia cosi': porta la risposta di prima, che una
 # risposta nuova supera, e chi legge il giudizio nuovo non deve trovarla accanto
 DA_RICHIEDERE = "da richiedere: "
-# il commento di una proposta che non viene dalle letture dei giudici ma dal lettore delle formule, che riscrive in
-# LaTeX la formula che la persona ha corretto o descritto, comincia cosi'; dopo, una virgola e da quali parole della
-# persona la proposta nasce. Chi mostra la proposta lo dice, perche' non e' una correzione dei giudici
+
+
+def aspetta_di_nuovo(r: dict) -> bool:
+    """Una voce del campione su cui la persona si e' gia' pronunciata, e che aspetta di nuovo lei: finche' non risponde puo' portare un errore."""
+    return not (r.get("esito") or "").strip() and (r.get("commento") or "").startswith(DA_RICHIEDERE)
+
+
+# chi ha letto un paragrafo, o una voce del campione, al posto della persona: lo dicono lo stato e il certificato, e nessuna
+# voce porta il nome di una persona che non l'ha vista
+ASSISTENTE = "assistente"
+
+
+def chi_ha_guardato(rivisti: int, dall_assistente: int) -> str:
+    """Quante voci riviste del campione ha guardato l'assistente e quante una persona; niente, se sono tutte di persone."""
+    return f" ({dall_assistente} dall'assistente, {rivisti - dall_assistente} da una persona)" if dall_assistente else ""
+
+
+# un documento lavorato con una versione di prima puo' portare delle proposte che non vengono dai giudici, ma dalle parole con cui
+# la persona ha corretto o descritto una formula: il loro commento comincia cosi', e dopo una virgola dice quali parole. Chi
+# mostra la proposta lo dice, perche' non e' una correzione dei giudici
 PROPOSTA_DELLE_FORMULE = "proposta dell'agent delle formule"
 # il commento di un punto su cui la persona ha detto che il testo e' sbagliato e ha descritto il problema senza
 # riscriverlo: «problema descritto da <chi> il <data>: <descrizione>». L'esito resta vuoto, e il punto aperto, a suo
@@ -246,8 +338,16 @@ def solo_descrizioni(commento: str) -> bool:
 
 def descrizioni_del_commento(commento: str) -> list[str]:
     """Le descrizioni che il commento di una riga porta, la piu' recente prima: ognuna e' un pezzo fra quelli che
-    TRA_I_COMMENTI separa, e comincia con DESCRITTO."""
-    return [p.strip() for p in (commento or "").split(TRA_I_COMMENTI) if p.strip().startswith(DESCRITTO)]
+    TRA_I_COMMENTI separa, e comincia con DESCRITTO. Un annullamento riporta il commento di prima fra virgolette: l'ultima
+    descrizione vi finisce con le virgolette e la tonda che lo chiudono, che non sono parole della persona."""
+    out = []
+    for p in (commento or "").split(TRA_I_COMMENTI):
+        p = p.strip()
+        while p.endswith("»)") and p.count("»") > p.count("«"):
+            p = p[:-2]
+        if p.startswith(DESCRITTO):
+            out.append(p)
+    return out
 
 
 def commento_nuovo(r: dict, nuovo: str) -> str:
@@ -321,6 +421,10 @@ def trasformazioni(c: dict, coppia: tuple[str, str]) -> list[tuple[str, str, str
                                                                           ("dopo", c["dopo"], coppia[1]))
               if scritto != tornato for t in [trasformato(scritto, tornato)] if t]
     return perche or None
+
+
+# quante volte si rilancia la verifica, se il registro cambia mentre lei lavora (Registro.CAMBIATO)
+ALTRE_VOLTE = 2
 
 
 class Registro:
@@ -603,14 +707,16 @@ class Registro:
     def _scrivi_file(self, campi: list[str], righe: list[dict]):
         if not self._com_e_letto():
             raise FuoriForma(self.CAMBIATO)
-        tmp = self.f.with_name(self.f.name + ".nuovo")
+        tmp = None
         try:
+            tmp = accanto(self.f)
             with open(tmp, "w", encoding="utf-8-sig", newline="") as h:
                 w = csv.DictWriter(h, fieldnames=campi, delimiter=";", extrasaction="ignore")
                 w.writeheader()
                 w.writerows(righe)
         except OSError as e:
-            tmp.unlink(missing_ok=True)
+            if tmp:   # se non l'ha creato lui e' di un altro programma, che lo sta scrivendo
+                tmp.unlink(missing_ok=True)
             raise FuoriForma(f"non si scrive il file accanto ({type(e).__name__}): niente scritto") from None
         # la sostituzione si riprova per poco se un altro processo tiene il file; prima di ogni tentativo si riguarda
         # che il registro sia ancora quello letto (una rilettura rifiutata, come un registro cambiato, toglie il file
@@ -632,19 +738,20 @@ class Registro:
                              f"scrittura") from None
         self.corte = []
 
-    def _scrivi_confronto(self, righe: dict[str, dict]):
+    def _scrivi_confronto(self, righe: dict[str, dict], prima=None):
         """Il file di confronto, scritto accanto e sostituito con gli stessi tentativi ravvicinati del registro. Si
-        ferma con FuoriForma se la sostituzione non riesce: il confronto resta quello di prima."""
-        f = file_confronto(self.f)
-        tmp = f.with_name(f.name + ".nuovo")
+        ferma con FuoriForma se la sostituzione non riesce, o se prima() la ferma: il confronto resta quello di prima."""
+        f, tmp = file_confronto(self.f), None
         try:
+            tmp = accanto(f)
             tmp.write_text(json.dumps({"righe": righe}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8",
                            newline="\n")
         except OSError as e:
-            tmp.unlink(missing_ok=True)
+            if tmp:
+                tmp.unlink(missing_ok=True)
             raise FuoriForma(f"ha il file di confronto {f.name} che non si scrive accanto ({type(e).__name__})") from None
         try:
-            sostituisci_file(tmp, f)
+            sostituisci_file(tmp, f, prima)
         except PermissionError as e:
             raise FuoriForma(f"ha il file di confronto {f.name} che non si lascia sostituire ({type(e).__name__}): "
                              f"un altro programma lo tiene aperto?") from None
@@ -693,19 +800,28 @@ class Registro:
         giro, dove di nessun dopo si sa chi l'ha scritto. Rende l'avviso da dare se l'ultimo tempo non riesce."""
         # (un altro programma che ha scritto dopo la lettura ha riscritto anche il confronto: il passaggio, fatto da
         # cio' che si era letto, lo cancellerebbe, e nemmeno il messaggio «niente scritto» direbbe il vero)
-        if not self._com_e_letto(anche_il_confronto=True):
-            raise FuoriForma(self.CAMBIATO)
+        def tutti_e_due_come_letti():
+            if not self._com_e_letto(anche_il_confronto=True):
+                raise FuoriForma(self.CAMBIATO)
+        tutti_e_due_come_letti()
         if nuovo is not None and self._confronto is not None:
             passaggio = self._passaggio(nuovo)
-            if passaggio != self._confronto:
-                self._scrivi_confronto(passaggio)
+            if passaggio != self._confronto:   # si riguardano anche appena prima di sostituirlo: un altro puo' aver scritto intanto
+                self._scrivi_confronto(passaggio, tutti_e_due_come_letti)
         self._scrivi_file(campi, righe)
         if nuovo is None:
             return None
-        primo_giro = self._confronto is None
+        primo_giro, dopo_di_me = self._confronto is None, False
+
+        def ancora_il_mio():   # chi ha scritto il registro dopo di lui ha scritto anche il suo confronto, o lo sta scrivendo: quello buono e' il suo. Al primo giro l'altro non ne scrive, se non c'e'
+            nonlocal dopo_di_me
+            if dopo_di_me := not self._com_e_letto() and (not primo_giro or file_confronto(self.f).exists()):
+                raise FuoriForma(self.CAMBIATO)
         try:
-            self._scrivi_confronto(nuovo)
+            self._scrivi_confronto(nuovo, ancora_il_mio)
         except FuoriForma as e:
+            if dopo_di_me:
+                return None
             if primo_giro:
                 return (f"il registro e' scritto, e {e}: un confronto non c'e', e si resta al primo giro, dove di "
                         f"nessun dopo si sa chi l'ha scritto")
@@ -730,7 +846,7 @@ class Registro:
                 raise Perdita(f"{self.f.name}, riga {r['id']}: una scrittura di decisioni non cambia {', '.join(sorted(map(str, fuori)))}")
             # la traccia di un annullamento - chi, quando, perche' - non si perde: il commento nuovo la contiene intera
             traccia = (v.get("commento") or "").strip()
-            if ANNULLATO in traccia and traccia not in (r.get("commento") or ""):
+            if annullata(traccia) and traccia not in (r.get("commento") or ""):
                 raise Perdita(f"{self.f.name}, riga {r['id']}: il commento nuovo perde quello dell'annullamento, che va "
                               f"tenuto (commento_nuovo)")
             if diversi:
@@ -798,7 +914,8 @@ class Registro:
     def sostituisci(self, righe: list[dict], della_persona: dict[str, bool]):
         """Scrive il registro intero che la verifica ha ricalcolato, con tutte le colonne. della_persona dice, per ogni
         punto di adesso, se il dopo scritto nella sua riga e' quello della persona (tieni_dopo). Si ferma con Perdita se
-        una riga del file manca, se cambia un esito, un nome, una data o un commento che il file porta, o se cambia il
+        una riga del file manca, se cambia un esito, un nome, una data o un commento che il file porta - un commento puo'
+        prenderne un altro davanti (commento_nuovo) -, o se cambia il
         prima o il dopo di una correzione che si tiene: quella che il modulo sa della persona, anche in una riga di
         storia, e quella che tieni_dopo ha detto di tenere, anche al primo giro; con FuoriForma se il file porta righe con meno campi
         dell'intestazione, perche' riscritte intere i loro campi scivolati sembrerebbero decisi."""
@@ -811,7 +928,8 @@ class Registro:
             r = nuove.get(rid)
             if r is None:
                 raise Perdita(f"{self.f.name}: la riga {rid} c'e' nel file e non nel registro ricalcolato")
-            persi = [k for k in CAMPI_FIRMA if (v.get(k) or "") and r.get(k) != v[k]]
+            persi = [k for k in CAMPI_FIRMA if (v.get(k) or "") and r.get(k) != v[k]
+                     and not (k == "commento" and (r.get(k) or "").endswith(TRA_I_COMMENTI + v[k].strip()))]
             if persi:
                 raise Perdita(f"{self.f.name}, riga {rid}: il registro ricalcolato cambia {', '.join(persi)}, che il file porta")
             tenuta = self.di_chi(rid) in ("persona", "sospetta") or bool(della_persona.get(rid))

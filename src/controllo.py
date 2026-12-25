@@ -2,6 +2,9 @@
 
 Uso:
   python controllo.py prepara <pdf> [--nome sezione]   -> <lavoro>/controllo-<documento>[-sezione].md
+       stampa il file e quante voci ha in ogni parte, «(A n, B n, C n)», e «D n» se ci sono punti la cui correzione
+       proposta dai giudici aspetta una risposta: quelli non stanno nel file, li prepara
+       revisione.py, e il controllo in chat li chiede dopo i punti aperti, con la correzione disegnata
   python controllo.py leggi   <pdf> [--nome sezione] --chi "Nome"
        legge le risposte scritte nel file: le «ok» vanno nel registro, nella tabella dei simboli e nel
        campione a nome della persona, e cosi' un simbolo scritto fra apici inversi (`ṁ`); le altre
@@ -16,18 +19,9 @@ Uso:
        separato da « · »: chi ha annullato, quando e perche' resta nel registro.
        Per un libro serve --nome: il registro e il campione sono di una sezione; la tabella dei simboli
        e' una sola per tutto il libro, come la scrive verifica.py.
-  python controllo.py domande <pdf> [--nome sezione]
-       stampa in JSON le voci del file del controllo che non hanno ancora una risposta, una per finestra: il
-       ritaglio da mostrare prima, con due segni - il giallo sul tratto da leggere, la riga rossa sotto il punto o
-       sotto il pezzo che lo contiene -, il solo giallo quando il programma non ritrova il punto, la zona senza
-       segni quando non ritrova nemmeno il tratto; un ritaglio che non si rifa' si dice con un AVVISO sull'uscita
-       degli errori, con la voce e l'errore; e la finestra gia' composta, con la domanda che dice il
-       pezzo del .md, il punto e come e' segnato, e quattro scelte: «È corretto», «È sbagliato, riscrivo il
-       testo», dopo cui la persona scrive il testo nella chat, «È sbagliato, descrivo il problema senza riscrivere il
-       testo», dopo cui scrive che cosa non va, e «Messaggio per la chat», che non si registra.
-       Per ogni scelta, gli argomenti di rispondi.
   python controllo.py rispondi <pdf> [--nome sezione] --codice <p:id|s:chiave|c:id>
-                               --esito corretto|sbagliato|descritto|commento [--testo "..."] [--sostituisci]
+                               --esito corretto|sbagliato|descritto|commento [--testo "..." | --file <f>]
+                               [--sostituisci]
        scrive nel file, dopo **Risposta:** della voce, la risposta della persona: «ok»; per «È sbagliato»
        «sbagliato: «pezzo del .md» → «testo che vede»» su un punto, il carattere fra apici inversi su un
        carattere del PDF, «sbagliato: …» sul campione; «descritto: …» per un problema descritto senza il testo
@@ -44,47 +38,43 @@ Uso:
        un «$», una graffa o una «[» che non apre un altro livello, rispondi non lo scrive e leggi non lo registra.
        Il testo di un punto passa dall'anteprima: una correzione che il programma non sa disegnare rispondi non la
        scrive, perche' la persona non l'ha vista.
-  python controllo.py pagina <pdf> [--nome sezione]   -> <cartella>/_raw/pagina-controllo[-sezione].html
-       la pagina da pubblicare come artifact, con le stesse voci di domande: una per schermata, il ritaglio
-       incorporato, «È corretto», «È sbagliato, riscrivo il testo» con il campo di una riga per il testo che la
-       persona vede, e «È sbagliato, descrivo il problema senza riscrivere il testo» con il campo, obbligatorio, per la
-       descrizione; accanto al campo del testo i pulsanti «Apice» e «Pedice», che avvolgono il tratto scelto nel
-       campo in «[apice …]» o «[pedice …]», e l'anteprima di cio' che entrera', con gli apici e i pedici gia' nella forma del .md, che
-       la persona conferma prima che la risposta si salvi; sotto, per ogni
-       voce, la nota facoltativa, che non entra nel testo. Una voce di formula porta, sopra il testo e sopra la
-       proposta, la formula disegnata da KaTeX, caricato da cdnjs; dove KaTeX non c'e', il solo testo. Le
-       risposte restano nella base dati dell'artifact (capacita' db), nella collezione «risposte». Oltre 15 MB
-       non si scrive.
-  python controllo.py rispondi-pagina <pdf> [--nome sezione] --file <risposte.json>
-       scrive nel file del controllo le risposte lette dalla pagina, una lista di {codice, esito, testo, nota}
-       con la nota facoltativa, ognuna come rispondi senza --sostituisci; un testo su piu' righe si rifiuta. La
-       nota non entra ne' nel file ne' nella correzione: rispondi-pagina la stampa accanto al codice, per la
-       sessione. Dice quante registrate, quante rifiutate e perche', quali voci restano.
-  python controllo.py correggi <pdf> [--nome sezione] --chi "Nome" --prima-file <f> --dopo-file <f>
-                               (o --prima "..." --dopo "...")
-       la correzione libera: il residuo che il programma non chiude, in un punto qualunque del .md, anche dove nessuna
-       voce del controllo c'e', e anche per togliere testo (il dopo puo' essere vuoto). Primo tempo, l'anteprima: il
-       prima deve stare una volta sola nel .md, dentro un blocco, e il dopo deve portare gli stessi «$» nello stesso
-       ordine; se no si rifiuta, con che cosa fare. Stampa in JSON il prima e il dopo disegnati, la pagina del PDF e una
-       frase da cercare - non numeri di riga, che fra registro e file non coincidono -, il messaggio per la chat e,
-       in «conferma», il comando intero del secondo tempo, con il Python che gira e il percorso del programma, da
-       lanciare com'e'. Niente si registra.
-  python controllo.py correggi <pdf> [--nome sezione] --chi "Nome" --conferma <impronta>
-       il secondo tempo, al «sì» della persona: rifa' l'anteprima sul .md di adesso e, se e' la stessa, scrive la
-       correzione nel registro delle correzioni libere, _raw/correzioni-libere[-sezione].json, a nome della persona,
-       con la prova che dichiara: la persona l'ha approvata vedendo il prima, il dopo e la pagina. Entra nel .md al
-       giro dopo di pdf2md.py, che la applica solo se il prima sta una volta sola nel testo che rigenera: lo fa il
-       lancio di go.py avanti che la riga stampa per intero, anche se il documento e' gia' chiuso; se la coda ha una
-       pagina che aspetta la persona, la riga dice invece che entra con le risposte a quella pagina, e se il
-       documento aspetta i giudici o le formule, che entra quando la coda lo porta alla pagina.
+  python controllo.py messaggio <pdf> [--nome sezione]
+       il controllo in chat: stampa in JSON il prossimo messaggio per la persona, scritto per intero, con i ritagli da
+       mandarle prima e la sua impronta; quando ogni voce ha una risposta, «messaggio» e' null. Dei testi e dei disegni che
+       la pagina ha e il .md no non c'e' un messaggio: «da_scrivere» li da' alla sessione, quelli di una pagina insieme, con i
+       ritagli, la copia dove scriverli e il comando che la mostra alla persona. Un ritaglio ha due
+       segni - il giallo sul tratto da leggere, la riga rossa sotto il punto o sotto il pezzo che lo contiene -, il solo
+       giallo quando il programma non ritrova il punto, la zona senza segni quando non ritrova nemmeno il tratto; un
+       ritaglio che non si rifa' si dice con un AVVISO sull'uscita degli errori, con la voce e l'errore
+  python controllo.py risposta <pdf> [--nome sezione] --impronta <del messaggio> --file <f> (o --testo "...")
+       le parole della persona al messaggio, com'erano: registra i «sì», detti a tutte le voci o a una con il suo numero («1: sì
+       2: zero»), e il simbolo scritto da solo a un carattere del PDF, che il messaggio dopo ripete; rende alla sessione le
+       altre voci con le parole che le riguardano, anche un «sì» con qualcosa in piu', o il messaggio che di un «sì» chiede la
+       ragione. --file le legge da un file, a capo compresi, senza la sola fine riga in coda
+       Un «sì» che cambia il testo entra subito nel .md. Per le voci da correggere «copia» e' il file che la sessione
+       corregge, con riscrivi.py, e «riga» dove la voce sta.
   python controllo.py correggi <pdf> [--nome sezione] --chi "Nome" --codice libera-<id> --esito ritira [--testo "..."]
-       il ritiro di una correzione libera registrata, a nome della persona, con la stessa anteprima e la stessa
-       conferma, --conferma <impronta>: una libera che pdf2md non applica tiene il documento non verificato, e una
-       nuova con piu' contesto non la toglie. Il registro resta in sola aggiunta: la correzione resta, e il ritiro e'
-       una riga di «ritirate»; pdf2md.py, la verifica e go.py non la contano piu'.
+       il ritiro di una correzione libera che il registro _raw/correzioni-libere[-sezione].json porta, a nome della
+       persona: una libera che pdf2md non applica tiene il documento non verificato. Primo tempo, l'anteprima: stampa in
+       JSON il messaggio per la chat e, in «conferma», il comando intero del secondo tempo, con il Python che gira e il
+       percorso del programma, da lanciare com'e'. Niente si registra. Il registro resta in sola aggiunta: la correzione
+       resta, e il ritiro e' una riga di «ritirate»; pdf2md.py, la verifica e go.py non la contano piu'.
   python controllo.py correggi <pdf> [--nome sezione] --chi "Nome" --codice c:<id> --esito corretto [--testo "..."]
        la risposta di una voce del campione gia' registrata come errore cambia in «ok», con la stessa anteprima e la
        stessa conferma, --conferma <impronta>: leggi non sostituisce una riga del campione gia' rivista.
+  python controllo.py correggi <pdf> [--nome sezione] --chi "Nome" --codice c:<id> --libera libera-<id>
+       lega una voce del campione registrata come errore alla correzione libera che lo sistema, con la stessa anteprima
+       e la stessa conferma: la voce resta un errore trovato dalla persona, e la verifica la conta fra quelli corretti
+       quando pdf2md ha applicato la correzione e la persona non l'ha ritirata; quando ogni errore del campione e'
+       corretto, e l'ultimo giro ne ha trovato almeno uno, la verifica estrae un giro nuovo. Chi lega e quando stanno nelle colonne legata_da e legata_il.
+       Cambiarla in «ok» direbbe invece che il .md era giusto.
+  python controllo.py correggi <pdf> [--nome sezione] --chi "Nome" --conferma <impronta>
+       il secondo tempo, al «sì» della persona: rifa' l'anteprima sul registro e sul campione di adesso e, se e' la
+       stessa, scrive a nome della persona. Nel .md e nello stato vale al giro dopo di pdf2md.py e della verifica: lo fa
+       il lancio di go.py avanti che la riga stampa per intero, anche se il documento e' gia' chiuso; se il documento
+       aspetta il controllo in chat, la riga dice invece che vale a controllo finito, con go.py controllato, e se il
+       documento aspetta i giudici o la rilettura, quando la coda lo porta al controllo.
+       Una correzione nuova del testo non passa di qui: la sessione corregge la copia del .md, con riscrivi.py.
   python controllo.py campione-libro <cartella del libro>
        -> <lavoro>/controllo-<libro>-campione.md, un campione trasversale di tutte le sezioni
   python controllo.py leggi-campione-libro <cartella del libro> --chi "Nome"
@@ -106,7 +96,6 @@ import difflib
 import hashlib
 import io
 import json
-import os
 import re
 import sys
 import unicodedata
@@ -116,8 +105,14 @@ QUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(QUI))
 from luoghi import LAVORO  # noqa: E402
 import persona  # noqa: E402
-SI = {"ok", "okay", "tutto ok", "si", "sì", "si'", "giusto", "giusta", "corretto", "corretta", "esatto", "esatta",
-      "va bene"}
+import riscrivi  # noqa: E402
+# le parole che dicono «sì», e le poche che un «sì» puo' avere intorno senza chiedere e senza descrivere niente: «sì a tutte», «ok, grazie»,
+# «sì, così è giusto». L'elenco e' di quelle ammesse: ogni altra parola dice altro - una correzione da fare, un dubbio, un'altra voce -, e
+# un elenco di quelle escluse lascerebbe passare «ok, correggilo»
+SI = {"ok", "okay", "si", "sì", "si'", "va bene", "vanno bene", "bene", "confermo"} \
+    | {radice + coda for radice in ("giust", "corrett", "esatt", "perfett") for coda in "aoei"}
+INTORNO_AL_SI = {"è", "e'", "sono", "così", "cosi'", "cosi", "tutto", "tutta", "tutti", "tutte", "a tutto", "a tutti", "a tutte",
+                 "per tutto", "per tutti", "per tutte", "grazie"}
 # il simbolo che la persona vede si scrive fra apici inversi: una risposta a parole, anche corta
 # come «No.», non deve mai diventare il carattere che entra nel .md
 SIMBOLO = re.compile(r"^`([^`\s]{1,3})`$")
@@ -143,17 +138,18 @@ def parola(s: str) -> str:
 
 
 def e_ok(s: str) -> bool:
-    """«ok» vale anche fra apici inversi, come le istruzioni del file lo scrivono, con un punto in coda, e con
-    le due cose insieme («`ok`.»)."""
-    n = parola(s).strip(" \t`.!*_").lower()
-    if n in SI:
-        return True
-    # una frase fatta solo di parole di «ok» («e' giusto», «tutto giusto», «ok, giusto», «sì, va bene»); un «non» la
-    # rende un'altra cosa, e resta fuori
-    parole = [p for p in re.split(r"[\s,;]+", n.replace("va bene", "va_bene")) if p and p not in ("è", "e'", "tutto", "tutta")]
-    return bool(parole) and all(p.replace("va_bene", "va bene") in SI for p in parole)
+    """Se una risposta dice «sì» e nient'altro: una parola di SI, e intorno solo parole di SI e di INTORNO_AL_SI. Vale anche fra
+    apici inversi, come le istruzioni del file scrivono «ok», con un punto in coda, e con le due cose insieme («`ok`.»). Un «?», un
+    «non» o un numero la rendono un'altra cosa."""
+    n = parola(s).strip(" \t\n`.!*_").lower()
+    # le espressioni di due parole valgono intere: «va corretto» e «a tutti i costi» non sono un «sì»
+    insieme = re.sub(r"\b(va|vanno|a|per)\s+(bene|tutt[eio])\b", r"\1_\2", n)
+    parole = [p.replace("_", " ") for p in re.split(r"[\s,;.!]+", insieme) if p]
+    return any(p in SI for p in parole) and all(p in SI or p in INTORNO_AL_SI for p in parole)
 
 
+# le parole con cui la persona ripete la domanda di un messaggio che chiama un refuso dell'autore cio' che la pagina stampa. Un «non» davanti resta, e non e' un «sì»
+CHE_E_UN_REFUSO = re.compile(r"\b(?:(?:è|e'|sono)\s+)?(?:(?:proprio|davvero)\s+)?(?:(?:un|dei|due|tutti)\s+)?refus[oi](?:\s+(?:dell['’]\s?autore|della\s+pagina|di\s+stampa))?\b", re.I)
 # la nota di una risposta a una riga del campione gia' rivista: la riga resta com'era, e la risposta si guarda
 GIA_RIVISTA = " (riga gia' rivista: resta com'era)"
 
@@ -180,7 +176,7 @@ def frase_visibile(r: dict) -> str:
 
 
 def frase_mostrata(r: dict) -> str:
-    """Cio' che la pagina mostra di una riga del campione: una frase di testo come la legge chi legge; una formula, una
+    """Cio' che il controllo mostra di una riga del campione: una frase di testo come la legge chi legge; una formula, una
     riga di tabella e una chiusura dei giudici a parole. Una frase di testo non passa dalla lettura delle formule, che
     prenderebbe il trattino basso di un indirizzo per un pedice."""
     testo = frase_visibile(r)
@@ -257,7 +253,10 @@ def sostituisci_con_attese(tmp: Path, f: Path, prima=None) -> str | None:
 def scrivi_csv(f: Path, campi, righe):
     """Scrive il CSV in un file accanto e poi lo sostituisce, come verifica.py: un errore a meta' lascia il file di
     prima, con gli esiti e le conferme delle persone."""
-    tmp = f.with_name(f.name + ".nuovo")
+    try:
+        tmp = persona.accanto(f, riguarda=True)
+    except OSError as e:
+        sys.exit(f"CONTROLLO - {riscrivi.non_si_scrive(e)}")
     with open(tmp, "w", encoding="utf-8-sig", newline="") as h:
         w = csv.DictWriter(h, fieldnames=campi, delimiter=";", extrasaction="ignore")
         w.writeheader()
@@ -274,7 +273,9 @@ class Doc:
         self.raw = self.dir / "_raw"
         self.suf = f"-{nome}" if nome else ""
         self.rel = f"{self.dir.name}/_raw/"
-        self.file = LAVORO / f"controllo-{self.dir.name}{self.suf}.md"
+        # accanto alla cartella del documento, e non nella cartella dei luoghi: una copia del lavoro, lanciata con --lavoro, metterebbe il
+        # suo controllo nell'originale, sopra quello con le risposte della persona
+        self.file = self.dir.parent / f"controllo-{self.dir.name}{self.suf}.md"
         # la tabella dei simboli e' una per documento, anche per un libro: verifica.py la scrive senza il
         # nome della sezione, e una conferma scritta altrove non la raggiungerebbe
         self.simboli = self.raw / "simboli.csv"
@@ -298,6 +299,21 @@ def testo_md(d: "Doc") -> str:
 # quante lettere e cifre la finestra del registro deve avere perche' la riga che la porta si cerchi in tutto il .md: una
 # finestra corta sta in molte righe, e la riga del registro resta
 CERCA_IN_TUTTO = 12
+
+
+def riga_del_campione(d: "Doc", r: dict) -> int | None:
+    """La riga del .md di adesso dove comincia il paragrafo che porta una voce del campione: quella segnata il giorno
+    dell'estrazione invecchia a ogni paragrafo aggiunto o tolto. Fra due paragrafi con le stesse parole vale il piu' vicino a
+    quella; None se nessuno le porta piu'."""
+    cerca, vecchia = _alnum(r.get("nel_md") or ""), int(r["riga"]) if (r.get("riga") or "").isdigit() else 0
+    if not cerca or not d.md.is_file():
+        return None
+    inizio, dove = 1, []
+    for b in riscrivi.blocchi_di(d.md.read_text(encoding="utf-8")):
+        if cerca in _alnum(b):
+            dove.append(inizio)
+        inizio += b.count("\n") + 2
+    return min(dove, key=lambda n: abs(n - vecchia), default=None)
 
 
 def riga_del_md(d: "Doc", r: dict) -> tuple[int, str] | None:
@@ -604,24 +620,67 @@ def segna(img, gialli, rossi, scala: float):
         dr.line([(x0, y + (sp - 1) / 2), (x1, y + (sp - 1) / 2)], fill=ROSSO, width=sp)
 
 
+def centro_e_altezza(pg, k: int) -> tuple[float, float]:
+    """Il centro e l'altezza del carattere k, in frazioni della pagina. Sono quelli della sua scatola larga, ma un font di simboli
+    puo' dichiararne una alta due o tre righe, o spostata su quella di sotto: allora il centro e' quello dell'inchiostro, che la
+    pagina misura, o, se non l'ha misurato, lo danno la linea di base e il corpo. Nei font di testo misurati il centro della
+    scatola sta fra 0,2 e 0,4 corpi sopra la linea di base."""
+    if k in getattr(pg, "inchiostro", {}):
+        return pg.inchiostro[k][0], 1.2 * pg.taglia[k] / pg.h
+    if all(hasattr(pg, a) for a in ("base", "taglia", "h")) and pg.taglia[k] > 0 and getattr(pg, "dritto", {k: True})[k]:
+        sopra = ((1 - pg.cy[k]) * pg.h + getattr(pg, "y_or", 0) - pg.base[k]) / pg.taglia[k]
+        if pg.alt[k] * pg.h > 1.8 * pg.taglia[k] or not 0.1 <= sopra <= 0.7:
+            return 1 - (pg.base[k] + 0.3 * pg.taglia[k] - getattr(pg, "y_or", 0)) / pg.h, 1.2 * pg.taglia[k] / pg.h
+    return pg.cy[k], pg.alt[k]
+
+
+# quanto il giallo sale e scende dalla linea di base, in corpi: le lettere stanno fra -0,25 e 0,76, e resta un margine. Molti
+# font dichiarano una scatola piu' alta del passo fra le righe, e il giallo coprirebbe mezza riga sopra e mezza sotto
+GIALLO_SOPRA, GIALLO_SOTTO = 0.91, 0.39
+
+
+def dove_sottolineare(pg, k: int, y_or: float) -> float:
+    """L'altezza della riga rossa sotto il carattere k, in frazioni della pagina: appena sotto la linea di base, o sotto il suo
+    inchiostro, dove la pagina l'ha misurato e scende di piu': una parentesi grande ha la linea di base in cima."""
+    y = 1 - (pg.base[k] - 0.12 * pg.taglia[k] - y_or) / pg.h
+    cy, al = getattr(pg, "inchiostro", {}).get(k, (y, 0))
+    return max(y, cy + al / 2)
+
+
+def alto_e_basso(pg, k: int, centro: float, altezza: float, margine: float) -> tuple[float, float]:
+    """Da dove a dove il giallo copre il carattere k, in frazioni della pagina: la sua scatola con il margine, ma non oltre cio' che
+    le lettere occupano attorno alla linea di base; e di un carattere di cui la pagina ha misurato l'inchiostro, quello, perche' la
+    sua linea di base puo' stare in cima al disegno."""
+    su, giu = centro - altezza / 2 - margine, centro + altezza / 2 + margine
+    if k in getattr(pg, "inchiostro", {}):
+        cy, al = pg.inchiostro[k]
+        return cy - al / 2 - 0.15 * pg.taglia[k] / pg.h, cy + al / 2 + 0.15 * pg.taglia[k] / pg.h
+    if all(hasattr(pg, a) for a in ("base", "taglia", "h")) and pg.taglia[k] > 0 and getattr(pg, "dritto", {k: True})[k]:
+        linea = 1 - (pg.base[k] - getattr(pg, "y_or", 0)) / pg.h
+        su, giu = max(su, linea - GIALLO_SOPRA * pg.taglia[k] / pg.h), min(giu, linea + GIALLO_SOTTO * pg.taglia[k] / pg.h)
+    return su, giu
+
+
 def scatole_per_riga(pg, caratteri, W: int, H: int, margine: float = 0.15) -> list[tuple[float, float, float, float]]:
     """Le scatole del giallo sui caratteri dati (indici della Pagina), una per riga del PDF: da sinistra a destra di cio'
     che la riga ne porta, alta quanto il carattere piu' alto, con un margine di quella parte dell'altezza da ogni
-    lato. Un carattere sta nella riga se il suo centro dista da quello della riga meno di mezza altezza: un pedice resta
+    lato, ma mai oltre cio' che le lettere occupano (GIALLO_SOPRA, GIALLO_SOTTO). Un carattere sta nella riga se il suo centro dista da quello della riga meno di mezza altezza: un pedice resta
     nella riga delle lettere che ha accanto."""
+    posto = {k: centro_e_altezza(pg, k) for k in caratteri}
     righe: list[list[int]] = []
-    for k in sorted(caratteri, key=lambda k: (pg.cy[k], pg.x0[k])):
-        if righe and abs(pg.cy[k] - pg.cy[righe[-1][0]]) < max(pg.alt[k], pg.alt[righe[-1][0]], 0.004) / 2:
+    for k in sorted(caratteri, key=lambda k: (posto[k][0], pg.x0[k])):
+        if righe and abs(posto[k][0] - posto[righe[-1][0]][0]) < max(posto[k][1], posto[righe[-1][0]][1], 0.004) / 2:
             righe[-1].append(k)
         else:
             righe.append([k])
     out = []
     for r in righe:
-        al = max(pg.alt[k] for k in r) * H
+        al = max(posto[k][1] for k in r) * H
         m = margine * al
+        alti = [alto_e_basso(pg, k, *posto[k], m / H) for k in r]
+        su, giu = min(a for a, _ in alti) * H, max(b for _, b in alti) * H
         # un carattere scritto da destra a sinistra ha il bordo destro prima del sinistro: valgono i due bordi
-        out.append((min(min(pg.x0[k], pg.x1[k]) for k in r) * W - m, min(pg.cy[k] - pg.alt[k] / 2 for k in r) * H - m,
-                    max(max(pg.x0[k], pg.x1[k]) for k in r) * W + m, max(pg.cy[k] + pg.alt[k] / 2 for k in r) * H + m))
+        out.append((min(min(pg.x0[k], pg.x1[k]) for k in r) * W - m, su, max(max(pg.x0[k], pg.x1[k]) for k in r) * W + m, giu))
     return out
 
 
@@ -667,8 +726,10 @@ def ritagli_simboli(d: Doc, righe: list[dict]) -> dict[str, tuple[int, str]]:
             W, H = img.size
             x0, x1 = pg.x0[k] * W, pg.x1[k] * W
             yc, al = pg.cy[k] * H, max(pg.alt[k] * H, 12)
-            segna(img, scatole_per_riga(pg, parola_del_carattere(pg, k), W, H),
-                  [(x0, x1, yc + al / 2 + scala)], scala)
+            centro, alto = centro_e_altezza(pg, k)
+            if (centro, alto) != (pg.cy[k], pg.alt[k]):
+                yc, al = centro * H, max(alto, 2 * (dove_sottolineare(pg, k, pg.y_or) - centro)) * H
+            segna(img, scatole_per_riga(pg, parola_del_carattere(pg, k), W, H), [(x0, x1, yc + al / 2 + scala)], scala)
             box = (max(0, int(x0 - 0.22 * W)), max(0, int(yc - 0.035 * H)),
                    min(W, int(x1 + 0.22 * W)), min(H, int(yc + 0.035 * H)))
             nome = re.sub(r"[^A-Za-z0-9]+", "_", chiave_simbolo(r)) + ".png"
@@ -922,7 +983,7 @@ def conserva_risposte(f: Path, titoli: frozenset = frozenset()):
 
 def punti_della_revisione(d: Doc) -> set[str]:
     """I punti del registro che hanno una voce di revisione.py ancora senza risposta: una correzione composta dai
-    giudici, proposta alla persona o gia' entrata. Si chiedono nella parte D della pagina del controllo, e non stanno
+    giudici, proposta alla persona o gia' entrata. Si chiedono nella parte D del controllo in chat, e non stanno
     fra i punti aperti di A: in due parti avrebbero due risposte, che possono dire cose opposte. Un punto la cui voce ha
     gia' la risposta, e che resta aperto - la correzione non serve ma il .md non si sa se e' giusto, o la rettifica
     resta nel commento -, torna in A come ogni punto aperto. Se il registro, il file delle proposte o la tabella delle
@@ -945,13 +1006,37 @@ def punti_della_revisione(d: Doc) -> set[str]:
         if risposte is None:
             detto.write(f"la tabella delle risposte {f_ris} non si legge")
     if reg is None or prop is None or risposte is None:
-        print(f"AVVISO - le correzioni proposte, dei giudici e del lettore delle formule, non si leggono ({detto.getvalue().strip()}): i punti aperti stanno "
+        print(f"AVVISO - le correzioni proposte dai giudici non si leggono ({detto.getvalue().strip()}): i punti aperti stanno "
               f"tutti in A", file=sys.stderr, flush=True)
         return set()
     return {r["id"] for r, _ in RV.righe_da_mostrare(reg, prop) if (r["id"], RV.impronta(r)) not in risposte}
 
 
-def prepara(d: Doc):
+def avanzamento_del(d: "Doc") -> Path:
+    """Quante voci il controllo aveva al primo messaggio: il file del controllo si rifa' con le sole voci che restano ogni
+    volta che un testo entra, e il conto della persona non ricomincia."""
+    return d.raw / f"avanzamento{d.suf}.json"
+
+
+def voci_all_inizio(d: "Doc", adesso: int) -> int:
+    try:
+        prima = int(json.loads(avanzamento_del(d).read_text(encoding="utf-8")))
+    except (OSError, ValueError, TypeError):
+        prima = 0
+    if adesso > prima:
+        avanzamento_del(d).write_text(json.dumps(adesso), encoding="utf-8")
+    return max(prima, adesso)
+
+
+def riletto_dall_assistente(d: Doc) -> bool:
+    return (d.raw / f"rilettura{d.suf}.json").exists()
+
+
+def prepara(d: Doc, con_i_ritagli: bool = True):
+    """Il file del controllo. Senza i ritagli, a meta' del controllo in chat: ogni voce porta quello che c'e' gia', e
+    messaggio disegna i segni della sola voce che la persona ha davanti."""
+    if con_i_ritagli:
+        avanzamento_del(d).unlink(missing_ok=True)   # un controllo nuovo conta da capo
     L = [f"# Controllo — {d.dir.name}{' / ' + d.nome if d.nome else ''}", "",
          f"PDF originale: [{d.pdf.name}]({d.dir.name}/{d.pdf.name.replace(' ', '%20')})", "",
          "Per ogni voce guarda il ritaglio e scrivi dopo **Risposta:**", "",
@@ -963,10 +1048,12 @@ def prepara(d: Doc):
 
     # A. punti aperti
     reg = registro_del(d.f("registro")).righe
-    # un punto con una correzione dei giudici si chiede una volta sola, nella parte D della pagina del controllo
+    # un punto con una correzione dei giudici si chiede una volta sola, nella parte D, dopo i punti aperti. La parte D
+    # porta ogni voce di revisione.py senza risposta: una proposta su un punto aperto, e una correzione che i giudici
+    # hanno gia' scritto nel .md, il cui punto non e' aperto e che nessuna persona ha ancora visto
     in_d = punti_della_revisione(d)
     aperti = [r for r in reg if r.get("stato") == "aperto" and r["id"] not in in_d]
-    n_d = sum(1 for r in reg if r.get("stato") == "aperto" and r["id"] in in_d)
+    n_d = len(in_d)
     if aperti:
         import pypdfium2 as pdfium
         doc_a, cache_a = pdfium.PdfDocument(str(d.pdf)), {}
@@ -976,23 +1063,26 @@ def prepara(d: Doc):
               "nel .md (con le formule già scritte, da confrontare a vista).", ""]
         for r in aperti:
             n_a += 1
-            L += [f"### A.{n_a} — {r['tipo']}, pagina {r['pagina']} [p:{r['id']}]", ""]
+            suoi = caratteri_del_punto(d, r)
+            # un numero che manca nel .md sta nella pagina che il suo ritaglio mostra
+            pag = suoi["pagina"] if suoi and suoi.get("altrove") else r["pagina"]
+            L += [f"### A.{n_a} — {r['tipo']}, pagina {pag} [p:{r['id']}]", ""]
             cart = d.raw / f"verifica-ritagli{d.suf}"
             rosso = cart / f"{r['id']}-rosso.png"
             cerca = r.get("pdf") or r.get("md") or ""
-            # i segni come domande e la pagina li mettono (segno_del_punto); se la zona non si ritrova, il tratto in
-            # giallo cercato in modo piu' largo; altrimenti il ritaglio della verifica, senza segni
+            # i segni come il messaggio li mette (segno_del_punto); se il disegno cade, o la verifica non ha scritto la
+            # zona del punto, il tratto in giallo cercato in modo piu' largo; altrimenti il ritaglio della verifica, senza segni
             segnato = None
-            if int(r.get("pagina") or 0) > 0 and cart.exists():
+            if con_i_ritagli and int(r.get("pagina") or 0) > 0 and cart.exists():
                 try:
                     segnato, segno = segno_del_punto(d, doc_a, cache_a, r)
                 except Exception as e:  # noqa: BLE001 - si dice, e la voce prende il ritaglio che segue
                     print(f"AVVISO - A.{n_a} [p:{r['id']}]: il ritaglio con i segni non si e' fatto "
                           f"({type(e).__name__}: {e})", file=sys.stderr, flush=True)
             if segnato:
-                L += [f"![pagina {r['pagina']}]({d.rel}verifica-ritagli{d.suf}/{segno.name})", "",
-                      frase_del_segno(segnato, r, str(segno)), ""]
-            elif cerca and int(r.get("pagina") or 0) > 0 and cart.exists() and \
+                L += [f"![pagina {pag}]({d.rel}verifica-ritagli{d.suf}/{segno.name})", "",
+                      frase_del_segno(segnato, r), ""]
+            elif con_i_ritagli and cerca and int(r.get("pagina") or 0) > 0 and cart.exists() and \
                     evidenzia(doc_a, cache_a, int(r["pagina"]) - 1, cerca, rosso):
                 L += [f"![pagina {r['pagina']}]({d.rel}verifica-ritagli{d.suf}/{rosso.name})", "",
                       "(qui la riga rossa non c'è: il giallo segna le righe del punto, e il testo da cercare è scritto "
@@ -1031,7 +1121,7 @@ def prepara(d: Doc):
         sim = [riga_senza_proposta(r) if simbolo_del_capitolo(r, d.nome or "-") == "" else r
                for r in sim if da_confermare(r, d.nome or "-", presenti)]
         if sim:
-            rit = ritagli_simboli(d, sim)
+            rit = ritagli_simboli(d, sim) if con_i_ritagli else {}
             L += ["## B — Caratteri del PDF", "",
                   "Il PDF scrive alcuni simboli con un carattere «sbagliato» del suo font. Nel ritaglio la parola "
                   "che lo contiene è **in giallo**, e il carattere ha sotto **la riga rossa**: guarda che simbolo si "
@@ -1059,7 +1149,10 @@ def prepara(d: Doc):
     f_c = d.f("campione")
     if f_c.exists():
         _, cam = leggi_csv(f_c)
-        cam = [r for r in cam if not (r.get("esito") or "").strip()]
+        # dove l'assistente rilegge tutto il testo (rilettura.py), un campione di cio' che ha gia' letto non si chiede; una voce su cui la
+        # persona si e' gia' pronunciata, e che aspetta di nuovo lei, si'
+        riletto = riletto_dall_assistente(d)
+        cam = [r for r in cam if not (r.get("esito") or "").strip() and (not riletto or persona.aspetta_di_nuovo(r))]
         if cam:
             L += ["## C — Campione a caso", "",
                   "Voci che la verifica ha già dato per buone: le controlli a campione per misurare quanto ci si "
@@ -1076,7 +1169,8 @@ def prepara(d: Doc):
                     dove = "cerca nel ritaglio il testo qui sotto"
                 elif r["tipo"] != "formula":
                     ev = f"campione-ritagli{d.suf}/{r['id']}-rosso.png"
-                    if evidenzia(doc, cache, int(r["pagina"]) - 1, r["nel_md"], d.raw / ev):
+                    if (evidenzia(doc, cache, int(r["pagina"]) - 1, r["nel_md"], d.raw / ev) if con_i_ritagli
+                            else (d.raw / ev).is_file()):
                         img, dove = ev, ("la riga" if r["tipo"] == "riga di tabella" else "la frase") \
                             + " in giallo"
                     else:
@@ -1089,11 +1183,29 @@ def prepara(d: Doc):
     tot = n_a + n_b + n_c
     L[4:4] = [f"Da guardare: {n_a} punti aperti, {n_b} caratteri del PDF, {n_c} voci a campione "
               f"(circa {max(5, round(tot * 0.5))} minuti).", ""] + (
-        [f"Altri {n_d} punti aperti hanno una correzione da confermare ancora senza risposta: non stanno in A, "
-         f"e si chiedono nella pagina del controllo, nella parte D (controllo.py pagina).", ""] if n_d else [])
+        [f"Altri {n_d} punti hanno una correzione da confermare ancora senza risposta: non stanno in A, e si "
+         f"chiedono in chat, dopo i punti aperti, con la correzione disegnata.", ""] if n_d else [])
     conserva_risposte(d.file)
     d.file.write_text("\n".join(L), encoding="utf-8", newline="\n")
-    print(f"{d.file}  (A {n_a}, B {n_b}, C {n_c})")
+    if n_d:
+        # le voci della parte D le prepara revisione.py, con i loro ritagli: il controllo in chat le legge da li'
+        import revisione as RV
+        detto = io.StringIO()
+        with contextlib.redirect_stdout(detto):
+            rc_d = RV.prepara_per_la_pagina(d)
+        if rc_d != 0:
+            # contarle senza poterle chiedere farebbe dire alla chat «finito» con voci che nessuno ha visto: prepara si
+            # ferma, e la ragione di revisione.py arriva a chi lancia
+            ragione = " / ".join(x.strip() for x in detto.getvalue().strip().splitlines()[-2:] if x.strip())
+            ragione = ragione or "revisione.py prepara si e' fermato senza dire perche'"
+            sys.exit(f"CONTROLLO - le correzioni da confermare, {n_d} punti, non si preparano: {ragione}")
+    # la parte D si conta a parte: non sta nel file del controllo, e il controllo in chat la chiede da revisione.py
+    # le correzioni gia' scritte dalla rilettura si chiedono per prime, e si contano a parte
+    n_t = 0
+    if riletto_dall_assistente(d):
+        import rilettura
+        n_t = sum(p["stato"] == "da chiedere" for p in rilettura.leggi(d.raw, d.suf)["proposte"])
+    print(f"{d.file}  (A {n_a}, B {n_b}, C {n_c}" + (f", D {n_d}" if n_d else "") + (f", T {n_t}" if n_t else "") + ")")
 
 
 def risposta_del_blocco(blocco: str, titoli: frozenset = frozenset()) -> str:
@@ -1209,6 +1321,9 @@ def leggi(d: Doc, chi: str):
             # regola generale, e il punto torna alla persona con la sua descrizione
             r.update(commento=persona.commento_nuovo(r, persona.commento_descritto(chi, oggi, descritto)))
             descrizioni.append((f"p:{r['id']}", descritto))
+        elif v.strip() == MD_COM_E:
+            r.update(esito="ok", chi=chi, quando=oggi, commento=persona.commento_nuovo(
+                r, "controllo della persona: il .md e' giusto, e la correzione proposta no"))
         elif ok(v) and r.get("prima") and r.get("dopo"):
             # «ok» a una proposta vuol dire: applicare la correzione proposta
             # (il commento che la riga senza esito porta - un annullamento, o il perche' di una persona - resta, dopo
@@ -1232,14 +1347,14 @@ def leggi(d: Doc, chi: str):
                 altre.append(("punto", r["id"], v + " (il testo da correggere non c'e' piu' nel .md: la correzione non "
                                                     "si scrive)"))
                 continue
-            if testo_del_md(prima_p, dopo_p, riga_md, r.get("tipo") or ""):
+            if testo_del_md(prima_p, dopo_p, riga_md, tipo_della_riga(r)):
                 # il testo che la persona vede e' quello del .md: il .md era giusto, e resta com'e'. Il punto si chiude
                 # con «ok», l'esito del .md giusto, e il prima e il dopo della proposta restano nella riga senza
                 # entrare nel .md, come in revisione.py: la verifica tiene l'esito finche' il punto resta lo stesso
                 r.update(esito="ok", chi=chi, quando=oggi, commento=persona.commento_nuovo(r, MD_GIUSTO))
                 continue
             if prima_p and dopo_p and "$" not in prima_p + dopo_p and riga_md.count(prima_p) == 1:
-                dopo_md, perche = livelli_nel_md(dopo_p, pezzo_in_formula(riga_md, prima_p, r.get("tipo") or ""))
+                dopo_md, perche = livelli_nel_md(dopo_p, pezzo_in_formula(riga_md, prima_p, tipo_della_riga(r)))
             elif misto_che_si_scrive(prima_p, dopo_p, riga_md):
                 # un pezzo che mescola testo e formule, con il testo nuovo gia' nella forma del .md: la persona l'ha
                 # visto disegnato e approvato. Entra com'e'
@@ -1307,7 +1422,7 @@ def leggi(d: Doc, chi: str):
                 rifiuti[qui] = {"simbolo": simbolo.rstrip(" .!,;:") or simbolo, "chi": chi} if simbolo else ""
                 r["rifiuti"] = json.dumps(rifiuti, ensure_ascii=False, sort_keys=True)
             if simbolo_del_capitolo(r, qui) == "":
-                # qui la persona ha detto «no» all'esempio senza scrivere il simbolo: la pagina le ha chiesto quale vede
+                # qui la persona ha detto «no» all'esempio senza scrivere il simbolo: il controllo le ha chiesto quale vede
                 if not any(q in blocco[f"s:{chiave_simbolo(r)}"].splitlines()[0]
                            for q in domande_simbolo_valide(riga_senza_proposta(r))):
                     altre.append(("carattere", chiave_simbolo(r), v + " (il simbolo proposto e' cambiato dopo il file: "
@@ -1320,7 +1435,7 @@ def leggi(d: Doc, chi: str):
             if esempio_dovuto(r, qui, presenti):
                 # l'esempio di un simbolo confermato in un'altra sezione: un sì lo conferma qui; un altro simbolo dice
                 # che qui il carattere e' disegnato diverso, e qui vale quello; un «no» senza simbolo fa chiedere
-                # alla pagina dopo quale simbolo si vede
+                # al controllo dopo quale simbolo si vede
                 if not any(q in blocco[f"s:{chiave_simbolo(r)}"].splitlines()[0] for q in domande_simbolo_valide(r)):
                     altre.append(("carattere", chiave_simbolo(r), v + " (il simbolo proposto e' cambiato dopo il file: "
                                                                    "va rifatto con prepara)"))
@@ -1330,7 +1445,7 @@ def leggi(d: Doc, chi: str):
                     rifiuta(m.group(1))
                 elif m and simbolo_scritto(m.group(1)):
                     # un simbolo che la verifica non farebbe entrare nel testo («_x»): scriverlo perderebbe la
-                    # risposta, e la pagina dopo rifarebbe la stessa domanda; resta da guardare
+                    # risposta, e il controllo dopo rifarebbe la stessa domanda; resta da guardare
                     altre.append(("carattere", chiave_simbolo(r), v))
                 elif parola(v).strip(" .!,;:`").lower() in ("no", "non"):
                     # solo un «no» o un «non», anche fra apici inversi, rifiuta l'esempio senza simbolo. Un'altra parola di
@@ -1379,8 +1494,14 @@ def leggi(d: Doc, chi: str):
             gia = bool((r.get("esito") or "").strip())
             if descrizione_della_risposta(v) and not gia:
                 descrizioni.append((f"c:{r['id']}", descrizione_della_risposta(v)))
+            if gia and e_ok(v) and (r.get("esito") or "").strip(" .!").lower() in persona.ESITI_OK_CAMPIONE:
+                continue   # il file del controllo si rilegge a ogni correzione: la stessa risposta e' gia' nel campione
             if esito_campione(r, v, chi, oggi):
-                altre.append(("campione", r["id"], v + (GIA_RIVISTA if gia else "")))
+                # un errore che la risposta ha appena registrato sta nel campione; il resto - un commento, un dubbio,
+                # una riga gia' rivista - non l'ha preso nessun file, e go.py lo dice a chi ha lanciato
+                registrata = not gia and (r.get("esito") or "").strip().lower() == "errore"
+                altre.append(("campione registrata" if registrata else "campione", r["id"],
+                              v + (GIA_RIVISTA if gia else "")))
         scrivi_csv(d.f("campione"), campi, cam)
 
     # una risposta il cui codice non ha piu' la sua riga - la tabella riscritta, il punto sparito - non si perde
@@ -1515,33 +1636,21 @@ def leggi_campione_libro(cartella: Path, chi: str):
             print(f"  {dove_d}: {testo_d}")
 
 
-# ---------------------------------------------------------------- le domande, una voce per finestra
+# ---------------------------------------------------------------- le voci, chieste in chat
 #
-# Le voci del file del controllo si chiedono alla persona una per volta, come quelle di revisione.py: il ritaglio in
-# chat, prima, con una riga rossa sotto i soli caratteri che cambiano; poi una finestra con la domanda che dice il solo
-# pezzo del .md e le scelte decise, «È corretto» e «È sbagliato: scrivo il testo che vedo», piu' il campo libero per un
-# commento. La risposta la scrive rispondi nel file, dopo **Risposta:**, e leggi la registra come ogni risposta: cosi'
-# la persona non scrive in nessun file, e chi le fa le domande non ha niente da interpretare.
+# Le voci del file del controllo si chiedono alla persona in chat, un messaggio alla volta: il ritaglio, prima, con una
+# riga rossa sotto i soli caratteri che cambiano; poi il tratto del .md disegnato, e la domanda. La risposta la scrive il
+# programma nel file, dopo **Risposta:**, e leggi la registra: cosi' la persona non scrive in nessun file. Cio' che dice
+# sbagliato lo corregge la sessione nella copia del .md, con riscrivi.py.
 
-CORRETTO = "È corretto"
 # le forme che rispondi scrive nel file, e che leggi riconosce: un commento non e' mai una decisione; una descrizione
 # dice che il testo e' sbagliato senza dire quale sia quello giusto, e il punto resta aperto a nome della persona
 COMMENTO = "commento:"
+# la risposta di chi dice giusto il .md a un punto che nel registro ha una correzione proposta: un «ok» approverebbe quella
+MD_COM_E = "il .md è giusto com'è"
 SBAGLIATO_PREFISSO = "sbagliato:"
 DESCRITTO_PREFISSO = "descritto:"
 RETTIFICA_DEL_PUNTO = re.compile(r"^sbagliato: «(.*)» → «(.*)»$", re.S)
-SBAGLIATO = "È sbagliato, riscrivo il testo"
-DESCRIVO = "È sbagliato, descrivo il problema senza riscrivere il testo"
-MESSAGGIO = "Messaggio per la chat"
-# che cosa fa una descrizione, parte per parte: la finestra e la pagina lo dicono alla persona prima che scelga
-DESCRIVO_DICE = {
-    "p": "Il .md non cambia: il punto resta aperto con la tua descrizione, e il documento non è verificato finché non "
-         "si risolve.",
-    "s": "Il carattere non si conferma: resta da decidere, e la tua descrizione va a chi lavora al documento.",
-    "c": "La voce si registra come errore a tuo nome, con la tua descrizione: il .md non cambia da sé, e il documento "
-         "non è verificato finché l'errore resta."}
-# la riga che la sessione scrive alla persona dopo «DESCRIVO»: la descrizione e' obbligatoria
-CHIEDI_DESCRIZIONE = "Descrivi il problema con le tue parole: che cosa non va, senza riscrivere il testo."
 
 
 def descrizione_della_risposta(v: str) -> str | None:
@@ -1561,8 +1670,7 @@ TRATTINI = str.maketrans({c: "-" for c in "‐‑‒–—−"})
 # (le tabelle APICI, PEDICI e LETTERE_SU di pdf2md.py, con le lettere in apice separate da virgole come i richiami
 # «ᵃ,ᵇ»), e altrimenti una formula attaccata a cio' che li regge, «fins.$^{14–16}$», come pdf2md.py scrive quelli
 # delle tabelle. Le tabelle sono le stesse di pdf2md.py, che qui non si importa perche' vuole pypdfium2: la prova le
-# confronta. La pagina del controllo riceve le stesse tabelle, e la sua anteprima rifa' questa traduzione in
-# JavaScript: la prova confronta le due sugli stessi esempi.
+# confronta.
 LIVELLO_A_PAROLE = re.compile(r"\[(apice|pedice) ?", re.I)
 IN_APICE = dict(zip("0123456789+−=()", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾")) | dict(zip("abcdefghijklmnoprstuvwxyz",
                                                                     "ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻ"))
@@ -1671,14 +1779,14 @@ def pezzo_in_formula(riga: str, pezzo: str, tipo: str = "") -> bool:
     return len(DOLLARO_DI_FORMULA.findall(riga[:riga.index(pezzo)])) % 2 == 1
 
 
-# il numero di una formula, «\tag{3}» o «\tag*{3}»: la pagina disegna la formula senza, e lo mostra la domanda.
+# il numero di una formula, «\tag{3}» o «\tag*{3}»: il controllo disegna la formula senza, e lo mostra la domanda.
 # E' il riconoscitore di verifica.NUMERO_EQUAZIONE, che qui non si importa perche' vuole pypdfium2: la prova li
 # confronta
 TAG_DI_FORMULA = re.compile(r"\\tag(?![A-Za-z])(\*?)\s*(?:\{((?:[^{}]|\{[^{}]*\})*)\}|([^\s{}\\$]))")
 
 
 def latex_da_disegnare(pezzo: str) -> str | None:
-    """Il LaTeX di un pezzo di formula del .md come la pagina del controllo lo disegna: il pezzo com'e', senza i «$» o
+    """Il LaTeX di un pezzo di formula del .md come il messaggio del controllo in chat lo disegna: il pezzo com'e', senza i «$» o
     i «$$» che lo aprono e lo chiudono e senza il «\\tag{…}». None se non resta niente, o se resta un «$»: un pezzo che
     mescola testo e formula, o una formula tagliata a meta', non si disegna."""
     t = (pezzo or "").strip()
@@ -1687,38 +1795,6 @@ def latex_da_disegnare(pezzo: str) -> str | None:
         t = intera.group(2)
     t = TAG_DI_FORMULA.sub("", t).strip()
     return t if t and not DOLLARO_DI_FORMULA.search(t) else None
-
-
-def a_parole(pezzo: str) -> str | None:
-    """Un pezzo di formula del .md come la pagina del controllo lo mostra sotto il disegno: a parole, come lo legge
-    revisione.py per la parte D, «L[pedice ∞] = 2.65», e senza il «\\tag{…}», che il disegno non porta. None dove la
-    verifica non si carica e le formule non si leggono a parole: la pagina mostra allora il pezzo com'e'."""
-    import revisione as RV
-    if RV.verifica_caricata() is None:
-        return None
-    return RV.leggibile(TAG_DI_FORMULA.sub("", pezzo or ""))
-
-
-def formula_attorno(riga: str, pezzo: str, tipo: str = "") -> dict | None:
-    """Il LaTeX che nella formula del .md sta prima e dopo il pezzo, senza i «$» e senza il «\\tag{…}»: l'anteprima
-    della pagina ci mette in mezzo il testo della persona, e disegna la formula che ne verra'. Un pezzo che e' la
-    formula intera non ha niente attorno. None se il pezzo non sta una volta sola nella riga, o se la formula non si
-    chiude nella riga."""
-    if latex_da_disegnare(pezzo) and DOLLARO_DI_FORMULA.match(pezzo.strip()):
-        return {"prima": "", "dopo": ""}
-    if not pezzo or riga.count(pezzo) != 1:
-        return None
-    k = riga.index(pezzo)
-    aperti = list(DOLLARO_DI_FORMULA.finditer(riga, 0, k))
-    chiusa = DOLLARO_DI_FORMULA.search(riga, k + len(pezzo))
-    if not aperti and not DOLLARO_DI_FORMULA.search(riga) and tipo == "formula":
-        # una riga dentro un blocco «$$» su piu' righe: la formula e' la riga
-        a, b = 0, len(riga)
-    elif aperti and chiusa and len(aperti) % 2 == 1:
-        a, b = aperti[-1].end(), chiusa.start()
-    else:
-        return None
-    return {"prima": TAG_DI_FORMULA.sub("", riga[a:k]), "dopo": TAG_DI_FORMULA.sub("", riga[k + len(pezzo):b])}
 
 
 # il commento con cui leggi chiude un punto quando il testo che la persona vede sulla pagina e' quello del .md
@@ -1750,15 +1826,49 @@ def md_per_il_confronto(md: str) -> str:
     return "".join(RV.per_chi_legge(p) if p.startswith("$") else p for p in pezzi)
 
 
+def illeggibile_a_meta(r: dict) -> tuple[str, str] | None:
+    """Le parole attorno al carattere illeggibile di cui parla il punto, nel PDF e nel .md: nella finestra del registro sta
+    dopo i primi 40 caratteri, o a 40 dalla fine, se il blocco comincia prima; in quella del PDF dopo i primi 30, e una piu'
+    corta del solito resta intera, perche' non si sa da che lato e' tagliata. None se nella finestra del .md non si sa quale
+    sia: ne' li', ne' uno solo, o in tutti e due i posti."""
+    md, pdf = r.get("md") or "", r.get("pdf") or ""
+    posti = {x for x in (40, len(md) - 40) if 0 <= x < len(md) and md[x] == "\ufffd"}
+    if not posti and md.count("\ufffd") == 1:
+        posti = {md.index("\ufffd")}   # un blocco corto: la finestra lo porta tutto, e il carattere e' uno solo
+    if len(posti) != 1:
+        return None
+    q = posti.pop()
+    quale = md[:q].count("\ufffd")
+    # una finestra che comincia a meta' di una formula ha i «$» dispari: ridurla ai caratteri che si vedono prenderebbe per
+    # formula il testo che le sta in mezzo, e resta com'e'
+    letto = md if md.count("$") % 2 else md_per_il_confronto(md)
+    if letto.count("\ufffd") != md.count("\ufffd"):
+        return None
+
+    def attorno(testo: str, k: int) -> str:
+        """La parola che porta la posizione k, con una per lato."""
+        parole = [m.span() for m in re.finditer(r"\S+", testo)]
+        i = next((i for i, (_, b) in enumerate(parole) if k < b), len(parole) - 1)
+        return testo[parole[max(0, i - 1)][0]:parole[min(len(parole) - 1, i + 1)][1]]
+    k = [m.start() for m in re.finditer("\ufffd", letto)][quale]
+    return (attorno(pdf.replace("□", " "), 30) if len(pdf) >= 57 else re.sub(r"[□\s]+", " ", pdf).strip()), attorno(letto, k)
+
+
 def differenza(r: dict) -> tuple[str, str]:
     """Il pezzo che il PDF porta e quello che il .md porta, nel punto r, con una parola d'appoggio per lato: la sola
     differenza, da dire nella domanda. Con una proposta, il pezzo del .md e' il suo prima e quello del PDF il suo dopo;
     senza, si confrontano parola per parola le due finestre del registro, con il .md come si legge - il testo com'e' e
     le formule a parole -, e vale la differenza
     che porta i caratteri della nota. Le parole in testa e in coda delle finestre non contano: una finestra comincia e
-    finisce a meta' di una parola. Senza una differenza fra le parole, i due pezzi sono le finestre intere."""
+    finisce a meta' di una parola. Senza una differenza fra le parole, i due pezzi sono le finestre intere. Di un carattere
+    illeggibile la differenza e' il carattere a meta' delle due finestre, e non la prima parola diversa: una riga ne porta
+    spesso piu' d'uno, e ognuno ha il suo punto."""
     if r.get("prima") and r.get("dopo"):
         return r["dopo"], r["prima"]
+    if r.get("tipo") == "carattere illeggibile":
+        a_meta = illeggibile_a_meta(r)
+        if a_meta:
+            return a_meta
     import revisione as RV
     pdf = re.sub(r"[□\s]+", " ", r.get("pdf") or "").strip()
     md = re.sub(r"\s+", " ", md_per_il_confronto(r.get("md") or "")).strip()
@@ -1844,9 +1954,16 @@ def misto_che_si_scrive(prima: str, dopo: str, riga: str) -> bool:
 COLORE_DEL_PUNTO = "#c8102e"
 
 
+def tipo_della_riga(r: dict) -> str:
+    """Il tipo del punto, per chi disegna la sua riga del .md: «formula» per ogni punto su una formula a parte, qualunque sia il
+    suo tipo, perche' la riga di mezzo di una formula scritta su piu' righe non porta un «$», e letta come testo mostrerebbe
+    il LaTeX. Lo dice la finestra del registro, che di una formula a parte comincia con «$$»."""
+    return "formula" if (r.get("md") or "").lstrip().startswith("$$") else r.get("tipo") or ""
+
+
 def _pezzi_della_riga(riga: str, tipo: str = "") -> list[tuple[int, int, str]] | None:
     """La riga del .md in pezzi, (inizio, fine, genere): «testo», «formula» fra «$», «blocco» fra «$$». Una riga dentro
-    un blocco «$$» su piu' righe, senza «$», e' un blocco intero se la voce e' di formula. None se una formula non si
+    un blocco «$$» su piu' righe, senza «$», e' un blocco intero se la voce e' di formula (tipo_della_riga). None se una formula non si
     chiude nella riga."""
     if tipo == "formula" and not DOLLARO_DI_FORMULA.search(riga):
         return [(0, len(riga), "blocco")]
@@ -1871,8 +1988,12 @@ def _pezzi_della_riga(riga: str, tipo: str = "") -> list[tuple[int, int, str]] |
 def _segno_nel_latex(latex: str, a: int, b: int) -> str | None:
     """Il LaTeX con i caratteri da a a b colorati, se il tratto si puo' avvolgere da solo: graffe in pari, e nessun
     comando tagliato a meta' sui due bordi. None altrimenti: la formula si segna intera."""
+    # «\ », «\,» e «\%» sono comandi di un segno solo: un bordo fra la barra e il segno prende con se' tutti e due. Se no la barra resta
+    # attaccata al colore, «\\textcolor» si legge come un a capo, e la persona vede il LaTeX com'e' scritto
+    a_meta = lambda k: (k - len(latex[:k].rstrip("\\"))) % 2  # noqa: E731
+    a, b = a - a_meta(a), b + (a_meta(b) if b < len(latex) else 0)
     t = latex[a:b]
-    if not t.strip():
+    if not t.strip() or t.startswith("\\\\"):
         return None
     livello = 0
     for c in t:
@@ -1897,9 +2018,90 @@ def _segno_nel_latex(latex: str, a: int, b: int) -> str | None:
     return latex[:a] + colorato + latex[b:]
 
 
+# un collegamento del Markdown: chi legge ne vede il solo testo. Non e' un'immagine, e l'indirizzo puo' portare parentesi
+COLLEGAMENTO = re.compile(r"(?<!!)\[([^\[\]]*)\]\((?:[^()\s]|\([^()\s]*\))*\)")
+
+
+# un segno che il Markdown legge come testo perche' ha davanti una barra rovesciata; davanti a una lettera la barra si vede
+PROTETTO = re.compile(r"\\(?=[!-/:-@\[-`{-~])")
+
+
+def che_non_si_vede(riga: str, k0: int, k1: int, cambia: bool = False) -> set[int]:
+    """I caratteri della riga che la persona non ritroverebbe sulla pagina: cio' che il .md le aggiunge, come il segno di una
+    nota o il collegamento al ritaglio di una formula (riscrivi.in_piu); la barra che protegge un segno; e le quadre e
+    l'indirizzo di ogni altro collegamento, salvo di quello in cui il punto (k0, k1) tocca una parte che non si vede, e che
+    la persona deve allora vedere com'e'. Con cambia il tratto e' cio' che una correzione toglie o mette: un collegamento che
+    vi sta tutto e' la correzione, e non si nasconde, perche' la persona approverebbe un indirizzo che non ha visto."""
+    out: set[int] = {k for _, _, a, b in riscrivi.in_piu(riga) for k in range(a, b)}
+    for m in COLLEGAMENTO.finditer(riga):
+        nascosti = [m.start(), *range(m.end(1), m.end())]
+        tutto = k0 <= m.start() and k1 >= m.end()
+        # la quadra che apre e la tonda che chiude, da sole, non sono un cambio del collegamento: un segno messo subito prima o
+        # subito dopo prende con se' il carattere accanto
+        if (tutto and not cambia) or not tutto and not any(k0 <= k < k1 for k in nascosti[1:-1]):
+            out.update(nascosti)
+    # la barra rovesciata che protegge un segno, «\|» in una tabella: chi legge vede il segno. In una formula e' LaTeX, e resta
+    for p0, p1, genere in _pezzi_della_riga(riga) or []:
+        if genere == "testo":
+            out.update(m.start() for m in PROTETTO.finditer(riga, p0, p1) if not (cambia and k0 <= m.start() < k1))
+    return out
+
+
+def simbolo_nel_md(d: "Doc", r: dict) -> tuple[str, int, int] | None:
+    """Dove il .md porta il carattere della riga r della tabella dei simboli: (la riga del .md, inizio e fine), cercato con le
+    lettere e le cifre che ha attorno nell'esempio del PDF. Li' il .md ha il valore che la riga gli da', o un'altra lettera, che
+    chi chiede alla persona dice diversa. None se il posto non si ritrova, o non e' uno solo."""
+    esempio, carattere, vale = r.get("esempio") or "", r.get("carattere") or "", r.get("vale") or ""
+    qui = [i for i, x in enumerate(esempio) if x == carattere] if carattere else []
+    if not qui or not vale:
+        return None
+    i = min(qui, key=lambda i: abs(i - len(esempio) / 2))
+    prima, dopo = _alnum(esempio[:i])[-8:], _alnum(esempio[i + 1:])[:8]
+    if len(prima) + len(dopo) < 8:
+        return None
+    trovati = []
+    for riga in testo_md(d).split("\n"):
+        posti = [k for k, x in enumerate(riga) if _alnum(x)]
+        lettere = "".join(_alnum(riga[k])[:1] for k in posti)
+        for m in re.finditer(re.escape(prima) + "(.{0,2}?)" + re.escape(dopo), lettere):
+            a = posti[m.end(1) - 1] + 1 if m.end(1) else 0
+            b = posti[m.start() + len(prima) + len(m.group(1))] if m.start() + len(prima) + len(m.group(1)) < len(posti) \
+                else len(riga)
+            inizio = posti[m.start() + len(prima) - 1] + 1 if prima else 0
+            k = riga.find(vale, inizio, b)
+            # senza il valore, la lettera che il .md porta in quel posto, se ce n'e' una
+            trovati.append((riga, k, k + len(vale)) if k >= 0 else
+                           (riga, posti[m.start(1)], posti[m.end(1) - 1] + 1) if m[1] else None)
+    return trovati[0] if len(trovati) == 1 else None
+
+
+def frase_come_si_legge(d: "Doc", c: dict) -> str:
+    """La frase di una voce del campione senza cio' che un lettore di Markdown non mostra dei suoi collegamenti. Una frase
+    puo' finire a meta' del testo di un collegamento, dove porta una quadra che la pagina non ha: che cosa si vede lo dice
+    la riga intera del .md di adesso (riga_del_campione), se la frase vi sta una volta sola."""
+    frase, n = c.get("nel_md") or "", riga_del_campione(d, c)
+    riga = testo_md(d).split("\n")[n - 1] if n else ""
+    if riga.count(frase) != 1:
+        return frase
+    i = riga.index(frase)
+    nascosti = che_non_si_vede(riga, 0, 0)
+    return "".join(x for k, x in enumerate(frase, i) if k not in nascosti)
+
+
+def campione_da_disegnare(d: "Doc", c: dict) -> list[str]:
+    """Una voce del campione come la chat la disegna: la formula, o la frase come si legge, senza niente in rosso. La frase e'
+    intera: il «sì» della persona dice giusto tutto cio' che il ritaglio ha in giallo, e non una parte."""
+    latex = latex_da_disegnare(c.get("nel_md", "")) if c.get("tipo") == "formula" else None
+    if latex:
+        return [latex]
+    frase = frase_come_si_legge(d, c)
+    return da_disegnare(tratto_leggibile(frase, frase, "", largo=len(frase), anche_senza_formule=True, segno=(0, 0)))
+
+
 def tratto_leggibile(riga: str, pezzo: str, tipo: str = "", largo: int = 90,
-                     anche_senza_formule: bool = False, segno: tuple[int, int] | None = None) -> dict | None:
-    """Il tratto della riga del .md attorno al pezzo, come la pagina del controllo lo mostra: il testo com'e' e ogni
+                     anche_senza_formule: bool = False, segno: tuple[int, int] | None = None,
+                     segni: list[tuple[int, int]] | None = None) -> dict | None:
+    """Il tratto della riga del .md attorno al pezzo, come il messaggio del controllo in chat lo mostra: il testo com'e' e ogni
     formula intera, da disegnare, con il segno sui pezzi che il punto tocca. Una formula non si taglia: il tratto si
     allarga fino ai suoi «$»; il testo si taglia fra due parole, a circa largo caratteri per lato, con «…» dove la
     riga continua. Dentro una formula i caratteri del punto si colorano dove il tratto si avvolge da solo
@@ -1907,7 +2109,10 @@ def tratto_leggibile(riga: str, pezzo: str, tipo: str = "", largo: int = 90,
     disegno lo porta; in una formula in riga diventa testo, «(3)». None se il pezzo non sta una volta sola nella riga,
     se una formula non si chiude, o se il tratto non tocca nessuna formula e anche_senza_formule non lo chiede: la
     pagina mostra allora il testo com'e'. Con segno, (inizio, fine) nella riga, il tratto segna quei caratteri al posto
-    del pezzo: le sole cose che una correzione cambia."""
+    del pezzo: le sole cose che una correzione cambia; con segni, piu' tratti vicini, ognuno segnato da se'. Di un
+    collegamento si mostra il testo e non l'indirizzo, e largo conta i caratteri che si vedono."""
+    if segni:
+        segno = (min(a for a, _ in segni), max(b for _, b in segni))
     if not pezzo or riga.count(pezzo) != 1:
         return None
     pezzi = _pezzi_della_riga(riga, tipo)
@@ -1920,7 +2125,16 @@ def tratto_leggibile(riga: str, pezzo: str, tipo: str = "", largo: int = 90,
         k0 += 1
     while k1 > k0 and riga[k1 - 1].isspace():
         k1 -= 1
-    da, a = max(0, k0 - largo), min(len(riga), k1 + largo)
+    nascosti = che_non_si_vede(riga, k0, k1, cambia=bool(segno))
+    tagli = segni or [(k0, k1)]
+    da, a = k0, k1
+    for _ in range(largo):
+        da = next((i for i in range(da - 1, -1, -1) if i not in nascosti), 0)
+        a = next((i for i in range(a, len(riga)) if i not in nascosti), len(riga) - 1) + 1
+    while da > 0 and da - 1 in nascosti:
+        da -= 1
+    while a < len(riga) and a in nascosti:
+        a += 1
     for p0, p1, genere in pezzi:
         if genere != "testo" and p0 < da < p1:
             da = p0
@@ -1939,20 +2153,24 @@ def tratto_leggibile(riga: str, pezzo: str, tipo: str = "", largo: int = 90,
         if x0 >= x1:
             continue
         if genere == "testo":
-            for y0, y1, segno in ((x0, min(x1, k0), False), (max(x0, k0), min(x1, k1), True), (max(x0, k1), x1, False)):
-                if y0 < y1 and out and "testo" in out[-1] and out[-1]["segno"] == segno:
-                    out[-1]["testo"] += riga[y0:y1]
-                elif y0 < y1:
-                    out.append({"testo": riga[y0:y1], "segno": segno})
+            bordi = sorted({x0, x1, *(min(max(k, x0), x1) for t in tagli for k in t)})
+            for y0, y1 in zip(bordi, bordi[1:]):
+                rosso = any(t0 <= y0 and y1 <= t1 for t0, t1 in tagli)
+                visto = "".join(riga[i] for i in range(y0, y1) if i not in nascosti)
+                if visto and out and "testo" in out[-1] and out[-1]["segno"] == rosso:
+                    out[-1]["testo"] += visto
+                elif visto:
+                    out.append({"testo": visto, "segno": rosso})
             continue
         formule += 1
         apre = 2 if genere == "blocco" and riga.startswith("$$", p0) else (1 if riga[p0] == "$" else 0)
         i0, i1 = p0 + apre, p1 - apre
         latex = riga[i0:i1]
-        tocca = k0 < p1 and k1 > p0
+        suoi = [(t0, t1) for t0, t1 in tagli if t0 < p1 and t1 > p0]
+        tocca = bool(suoi)
         segnato = None
-        if tocca and not (k0 <= i0 and k1 >= i1):
-            segnato = _segno_nel_latex(latex, max(k0, i0) - i0, min(k1, i1) - i0)
+        if tocca and not any(t0 <= i0 and t1 >= i1 for t0, t1 in suoi):
+            segnato = _segno_nel_latex(latex, max(min(t for t, _ in suoi), i0) - i0, min(max(t for _, t in suoi), i1) - i0)
         numero = None
         if genere != "blocco":
             m = TAG_DI_FORMULA.search(latex)
@@ -2068,6 +2286,19 @@ def pezzo_del_punto(d: "Doc", r: dict) -> str:
     sta lei. Un pezzo che non sta nella riga lo rende com'e': leggi non lo applica, e la risposta resta da guardare."""
     if r.get("prima") and r.get("dopo"):
         return r["prima"]
+    suo = carattere_nel_md(d, segno_scritto(d, r))
+    if suo:
+        # la verifica sa quale carattere e': la sua parola, e le vicine finche' il pezzo non sta una volta sola nella riga
+        _, riga, k = suo
+        parole = [m.span() for m in re.finditer(r"\S+", riga)]
+        i = next(i for i, (_, b) in enumerate(parole) if k < b)
+        for n in range(len(parole)):
+            pezzo = riga[parole[max(0, i - n)][0]:parole[min(len(parole) - 1, i + n)][1]]
+            if riga.count(pezzo) == 1:
+                return pezzo
+    cella = cella_nel_md(d, r)
+    if cella:
+        return cella[1][cella[2]:cella[3]]
     mostrato = differenza(r)[1]
     # in una formula a parte la domanda mostra la formula a parole, che il .md non porta, e la correzione la riscrive
     # intera: vale prima la finestra del registro, la formula, con i suoi «$$» o senza
@@ -2083,6 +2314,14 @@ def riga_del_pezzo(d: "Doc", r: dict, pezzo: str) -> str:
     riga vicina, tre righe prima o dopo, che lo porta una volta sola. Una formula a parte scritta su piu' righe, fra
     due righe «$$», il registro la segna a volte sulla riga del «$$», e il pezzo sta sulla riga dopo. Senza una riga
     cosi', la riga del registro."""
+    suo = carattere_nel_md(d, segno_scritto(d, r))
+    if suo and pezzo and suo[1].count(pezzo) == 1:
+        return suo[1]
+    if r.get("tipo") == "tabella" and "cella riga" in (r.get("nota") or "") and not (r.get("prima") and r.get("dopo")):
+        # la riga della sua cella, o nessuna: presa fra le vicine, la correzione cambierebbe una cella giusta. Dove il pezzo vi sta
+        # piu' volte, o la cella non si sa quale sia, la correzione non si scrive da sola
+        cella = cella_nel_md(d, r)
+        return cella[1] if cella else ""
     if pezzo and "\n" in pezzo:
         # un pezzo su piu' righe - una formula a parte con i suoi «$$» e i suoi a capo, come la verifica la scrive nel
         # prima di una correzione -: la «riga» e' il pezzo stesso, se il .md lo porta una volta sola
@@ -2103,6 +2342,14 @@ def riga_del_pezzo(d: "Doc", r: dict, pezzo: str) -> str:
         return riga
     vicine = [righe[k] for k in range(max(0, n - 4), min(len(righe), n + 3)) if righe[k].count(pezzo) == 1]
     return vicine[0] if len(vicine) == 1 else riga
+
+
+def proposta_del_punto(d: "Doc", r: dict) -> dict | None:
+    """La correzione che il messaggio propone per il punto, il prima e il dopo: quella del registro, o quella che la nota dice."""
+    if r.get("prima") and r.get("dopo"):
+        return {"prima": r["prima"], "dopo": r["dopo"]}
+    dopo = proposta_dalla_nota(d, r)
+    return {"prima": pezzo_del_punto(d, r), "dopo": dopo} if dopo else None
 
 
 def anteprima_di(d: "Doc", codice: str, testo: str) -> dict:
@@ -2127,12 +2374,12 @@ def anteprima_di(d: "Doc", codice: str, testo: str) -> dict:
         perche = ("il pezzo mescola testo e formule, e il testo nuovo non porta gli stessi «$» nello stesso ordine, o "
                   "porta apici o pedici a parole, o lascia una formula aperta")
     else:
-        dopo, perche = livelli_nel_md(testo, pezzo_in_formula(riga, prima, r.get("tipo") or ""))
+        dopo, perche = livelli_nel_md(testo, pezzo_in_formula(riga, prima, tipo_della_riga(r)))
         entra = dopo is not None and dopo != prima
         if dopo == prima:
             perche = "il testo e' quello che il .md porta gia': il punto si chiude con il .md com'e'"
     nuova = riga.replace(prima, dopo, 1) if entra else None
-    tipo = r.get("tipo") or ""
+    tipo = tipo_della_riga(r)
     non_si_disegna = False
     if nuova:
         # si segnano le sole cose che cambiano, nella riga di adesso e in quella nuova
@@ -2145,7 +2392,7 @@ def anteprima_di(d: "Doc", codice: str, testo: str) -> dict:
         if not disegno_prima or not disegno_dopo:
             # una riga che non si disegna - il testo nuovo che sta piu' volte nella riga, una formula che non si chiude
             # -: la correzione non si chiede e non si registra, senza impronta, perche' la persona non la vedrebbe. Niente
-            # riga di ripiego con il testo com'e', come nella correzione libera: qui la persona non legge il LaTeX
+            # riga di ripiego con il testo com'e': la persona non legge il LaTeX
             entra, disegno_dopo, non_si_disegna = False, [], True
             perche = "il programma non sa disegnarla, e una correzione entra solo vista disegnata"
     else:
@@ -2161,31 +2408,14 @@ def anteprima_di(d: "Doc", codice: str, testo: str) -> dict:
 
 
 def anteprime_del(d: "Doc") -> Path:
-    """Il file delle anteprime mostrate alla persona: per impronta, il codice, il pezzo e il testo nuovo. rispondi
-    --anteprima registra da qui il testo, che cosi' non passa piu' dalla riga di comando, dove le barre rovesciate
-    del LaTeX si perdono."""
+    """Il file delle anteprime mostrate alla persona, per impronta: di una correzione proposta il codice, il pezzo e il
+    testo nuovo, che risposta registra da qui al suo «sì»; di correggi cio' che serve a rifare l'anteprima alla
+    conferma."""
     return d.raw / f"anteprime{d.suf}.json"
 
 
 def _righe_disegnate(righe: list[str]) -> list[str]:
     return [f"$${r}$$" for r in righe]
-
-
-def messaggio_dell_anteprima(a: dict) -> str:
-    """Il messaggio che la sessione incolla in chat, com'e', per una correzione composta dalle parole della persona."""
-    if a.get("errore"):
-        return a["errore"]
-    if not a["entra"]:
-        return "\n".join(["Il .md ora:", "", *_righe_disegnate(a["prima_da_disegnare"]), "",
-                          f"Questa correzione non entrerebbe nel .md: {a['perche']}."])
-    out = ["Il .md ora:", "", *_righe_disegnate(a["prima_da_disegnare"]), "", "Correzione proposta:", "",
-           *_righe_disegnate(a["dopo_da_disegnare"]), ""]
-    if not a["si_vede"]:
-        out += ["La correzione cambia solo il modo in cui la formula è scritta, non come si vede: i due disegni sono "
-                "uguali.", ""]
-    out.append("Con la correzione il .md è fedele a ciò che vedi nel ritaglio? Rispondi «sì» per registrarla, oppure "
-               "dimmi a parole che cosa non va.")
-    return "\n".join(out)
 
 
 # i segni che una proposta dalla nota aggiunge: quelli che chiudono una frase o un inciso. Le parentesi e le virgolette
@@ -2256,28 +2486,6 @@ def salva_anteprima(d: "Doc", a: dict):
     f.write_text(json.dumps(tutte, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
-def anteprima_controllo(d: "Doc", codice: str, testo: str) -> int:
-    """Il comando: l'anteprima in JSON, con il messaggio pronto per la chat; un'anteprima che entra resta nel file
-    delle anteprime, con la sua impronta, per rispondi --anteprima."""
-    a = anteprima_di(d, codice, testo)
-    if a.get("errore"):
-        print(json.dumps(a, ensure_ascii=False))
-        return 1
-    if a["impronta"]:
-        f = anteprime_del(d)
-        try:
-            tutte = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
-        except ValueError:
-            tutte = {}
-        tutte[a["impronta"]] = {"codice": codice, "prima": a["prima"], "testo": a["testo"]}
-        f.write_text(json.dumps(tutte, ensure_ascii=False, indent=1), encoding="utf-8")
-    a["messaggio"] = messaggio_dell_anteprima(a)
-    a["risposta"] = (["rispondi", str(d.pdf), "--codice", codice, "--esito", "sbagliato", "--anteprima",
-                      a["impronta"]] if a["impronta"] else None)
-    print(json.dumps(a, ensure_ascii=False, indent=1))
-    return 0
-
-
 def testo_dell_anteprima(d: "Doc", codice: str, impronta: str) -> tuple[str | None, str]:
     """Il testo che l'anteprima con questa impronta ha mostrato, se e' di questo codice e il pezzo del .md e' ancora
     quello; altrimenti (None, il perche')."""
@@ -2287,245 +2495,26 @@ def testo_dell_anteprima(d: "Doc", codice: str, impronta: str) -> tuple[str | No
     except ValueError:
         a = None
     if not a:
-        return None, f"nessuna anteprima con l'impronta {impronta}: si rifa' con controllo.py anteprima"
+        return None, f"nessuna anteprima con l'impronta {impronta}: il testo si corregge con riscrivi.py"
     if a.get("codice") != codice:
         return None, f"l'anteprima {impronta} e' della voce {a.get('codice')}, non di {codice}"
     r = next((x for x in registro_del(d.f("registro")).righe if x["id"] == codice[2:]), None)
     if r is None or pezzo_del_punto(d, r) != a.get("prima"):
-        return None, f"il pezzo del .md e' cambiato dopo l'anteprima {impronta}: si rifa' l'anteprima"
+        return None, f"il pezzo del .md e' cambiato dopo l'anteprima {impronta}: il testo si corregge con riscrivi.py"
     return a.get("testo"), ""
 
 
-# ---- la correzione libera: il residuo che il programma non chiude, sistemato dalla persona guardando il .md e il PDF.
-# pdf2md.py riscrive il .md a ogni giro: la correzione entra solo dal suo registro, _raw/correzioni-libere[-nome].json,
-# che pdf2md.py legge con lo stesso nome
+# ---- la correzione libera: il prima e il dopo di un punto qualunque del .md, che la persona ha approvato, in un registro
+# suo, _raw/correzioni-libere[-nome].json, che pdf2md.py legge con lo stesso nome. Da qui una correzione del registro si
+# ritira, o si lega a una voce del campione; una nuova non vi entra: il testo lo corregge la sessione nella copia del .md,
+# con riscrivi.py
 FILE_LIBERE = "correzioni-libere"
-# la prova che il registro delle correzioni libere dichiara per ognuna
-PROVA_LIBERA = "la persona l'ha approvata vedendo il prima, il dopo e la pagina del PDF"
 # la prova che il registro dichiara per il ritiro di una correzione libera
 PROVA_RITIRO = "la persona ha chiesto di ritirarla vedendo il prima, il dopo e dove sta"
-# quante parole porta la frase da cercare nel PDF
-PAROLE_DA_CERCARE = 10
 
 
 def correzioni_libere_del(d: "Doc") -> Path:
     return d.raw / f"{FILE_LIBERE}{d.suf}.json"
-
-
-def pagine_del_posto(d: "Doc", md: str, pos: int) -> list[int]:
-    """Le pagine del PDF da cui viene il blocco del .md che contiene il carattere pos, lette dalla mappa che pdf2md.py
-    scrive accanto al .md: il .md e' la serie dei blocchi separati da una riga vuota, uno per elemento della mappa.
-    Vuota se la mappa non c'e' o non conta gli stessi blocchi del .md."""
-    try:
-        elementi = json.loads((d.raw / f"mappa{d.suf}.json").read_text(encoding="utf-8")).get("elementi") or []
-    except (OSError, ValueError, AttributeError):
-        return []
-    testo = md[:-1] if md.endswith("\n") else md
-    blocchi = testo.split("\n\n")
-    if len(blocchi) != len(elementi):
-        return []
-    inizio = 0
-    for k, b in enumerate(blocchi):
-        if inizio <= pos <= inizio + len(b):
-            try:
-                return sorted({int(x["p"]) + 1 for x in elementi[k].get("fonti") or []})
-            except (KeyError, TypeError, ValueError):
-                return []
-        inizio += len(b) + 2
-    return []
-
-
-def frase_da_cercare(riga: str, k0: int, k1: int, parole: int = PAROLE_DA_CERCARE) -> str:
-    """Una frase da cercare nel PDF vicino al tratto [k0, k1) della riga: le parole del testo piu' vicine, senza le
-    formule e senza i segni del Markdown, che nel PDF non si leggono cosi'. Vuota se la riga non ha testo fuori dalle
-    formule. I numeri di riga no: fra il registro e il file che la persona apre non coincidono."""
-    segni = list(riga)
-    dollari = list(DOLLARO_DI_FORMULA.finditer(riga))
-    for a, b in zip(dollari[::2], dollari[1::2]):
-        for i in range(a.start(), b.end()):
-            segni[i] = "\x00"
-    for i, c in enumerate(segni):
-        if c in "*#|`":
-            segni[i] = " " if c == "*" else "\x00"
-    testo = "".join(segni)
-    pezzi = []
-    for m in re.finditer(r"[^\x00]+", testo):
-        p = m.group(0).split()
-        if len(p) >= 3:
-            distanza = 0 if m.start() <= k1 and m.end() >= k0 else min(abs(m.start() - k1), abs(m.end() - k0))
-            pezzi.append((distanza, m.start(), m.end()))
-    if not pezzi:
-        return ""
-    _, a, b = min(pezzi)
-    if b <= k0:
-        scelte = testo[a:b].split()[-parole:]
-    elif a >= k1:
-        scelte = testo[a:b].split()[:parole]
-    else:
-        prima, dopo = testo[a:max(a, k0)].split(), testo[min(b, k1):b].split()
-        mezzo = testo[max(a, k0):min(b, k1)].split()
-        lato = max(0, (parole - len(mezzo)) // 2)
-        scelte = (prima[-lato:] if lato else []) + mezzo + dopo[:max(0, parole - lato - len(mezzo))]
-    return " ".join(scelte)
-
-
-SEGNO_DI_PAGINA = re.compile(r"<!-- p\. \d+ -->")
-# un marcatore di HTML: un'etichetta che si apre o si chiude, o un commento. Un collegamento automatico, «<https://…>»,
-# e' Markdown e non lo e'
-MARCATORE_HTML = re.compile(r"</?[A-Za-z][A-Za-z0-9]*(?:\s[^<>]*)?/?>|<!--|<\?|<![A-Za-z]|<!\[CDATA\[")
-# una riga vuota o di soli spazi e tabulazioni, che per un lettore Markdown chiude un paragrafo o una tabella
-RIGA_VUOTA = re.compile(r"\n[ \t]*(?=\n)")
-
-
-def formula_a_parte_intorno(md: str, inizio_riga: int) -> tuple[int, int] | None:
-    """Se la riga che comincia a inizio_riga sta dentro una formula a parte scritta su righe sue - una riga «$$»
-    sopra e una sotto, nello stesso blocco -, dove comincia il contenuto della formula dopo la riga «$$» di sopra e
-    dove finisce prima di quella di sotto; altrimenti None."""
-    a = md.rfind("\n\n", 0, inizio_riga) + 2 if "\n\n" in md[:inizio_riga] else 0
-    z = md.find("\n\n", inizio_riga)
-    blocco = md[a:z if z >= 0 else len(md)]
-    righe = blocco.split("\n")
-    if len(righe) < 3 or righe[0].strip() != "$$" or righe[-1].strip() != "$$":
-        return None
-    f0, f1 = a + len(righe[0]) + 1, a + len(blocco) - len(righe[-1])
-    return (f0, f1) if f0 <= inizio_riga < f1 else None
-
-
-def fuori_dalle_formule(s: str) -> str:
-    """Il testo senza le formule, riconosciute come le riconosce DOLLARO_DI_FORMULA: un «$» o un «$$» non preceduto
-    dalla barra rovesciata apre, e lo stesso segno chiude. Una formula che non si chiude resta testo, perche' cio'
-    che porta si conti."""
-    out, i, aperta, da = [], 0, None, 0
-    for m in DOLLARO_DI_FORMULA.finditer(s):
-        if aperta is None:
-            out.append(s[i:m.start()])
-            aperta, da = m.group(), m.start()
-        elif m.group() == aperta:
-            aperta, i = None, m.end()
-    out.append(s[i:] if aperta is None else s[da:])
-    return "".join(out)
-
-
-def anteprima_libera(d: "Doc", prima: str, dopo: str, chi: str) -> dict:
-    """Che cosa farebbe la correzione libera, prima di registrarla: il prima deve stare una volta sola nel .md di
-    adesso, dentro un blocco, e il dopo deve portare gli stessi «$» nello stesso ordine, perche' una formula non si apra
-    ne' si chiuda per sbaglio. Rende il prima e il dopo disegnati, la pagina del PDF e una frase da cercare, e
-    l'impronta con cui la persona conferma; o l'errore, con che cosa fare."""
-    md = testo_md(d)
-    if not md:
-        return {"errore": f"il .md {d.md.name} non si legge"}
-    if not prima:
-        return {"errore": "serve il prima: il testo del .md com'e', da cambiare"}
-    if prima == dopo:
-        return {"errore": "il prima e il dopo sono uguali: non c'e' niente da correggere"}
-    if "\n\n" in prima or "\n\n" in dopo:
-        return {"errore": "una correzione sta dentro un blocco del .md: il prima e il dopo non portano righe vuote"}
-    n = md.count(prima)
-    if n == 0:
-        return {"errore": "il prima non sta nel .md: si copia dal .md com'e', con i suoi spazi e i suoi segni"}
-    if n > 1:
-        return {"errore": f"il prima sta {n} volte nel .md: si allunga con le parole vicine, uguali nel prima e nel "
-                          f"dopo, finche' sta una volta sola"}
-    # pdf2md.py cerca il prima blocco per blocco, nei blocchi che il .md separa con una riga vuota: un prima che
-    # prende l'a capo di quella riga, o la fine riga in coda al file, si trova qui e la' no, e non entrerebbe mai
-    blocchi = (md[:-1] if md.endswith("\n") else md).split("\n\n")
-    if sum(b.count(prima) for b in blocchi) != 1:
-        return {"errore": "il prima esce dal suo blocco: prende l'a capo che lo separa da una riga vuota o la fine del "
-                          "file. Si copia senza quell'a capo, dentro il blocco"}
-    pos = md.index(prima)
-    # un segno di pagina sta tutto nel prima o tutto fuori: un pezzo di segno cambiato aprirebbe un commento che
-    # nasconde il testo, o cambierebbe il numero della pagina
-    if any(m.start() < pos + len(prima) and m.end() > pos and not (pos <= m.start() and m.end() <= pos + len(prima))
-           for m in SEGNO_DI_PAGINA.finditer(md)):
-        return {"errore": "il prima prende un pezzo di un segno di pagina «<!-- p. N -->»: i segni di pagina restano "
-                          "com'erano, e il prima o li prende interi o li lascia fuori"}
-    if DOLLARO_DI_FORMULA.findall(prima) != DOLLARO_DI_FORMULA.findall(dopo):
-        return {"errore": "il dopo non porta gli stessi «$» del prima nello stesso ordine: una formula si aprirebbe o "
-                          "si chiuderebbe in un posto diverso"}
-    # il .md e' Markdown senza HTML, salvo i segni di pagina, e i segni di pagina reggono la mappa delle pagine: una
-    # correzione non ne toglie e non ne aggiunge, e non porta marcatori fuori dalle formule
-    if SEGNO_DI_PAGINA.findall(prima) != SEGNO_DI_PAGINA.findall(dopo):
-        return {"errore": "la correzione toglie, aggiunge o cambia un segno di pagina «<!-- p. N -->»: i segni di "
-                          "pagina restano com'erano, nel prima e nel dopo"}
-    # i segni di pagina e i marcatori si contano sul blocco che la correzione tocca, com'e' e come diventa: e' l'unita'
-    # che pdf2md.py riscrive e che un lettore Markdown legge insieme, e un pezzo di marcatore nel dopo si completa con
-    # cio' che gli sta accanto nel blocco, sulla stessa riga o su un'altra («Uno » -> «Uno <!-» davanti a «- due»).
-    # Le formule si tolgono come le riconosce DOLLARO_DI_FORMULA, che non conta un «\$». Un marcatore che il blocco
-    # ha gia', la correzione non lo toglie per forza, ma non ne aggiunge
-    def marcatori(s: str) -> collections.Counter:
-        return collections.Counter(MARCATORE_HTML.findall(SEGNO_DI_PAGINA.sub("", fuori_dalle_formule(s))))
-    b0 = md.rfind("\n\n", 0, pos)
-    b0 = 0 if b0 < 0 else b0 + 2
-    b1 = md.find("\n\n", pos + len(prima))
-    b1 = len(md) if b1 < 0 else b1
-    blocco_ora, blocco_dopo = md[b0:b1], md[b0:pos] + dopo + md[pos + len(prima):b1]
-    # una riga vuota, o di soli spazi e tabulazioni, chiude per un lettore Markdown un paragrafo o una tabella: le righe
-    # cosi' si contano intorno al blocco, con l'a capo dei separatori accanto, com'erano e come diventano, e una in piu'
-    # spezza il blocco. Un a capo del dopo sul bordo del blocco ne fa una con il separatore accanto
-    def righe_vuote(s: str) -> int:
-        return len(RIGA_VUOTA.findall(s))
-    z0, z1 = max(0, b0 - 1), min(len(md), b1 + 1)
-    if righe_vuote(md[z0:pos] + dopo + md[pos + len(prima):z1]) > righe_vuote(md[z0:z1]):
-        return {"errore": "con la correzione il blocco si spezza in due: un a capo del dopo fa una riga vuota, o di "
-                          "soli spazi, con quello accanto. Si copia il prima e il dopo senza quell'a capo"}
-    if SEGNO_DI_PAGINA.findall(blocco_ora) != SEGNO_DI_PAGINA.findall(blocco_dopo):
-        return {"errore": "la correzione toglie, aggiunge o cambia un segno di pagina «<!-- p. N -->»: i segni di "
-                          "pagina restano com'erano, nel prima e nel dopo"}
-    if marcatori(blocco_dopo) - marcatori(blocco_ora):
-        return {"errore": "il dopo porta un marcatore HTML: il .md e' Markdown senza HTML, e il testo si scrive con i "
-                          "soli segni del Markdown"}
-    if persona.gia_nel_posto(md, pos, prima, dopo):
-        return {"errore": "nel .md quel posto porta gia' il dopo: la correzione c'e' gia', e pdf2md.py non la "
-                          "scriverebbe una seconda volta. Se il testo va cambiato ancora, il prima si allunga fino "
-                          "a comprendere cio' che il posto porta gia'"}
-    a = md.rfind("\n", 0, pos) + 1
-    b = md.find("\n", pos + len(prima))
-    riga = md[a:b if b >= 0 else len(md)]
-    k = pos - a
-    nuova = riga[:k] + dopo + riga[k + len(prima):]
-    (p0, p1), (d0, d1) = cio_che_cambia(prima, dopo)
-    disegno_prima = da_disegnare(tratto_leggibile(riga, prima, "", anche_senza_formule=True, segno=(k + p0, k + p1)))
-    disegno_dopo = (da_disegnare(tratto_leggibile(nuova, dopo, "", anche_senza_formule=True, segno=(k + d0, k + d1)))
-                    if dopo and nuova.count(dopo) == 1 else [])
-    # una formula a parte scritta su righe sue fra due righe «$$»: la riga da sola e' LaTeX senza i suoi «$$», e
-    # disegnata come testo mostrerebbe il LaTeX grezzo, che la persona non legge. Si disegna la formula intera, su
-    # una riga, con il tratto che cambia segnato
-    dentro = formula_a_parte_intorno(md, a)
-    if dentro and ("\n" in prima or "\n" in dopo):
-        return {"errore": "la correzione prende piu' righe di una formula a parte, e il programma non la sa disegnare "
-                          "con il tratto che cambia: si fa una riga per volta, o la formula la riscrive l'agent delle "
-                          "formule, dal punto della verifica"}
-    if dentro:
-        f0, f1 = dentro
-        prima_f = "$$ " + " ".join(md[f0:a].split("\n")) + riga
-        coda = " ".join(md[b if b >= 0 else len(md):f1].split("\n")) + " $$"
-        kf = len(prima_f) - len(riga) + k
-        intera, intera_nuova = prima_f + coda, prima_f[:len(prima_f) - len(riga)] + nuova + coda
-        disegno_prima = da_disegnare(tratto_leggibile(intera, intera, "formula", segno=(kf + p0, kf + p1)))
-        disegno_dopo = da_disegnare(tratto_leggibile(intera_nuova, intera_nuova, "formula", segno=(kf + d0, kf + d1)))
-        if not disegno_prima or not disegno_dopo:
-            return {"errore": "la correzione sta in una formula a parte che il programma non sa disegnare con il "
-                              "tratto che cambia: la persona non la vedrebbe com'e' nel PDF, e non si registra da "
-                              "qui. La formula la riscrive l'agent delle formule, dal punto della verifica"}
-    if (not disegno_prima or not disegno_dopo) and ("$" in riga or "$" in nuova):
-        # il ripiego qui sotto scrive la riga com'e': con una formula dentro mostrerebbe il LaTeX grezzo, che la
-        # persona non legge, e cio' che non vede com'e' nel PDF non prende un «sì»
-        return {"errore": "la riga porta una formula e il programma non sa disegnarla con il tratto che cambia: la "
-                          "correzione non si registra da qui. Si prova con un prima piu' corto o piu' lungo, che stia "
-                          "una volta sola nella riga anche dopo la correzione"}
-    if not disegno_prima or not disegno_dopo:
-        # una riga di solo testo che non si disegna - un dopo vuoto, un dopo che sta due volte -: il testo com'e',
-        # con il tratto che cambia fra due barre
-        disegno_prima = [_in_text(riga[max(0, k + p0 - 60):k + p0] + "‖" + riga[k + p0:k + p1] + "‖"
-                                  + riga[k + p1:k + p1 + 60])]
-        disegno_dopo = [_in_text(nuova[max(0, k + d0 - 60):k + d0] + "‖" + nuova[k + d0:k + d1] + "‖"
-                                 + nuova[k + d1:k + d1 + 60])]
-    si_vede = re.sub(r"[{}\s]", "", prima) != re.sub(r"[{}\s]", "", dopo)
-    impronta_md = hashlib.sha256(md.encode("utf-8")).hexdigest()
-    impronta = hashlib.sha256("\n".join(["libera", d.suf, prima, dopo, chi, impronta_md]).encode("utf-8")).hexdigest()[:12]
-    return {"codice": "libera", "prima": prima, "dopo": dopo, "chi": chi, "pagine": pagine_del_posto(d, md, pos),
-            "cerca": frase_da_cercare(riga, k, k + len(prima)), "prima_da_disegnare": disegno_prima,
-            "dopo_da_disegnare": disegno_dopo, "si_vede": si_vede, "impronta": impronta}
 
 
 def dove_a_parole(a: dict) -> str:
@@ -2534,25 +2523,6 @@ def dove_a_parole(a: dict) -> str:
             f"pagine {', '.join(map(str, pagine))} del PDF" if pagine else
             "pagina del PDF non nota (la mappa del .md non c'e' o non corrisponde)")
     return dove + (f"; frase da cercare: «{a['cerca']}»" if a.get("cerca") else "")
-
-
-def messaggio_libera(a: dict) -> str:
-    """Il messaggio che la sessione incolla in chat, com'e': dove sta, il .md di adesso e la correzione, disegnati."""
-    out = [f"Correzione libera nel .md, a nome di {a['chi']}.", "", f"Dove: {dove_a_parole(a)}.", "", "Il .md ora:", "",
-           *_righe_disegnate(a["prima_da_disegnare"]), "", "Correzione proposta:", "",
-           *_righe_disegnate(a["dopo_da_disegnare"]), ""]
-    if not a["si_vede"] and re.sub(r"[{}]", "", a["prima"]) != re.sub(r"[{}]", "", a["dopo"]):
-        out += ["La correzione cambia solo gli spazi: nei due disegni la differenza si vede poco, o non si vede.", ""]
-    elif not a["si_vede"]:
-        out += ["La correzione cambia solo il modo in cui la formula è scritta, non come si vede: i due disegni sono "
-                "uguali.", ""]
-    # la stessa domanda di ogni correzione; qui non c'e' un ritaglio, e il confronto e' con la pagina del PDF
-    pagine = a.get("pagine") or []
-    dove = (f"a pagina {pagine[0]}" if len(pagine) == 1 else f"alle pagine {', '.join(map(str, pagine))}" if pagine
-            else "nel punto corrispondente")
-    out.append(f"Con la correzione il .md è fedele a ciò che vedi nel PDF {dove}? Rispondi «sì» per registrarla, "
-               "oppure dimmi a parole che cosa non va.")
-    return "\n".join(out)
 
 
 def anteprima_campione_ok(d: "Doc", codice: str, chi: str, ragione: str) -> dict:
@@ -2581,10 +2551,104 @@ def anteprima_campione_ok(d: "Doc", codice: str, chi: str, ragione: str) -> dict
                  f"«{esito}», a nome di {r.get('chi') or '?'}" + (f", con «{r['commento']}»" if r.get("commento") else "")
                  + f".\nDiventa «ok» a nome di {chi}: il .md resta com'è."
                  + (f"\nLa ragione: {ragione}" if ragione else "")
-                 + "\n\nRispondi «sì» per registrarla, oppure dimmi a parole che cosa non va.")
+                 + "\n\nIl .md ora:\n\n" + ("\n".join(_righe_disegnate(campione_da_disegnare(d, r)))
+                                            or f"«{frase_mostrata(r)}»")
+                 + f"\n\n{DOMANDA_MD} Rispondi «sì» per registrarlo, oppure dimmi a parole che cosa non va.")
     return {"codice": codice, "chi": chi, "ragione": ragione, "esito_di_prima": esito,
             "commento_di_prima": r.get("commento") or "", "chi_di_prima": r.get("chi") or "",
             "quando_di_prima": r.get("quando") or "", "impronta": impronta, "messaggio": messaggio}
+
+
+def voce_del_campione_da_cambiare(d: "Doc", codice: str) -> tuple[dict | None, str]:
+    """La voce del campione con questo codice, se e' un errore registrato che si puo' ancora cambiare; altrimenti
+    (None, perche' no)."""
+    f = d.f("campione")
+    if not f.exists():
+        return None, f"non c'e' {f.name}: il documento non ha un campione"
+    _, righe = leggi_csv(f)
+    r = next((x for x in righe if x.get("id") == codice[2:]), None)
+    if r is None:
+        return None, f"nel campione non c'e' la voce {codice[2:]}"
+    esito = (r.get("esito") or "").strip()
+    if not esito:
+        return None, (f"la voce {codice} non ha ancora una risposta registrata: si risponde con rispondi, e leggi la "
+                      f"registra")
+    if esito.strip(" .!").lower() in persona.ESITI_OK_CAMPIONE:
+        return None, f"la voce {codice} e' gia' «{esito}», che lo stato conta come giusta"
+    if esito.lower() in ("corretto", "esclusa"):
+        return None, f"la voce {codice} e' «{esito}», non un errore registrato"
+    return r, ""
+
+
+def cambia_dentro_la_frase(frase: str, prima: str, dopo: str) -> bool:
+    """Se la correzione «prima» -> «dopo» cambia qualcosa dentro la frase della voce del campione: il tratto che cambia,
+    tolto cio' che prima e dopo hanno in comune ai due capi, deve cadere dentro la frase. Il prima sta dentro la
+    frase, o la contiene intera perche' allungato con le parole vicine. Un prima che si accavalla soltanto a un capo
+    della frase non basta: lo stesso pezzo di testo puo' stare accanto a un'altra frase, e il testo da solo non dice
+    il posto. Una correzione su un'altra frase non sistema l'errore della voce, e legarla la conterebbe corretta con
+    l'errore ancora nel .md."""
+    if not frase or not prima:
+        return False
+    a = 0
+    while a < min(len(prima), len(dopo)) and prima[a] == dopo[a]:
+        a += 1
+    b = 0
+    while b < min(len(prima), len(dopo)) - a and prima[len(prima) - 1 - b] == dopo[len(dopo) - 1 - b]:
+        b += 1
+    inizio, fine = a, len(prima) - b   # il tratto del prima che cambia; vuoto se la correzione aggiunge soltanto
+    if prima in frase:
+        return True
+    tratti = []
+    i = prima.find(frase)
+    while i >= 0:
+        tratti.append((i, i + len(frase)))
+        i = prima.find(frase, i + 1)
+    # un tratto che cambia tocca la frase se vi entra; un'aggiunta pura se cade dentro o sul suo bordo
+    return any((inizio < f and fine > s) if fine > inizio else (s <= inizio <= f) for s, f in tratti)
+
+
+def anteprima_campione_libera(d: "Doc", codice: str, chi: str, libera: str) -> dict:
+    """Il legame fra una voce del campione registrata come errore e la correzione libera che lo sistema. La voce resta
+    un errore trovato dalla persona, con la correzione accanto, nella colonna «correzione»: la verifica la conta fra
+    gli errori corretti dalla persona quando pdf2md ha applicato quella correzione, e da li' estrae il giro nuovo del
+    campione, perche' un errore trovato dice che altri possono stare nelle parti che nessuno ha visto. La strada
+    dell'«ok» direbbe invece che il .md era giusto."""
+    r, perche = voce_del_campione_da_cambiare(d, codice)
+    if r is None:
+        return {"errore": perche}
+    if not libera.startswith("libera-"):
+        return {"errore": f"--libera vuole l'id di una correzione libera, libera-…, non «{libera}»"}
+    dati, perche = leggi_libere(d)
+    if dati is None:
+        return {"errore": perche}
+    c = next((x for x in dati["correzioni"] if isinstance(x, dict) and x.get("id") == libera), None)
+    if c is None:
+        return {"errore": f"nel registro delle correzioni libere non c'e' {libera}"}
+    if libera in ritirate_del(dati):
+        return {"errore": f"la correzione libera {libera} e' ritirata: non sistema piu' niente"}
+    if (r.get("correzione") or "").strip() == libera:
+        return {"errore": f"la voce {codice} e' gia' legata a {libera}"}
+    di_prima = (r.get("correzione") or "").strip()
+    prima, dopo = str(c.get("prima") or ""), str(c.get("dopo") or "")
+    if not cambia_dentro_la_frase(r.get("nel_md") or "", prima, dopo):
+        return {"errore": f"la correzione libera {libera} non cambia niente dentro la frase della voce {codice}, "
+                          f"«{r.get('nel_md') or ''}»: non sistema il suo errore, e la voce non si lega. Il prima di una "
+                          f"correzione che la sistema sta dentro la frase, o la contiene intera; se la frase nel .md "
+                          f"e' cambiata da quando la voce e' stata estratta, la voce resta un errore e lo si dice alla "
+                          f"persona"}
+    impronta = hashlib.sha256("\n".join(["campione-libera", d.suf, codice, r.get("esito") or "",
+                                         r.get("commento") or "", r.get("correzione") or "", libera, prima, dopo,
+                                         chi]).encode("utf-8")).hexdigest()[:12]
+    messaggio = (f"La voce {codice} del campione ({r.get('tipo') or '?'}, pagina {r.get('pagina') or '?'}), "
+                 f"«{r.get('nel_md') or ''}», è «{r.get('esito')}», a nome di {r.get('chi') or '?'}"
+                 + (f", con «{r['commento']}»" if r.get("commento") else "") + "."
+                 + (f"\nOra è legata a {di_prima}: il legame passa alla correzione qui sotto." if di_prima else "")
+                 + f"\nLa sistema la correzione libera {libera}: «{prima}» diventa «{dopo}»."
+                 + "\nLa voce resta un errore trovato da te, che conta fra quelli corretti quando la correzione entra "
+                   "nel .md; quando ogni errore del campione è corretto, se l'ultimo giro ne ha trovato almeno uno, il "
+                   "campione estrae un giro nuovo fra le parti che nessuno ha visto."
+                 + f"\n\n{DOMANDA_CORREZIONE} Rispondi «sì» per registrarla, oppure dimmi a parole che cosa non va.")
+    return {"codice": codice, "chi": chi, "libera": libera, "impronta": impronta, "messaggio": messaggio}
 
 
 def _anteprime(d: "Doc") -> dict:
@@ -2597,8 +2661,8 @@ def _anteprime(d: "Doc") -> dict:
 
 def consuma_anteprima(d: "Doc", impronta: str) -> None:
     """Toglie dal file delle anteprime quella che un «sì» ha appena usato: un'anteprima vale per un «sì» solo, e il
-    comando di conferma rilanciato piu' tardi - dopo che la persona ha ritirato la correzione - non la registra di
-    nuovo. Chi la vuole di nuovo rifa' l'anteprima, e la persona la rivede."""
+    comando di conferma rilanciato piu' tardi non scrive di nuovo. Chi la vuole di nuovo rifa' l'anteprima, e la persona
+    la rivede."""
     tutte = _anteprime(d)
     if tutte.pop(impronta, None) is not None:
         anteprime_del(d).write_text(json.dumps(tutte, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -2613,6 +2677,18 @@ def comando_intero(programma: str, *argomenti: str) -> str:
     return " ".join(parti)
 
 
+def del_lancio(d: "Doc") -> dict[str, str]:
+    """La porta e la consegna, «ingresso» e «uscita», che l'ultimo lancio della coda ha tenuto per questa cartella dei documenti; niente dove sono quelle dei luoghi."""
+    lavoro = d.dir.parent
+    try:
+        tenuta = json.loads((lavoro / "_controllo" / "go-lancio.json").read_text(encoding="utf-8"))
+        if not isinstance(tenuta, dict) or Path(str(tenuta.get("lavoro"))).resolve() != lavoro.resolve():
+            return {}  # il file di un'altra cartella: una copia del lavoro porta con se' quello dell'originale
+    except (OSError, ValueError):
+        return {}
+    return {k: tenuta[k] for k in ("ingresso", "uscita") if isinstance(tenuta.get(k), str) and tenuta[k]}
+
+
 def comando_della_coda(d: "Doc", solo: bool = False) -> str:
     """Il lancio di go.py avanti che porta nel testo cio' che si e' appena registrato, con la cartella dei documenti
     se non e' quella dei luoghi, e con la porta e la consegna che l'ultimo lancio della coda ha tenuto per questa
@@ -2621,15 +2697,8 @@ def comando_della_coda(d: "Doc", solo: bool = False) -> str:
     documento, che non vi e'."""
     lavoro = d.dir.parent
     altrove = [] if lavoro.resolve() == Path(LAVORO).resolve() else ["--lavoro", str(lavoro)]
-    try:
-        tenuta = json.loads((lavoro / "_controllo" / "go-lancio.json").read_text(encoding="utf-8"))
-        if not isinstance(tenuta, dict) or Path(str(tenuta.get("lavoro"))).resolve() != lavoro.resolve():
-            tenuta = {}  # il file di un'altra cartella: una copia del lavoro porta con se' quello dell'originale
-    except (OSError, ValueError):
-        tenuta = {}
-    for k in ("ingresso", "uscita"):
-        if isinstance(tenuta.get(k), str) and tenuta[k]:
-            altrove += ["--" + k, tenuta[k]]
+    for k, dove in del_lancio(d).items():
+        altrove += ["--" + k, dove]
     return comando_intero("go.py", *altrove, "avanti", *(["--solo", d.dir.name] if solo else []))
 
 
@@ -2639,18 +2708,30 @@ def nella_coda(d: "Doc") -> bool:
     return (d.raw / "go.json").is_file()
 
 
-def pagina_che_aspetta(d: "Doc") -> str | None:
-    """La pagina del controllo che aspetta le risposte della persona, se la coda ne ha una per questo documento: scritta,
-    pubblicata o no, e non chiusa. Le risposte a quella pagina lanciano verifica.py --aggiorna, e una correzione libera
-    confermata adesso entra allora; go.py avanti non tocca una pagina che aspetta la persona. Il valore e' l'indirizzo
-    della pagina, o il suo file se non e' ancora pubblicata."""
+def passi_della_coda(d: "Doc") -> dict:
+    """I passi che la coda ha segnato per il documento, o per la sezione; nessuno se non l'ha preso, o se il file non si legge."""
     try:
-        pg = (json.loads((d.raw / f"go{d.suf}.json").read_text(encoding="utf-8")).get("passi") or {}).get("pagina") or {}
+        passi = json.loads((d.raw / f"go{d.suf}.json").read_text(encoding="utf-8")).get("passi")
     except (OSError, ValueError, AttributeError):
-        return None
-    if not isinstance(pg, dict) or not pg.get("file") or pg.get("chiuso"):
-        return None
-    return str(pg.get("pubblicata") or pg["file"])
+        return {}
+    return {k: x for k, x in passi.items() if isinstance(x, dict)} if isinstance(passi, dict) else {}
+
+
+def fine_del_controllo(d: "Doc") -> str:
+    """Quando e' finito l'ultimo controllo della persona, come lo segna go.py controllato; per un documento chiuso da una coda di prima, quando si e'
+    chiuso. Vuoto se nessun controllo e' finito."""
+    passi = passi_della_coda(d)
+    pg = passi.get("pagina") or {}
+    return str((passi.get("controllato") or {}).get("fine") or pg.get("chiuso") and pg.get("quando") or "")
+
+
+def controllo_che_aspetta(d: "Doc") -> bool:
+    """Se la coda ha portato il documento al controllo in chat, e il controllo non e' finito: go.py lo segna nel passo
+    «pagina» con «chat», e non lo chiude finche' go.py controllato non porta le risposte nel registro. Uno stato di una
+    coda di prima, con il file di una pagina del controllo, vale lo stesso: il controllo si fa in chat, dallo stesso file
+    del controllo."""
+    pg = passi_della_coda(d).get("pagina") or {}
+    return bool(pg.get("chat") or pg.get("file")) and not pg.get("chiuso")
 
 
 def leggi_libere(d: "Doc") -> tuple[dict | None, str]:
@@ -2673,9 +2754,9 @@ def ritirate_del(dati: dict) -> set:
 
 def anteprima_ritiro(d: "Doc", cid: str, chi: str, ragione: str) -> dict:
     """Il ritiro di una correzione libera registrata, prima di scriverlo: una libera che pdf2md non applica, perche' il
-    prima non c'e' o c'e' piu' volte, terrebbe il documento non verificato per sempre, e una nuova con piu' contesto
-    non la toglie. Il ritiro non cancella la correzione: il registro si scrive solo in aggiunta, e il ritiro e' una riga
-    di «ritirate», a nome della persona. Rende il messaggio e l'impronta con cui la persona conferma; o l'errore."""
+    prima non c'e' o c'e' piu' volte, terrebbe il documento non verificato per sempre, anche con il testo corretto. Il
+    ritiro non cancella la correzione: il registro si scrive solo in aggiunta, e il ritiro e' una riga di «ritirate», a
+    nome della persona. Rende il messaggio e l'impronta con cui la persona conferma; o l'errore."""
     dati, perche = leggi_libere(d)
     if dati is None:
         return {"errore": perche}
@@ -2697,46 +2778,52 @@ def anteprima_ritiro(d: "Doc", cid: str, chi: str, ragione: str) -> dict:
     messaggio = (f"La correzione libera {cid}, registrata a nome di {c.get('chi') or '?'} il {c.get('quando') or '?'} "
                  f"({dove_a_parole(c)}): il prima «{c.get('prima') or ''}», il dopo «{c.get('dopo') or ''}»; "
                  f"{nel_testo}.\nSi ritira a nome di {chi}: resta scritta nel registro, e pdf2md.py non la applica piu'."
-                 f" Per correggere quel punto se ne registra una nuova, con piu' contesto."
+                 f" Per correggere quel punto la sessione corregge la copia del .md con riscrivi.py, e ti mostra il testo."
                  + (f"\nLa ragione: {ragione}" if ragione else "")
                  + "\n\nRispondi «sì» per ritirarla, oppure dimmi a parole che cosa non va.")
     return {"codice": cid, "chi": chi, "ragione": ragione, "impronta": impronta, "messaggio": messaggio}
 
 
 def quando_entra(d: "Doc", che_cosa: str) -> str:
-    """Come entra nel .md cio' che si e' appena registrato, detto per il punto della coda in cui il documento sta: con
-    le risposte a una pagina che aspetta la persona, che go.py avanti non tocca; con il lancio di go.py avanti, che
-    rigenera il testo prima di scrivere la pagina del controllo e anche a documento chiuso; per un documento che
-    aspetta i giudici o le formule, quando la coda lo porta alla pagina; per un documento che la coda non ha preso,
-    quando vi entra, con il lancio di go.py avanti --solo."""
+    """Come entra nel .md cio' che si e' appena registrato, detto per il punto della coda in cui il documento sta: a
+    controllo finito, con go.py controllato, se il controllo in chat aspetta la persona, e go.py avanti non lo tocca;
+    con il lancio di go.py avanti, che rigenera il testo prima di preparare il controllo e anche a documento chiuso; per
+    un documento che aspetta i giudici o la rilettura, quando la coda lo porta al controllo; per un documento che la coda
+    non ha preso, quando vi entra, con il lancio di go.py avanti --solo."""
     if not nella_coda(d):
         return (f"{che_cosa} solo quando il documento entra nella coda di go.py: non vi e' (manca _raw/go.json), e "
                 f"go.py avanti da solo non lo porta avanti. Lo mette nella coda, e poi rifa' la verifica, rigenera il "
-                f"testo con verifica.py --aggiorna e scrive il certificato o la pagina, e la consegna, il lancio in "
+                f"testo con verifica.py --aggiorna e scrive il certificato o prepara il controllo, e la consegna, il lancio in "
                 f"background di: {comando_della_coda(d, solo=True)}")
-    aspetta = pagina_che_aspetta(d)
-    if aspetta:
-        return (f"{che_cosa} con le risposte della persona alla pagina del controllo che la aspetta ({aspetta}), che "
-                f"lanciano verifica.py --aggiorna; fino ad allora go.py avanti non la porta dentro, e non c'e' niente "
-                f"da lanciare")
-    try:
-        passi = json.loads((d.raw / f"go{d.suf}.json").read_text(encoding="utf-8")).get("passi") or {}
-    except (OSError, ValueError, AttributeError):
-        passi = None
-    if isinstance(passi, dict) and "verifica" in passi and "pagina" not in passi:
-        return (f"{che_cosa} quando la coda porta il documento alla pagina del controllo: go.py avanti rigenera il "
-                f"testo e lo stato prima di scriverla; se il documento aspetta i giudici o le formule, lo fa il lancio "
+    if controllo_che_aspetta(d):
+        return (f"{che_cosa} a controllo finito: go.py controllato, che la sessione lancia quando il controllo in chat "
+                f"finisce o la persona lo ferma, rilancia verifica.py --aggiorna; fino ad allora go.py avanti non la "
+                f"porta dentro, e non c'e' niente da lanciare")
+    passi = passi_della_coda(d)
+    if "verifica" in passi and "pagina" not in passi:
+        return (f"{che_cosa} quando la coda porta il documento al controllo della persona: go.py avanti rigenera il "
+                f"testo e lo stato prima di prepararlo; se il documento aspetta i giudici o la rilettura, lo fa il lancio "
                 f"che segue il loro lavoro. Lancia in background: {comando_della_coda(d)}")
     return (f"{che_cosa} al prossimo giro di verifica.py --aggiorna, che rigenera il testo con pdf2md.py e riscrive lo "
             f"stato; perche' accada, anche in un documento gia' chiuso, lancia in background: {comando_della_coda(d)}")
 
 
-def correggi_controllo(d: "Doc", chi: str, prima: str | None, dopo: str | None, codice: str | None,
-                       esito: str | None, ragione: str) -> int:
+def correggi_controllo(d: "Doc", chi: str, codice: str | None, esito: str | None, ragione: str,
+                       libera: str | None = None) -> int:
     """Il comando, primo tempo: l'anteprima, in JSON con il messaggio per la chat e gli argomenti della conferma.
     Niente si registra: l'anteprima resta nel file delle anteprime, per la sua impronta."""
+    if libera is not None and not (codice or "").startswith("c:"):
+        print(json.dumps({"errore": "--libera lega una voce del campione, --codice c:…, alla correzione libera che la "
+                                    "sistema"}, ensure_ascii=False))
+        return 1
     if codice:
-        if codice.startswith("libera-") and esito == "ritira":
+        if libera is not None:
+            if esito is not None:
+                print(json.dumps({"errore": "--libera non vuole --esito: la voce resta un errore, sistemato dalla "
+                                            "correzione libera"}, ensure_ascii=False))
+                return 1
+            a = anteprima_campione_libera(d, codice, chi, libera.strip())
+        elif codice.startswith("libera-") and esito == "ritira":
             a = anteprima_ritiro(d, codice, chi, ragione)
         elif not codice.startswith("c:") or esito != "corretto":
             print(json.dumps({"errore": "con --codice la correzione vale per una voce del campione, c:…, con --esito "
@@ -2746,18 +2833,15 @@ def correggi_controllo(d: "Doc", chi: str, prima: str | None, dopo: str | None, 
         else:
             a = anteprima_campione_ok(d, codice, chi, ragione)
     else:
-        if prima is None or dopo is None:
-            print(json.dumps({"errore": "servono il prima e il dopo: --prima-file e --dopo-file (o --prima e --dopo)"},
-                             ensure_ascii=False))
-            return 1
-        a = anteprima_libera(d, prima, dopo, chi)
-        if not a.get("errore"):
-            a["messaggio"] = messaggio_libera(a)
+        print(json.dumps({"errore": "serve --codice: una voce del campione, c:…, con --esito corretto o con --libera, o "
+                                    "una correzione libera da ritirare, libera-…, con --esito ritira. Il testo del .md "
+                                    "si corregge con riscrivi.py"}, ensure_ascii=False))
+        return 1
     if a.get("errore"):
         print(json.dumps(a, ensure_ascii=False))
         return 1
     tutte = _anteprime(d)
-    tutte[a["impronta"]] = {k: v for k, v in a.items() if k in ("codice", "prima", "dopo", "chi", "ragione")}
+    tutte[a["impronta"]] = {k: v for k, v in a.items() if k in ("codice", "chi", "ragione", "libera")}
     anteprime_del(d).write_text(json.dumps(tutte, ensure_ascii=False, indent=1), encoding="utf-8")
     a["conferma"] = comando_intero("controllo.py", "correggi", str(d.pdf), *(["--nome", d.nome] if d.nome else []),
                                    "--chi", chi, "--conferma", a["impronta"])
@@ -2765,11 +2849,34 @@ def correggi_controllo(d: "Doc", chi: str, prima: str | None, dopo: str | None, 
     return 0
 
 
+def conferma_campione_libera(d: "Doc", a: dict, chi: str, impronta: str, oggi: str) -> int:
+    """Il secondo tempo del legame: si rifa' l'anteprima sul campione e sul registro delle libere di adesso e, se e' la
+    stessa, si scrive la correzione nella colonna «correzione» della voce, che resta un errore."""
+    b = anteprima_campione_libera(d, a["codice"], chi, a["libera"])
+    if b.get("errore") or b["impronta"] != impronta:
+        print(f"CONTROLLO - {a['codice']}: " + (b.get("errore") or "la voce del campione o la correzione libera e' "
+              "cambiata dopo l'anteprima: si rifa' l'anteprima") + ". Niente scritto")
+        return 1
+    campi, righe = leggi_csv(d.f("campione"))
+    campi = campi + [c for c in ("correzione", "legata_da", "legata_il") if c not in campi]
+    for r in righe:
+        if r.get("id") == a["codice"][2:]:
+            # il commento resta com'e': e' la risposta della persona, che la verifica rilegge come testo suo. Chi ha
+            # fatto il legame, e quando, stanno nelle colonne loro: il legame cambia i conti del campione
+            r.update(correzione=a["libera"], legata_da=chi, legata_il=oggi)
+    scrivi_csv(d.f("campione"), campi, righe)
+    consuma_anteprima(d, impronta)
+    print(f"CONTROLLO - {a['codice']}: la voce del campione resta un errore, sistemato da {a['libera']}, a nome di "
+          f"{chi}: conta fra gli errori corretti quando la correzione e' nel .md; il legame "
+          + quando_entra(d, "conta nello stato della verifica"))
+    return 0
+
+
 def conferma_correzione(d: "Doc", chi: str, impronta: str) -> int:
-    """Il comando, secondo tempo: il «sì» della persona all'anteprima con questa impronta. Si rifa' l'anteprima sul .md
-    di adesso, o sul campione di adesso: se non e' piu' la stessa, niente si scrive e si rifa' l'anteprima."""
+    """Il comando, secondo tempo: il «sì» della persona all'anteprima con questa impronta. Si rifa' l'anteprima sul
+    campione o sul registro delle libere di adesso: se non e' piu' la stessa, niente si scrive e si rifa' l'anteprima."""
     a = _anteprime(d).get(impronta)
-    if not a or a.get("codice") != "libera" and not str(a.get("codice", "")).startswith(("c:", "libera-")):
+    if not a or not str(a.get("codice", "")).startswith(("c:", "libera-")):
         print(f"CONTROLLO - nessuna anteprima di correzione con l'impronta {impronta}: si rifa' con controllo.py "
               f"correggi. Niente scritto")
         return 1
@@ -2780,68 +2887,29 @@ def conferma_correzione(d: "Doc", chi: str, impronta: str) -> int:
     oggi = datetime.date.today().isoformat()
     if a["codice"].startswith("libera-"):
         return conferma_ritiro(d, a, chi, impronta, oggi)
-    if a["codice"] != "libera":
-        b = anteprima_campione_ok(d, a["codice"], chi, a.get("ragione") or "")
-        if b.get("errore") or b["impronta"] != impronta:
-            print(f"CONTROLLO - {a['codice']}: " + (b.get("errore") or "la voce del campione e' cambiata dopo "
-                  "l'anteprima: si rifa' l'anteprima") + ". Niente scritto")
-            return 1
-        campi, righe = leggi_csv(d.f("campione"))
-        for r in righe:
-            if r.get("id") == a["codice"][2:]:
-                # chi aveva registrato l'errore, e quando, restano nel commento: il campione misura il tasso
-                # d'errore, e la provenienza del giudizio di prima non si perde
-                commento = (f"ok di {chi} il {oggi} al posto di «{b['esito_di_prima']}» di "
-                            f"{b['chi_di_prima'] or '?'} del {b['quando_di_prima'] or '?'}")
-                if b["ragione"]:
-                    commento += f": {b['ragione']}"
-                if b["commento_di_prima"]:
-                    commento += f"; risposta di prima: {b['commento_di_prima']}"
-                r.update(esito="ok", chi=chi, quando=oggi, commento=commento)
-        scrivi_csv(d.f("campione"), campi, righe)
-        consuma_anteprima(d, impronta)
-        print(f"CONTROLLO - {a['codice']}: la risposta del campione e' ora «ok», a nome di {chi}; "
-              + quando_entra(d, "conta nello stato della verifica"))
-        return 0
-    b = anteprima_libera(d, a["prima"], a["dopo"], chi)
+    if a.get("libera"):
+        return conferma_campione_libera(d, a, chi, impronta, oggi)
+    b = anteprima_campione_ok(d, a["codice"], chi, a.get("ragione") or "")
     if b.get("errore") or b["impronta"] != impronta:
-        print("CONTROLLO - correzione libera: " + (b.get("errore") or "il .md e' cambiato dopo l'anteprima: si rifa' "
-              "l'anteprima") + ". Niente scritto")
+        print(f"CONTROLLO - {a['codice']}: " + (b.get("errore") or "la voce del campione e' cambiata dopo "
+              "l'anteprima: si rifa' l'anteprima") + ". Niente scritto")
         return 1
-    f = correzioni_libere_del(d)
-    try:
-        dati = json.loads(f.read_text(encoding="utf-8-sig")) if f.exists() else {"correzioni": []}
-        tutte = dati["correzioni"]
-        assert isinstance(tutte, list)
-    except (OSError, ValueError, KeyError, TypeError, AssertionError):
-        print(f"CONTROLLO - {f.name} non si legge: niente scritto, perche' riscritto perderebbe le correzioni che porta")
-        return 1
-    # un doppione di una correzione ancora valida non si scrive; una uguale a una ritirata si', con un id nuovo,
-    # perche' pdf2md salta l'id ritirato: ma con un'anteprima nuova, perche' quella di prima il suo «sì» l'ha usato
-    ritirate = ritirate_del(dati)
-    if any(isinstance(c, dict) and c.get("prima") == b["prima"] and c.get("dopo") == b["dopo"]
-           and c.get("id") not in ritirate for c in tutte):
-        # anche qui l'anteprima ha usato il suo «sì»: lasciata viva, il comando rilanciato dopo un ritiro registrerebbe
-        # di nuovo la correzione ritirata, senza un «sì» nuovo
-        consuma_anteprima(d, impronta)
-        print(f"CONTROLLO - questa correzione libera e' gia' nel registro {f.name}: niente scritto")
-        return 0
-    ids = {c.get("id") for c in tutte if isinstance(c, dict)}
-    cid, n = f"libera-{impronta}", 1
-    while cid in ids:
-        n += 1
-        cid = f"libera-{impronta}-{n}"
-    tutte.append({"id": cid, "prima": b["prima"], "dopo": b["dopo"], "pagine": b["pagine"], "cerca": b["cerca"],
-                  "chi": chi, "quando": oggi, "prova": PROVA_LIBERA})
-    tmp = f.with_name(f.name + ".nuovo")
-    tmp.write_text(json.dumps(dati, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
-    perche = sostituisci_con_attese(tmp, f)
-    if perche:
-        print(f"CONTROLLO - {perche}")
-        return 1
+    campi, righe = leggi_csv(d.f("campione"))
+    for r in righe:
+        if r.get("id") == a["codice"][2:]:
+            # chi aveva registrato l'errore, e quando, restano nel commento: il campione misura il tasso
+            # d'errore, e la provenienza del giudizio di prima non si perde
+            commento = (f"ok di {chi} il {oggi} al posto di «{b['esito_di_prima']}» di "
+                        f"{b['chi_di_prima'] or '?'} del {b['quando_di_prima'] or '?'}")
+            if b["ragione"]:
+                commento += f": {b['ragione']}"
+            if b["commento_di_prima"]:
+                commento += f"; risposta di prima: {b['commento_di_prima']}"
+            r.update(esito="ok", chi=chi, quando=oggi, commento=commento)
+    scrivi_csv(d.f("campione"), campi, righe)
     consuma_anteprima(d, impronta)
-    print(f"CONTROLLO - correzione libera {cid} registrata a nome di {chi} in {f.name} ({dove_a_parole(b)}): "
-          + quando_entra(d, "entra nel .md"))
+    print(f"CONTROLLO - {a['codice']}: la risposta del campione e' ora «ok», a nome di {chi}; "
+          + quando_entra(d, "conta nello stato della verifica"))
     return 0
 
 
@@ -2862,7 +2930,11 @@ def conferma_ritiro(d: "Doc", a: dict, chi: str, impronta: str, oggi: str) -> in
     if b["ragione"]:
         riga["ragione"] = b["ragione"]
     dati.setdefault("ritirate", []).append(riga)
-    tmp = f.with_name(f.name + ".nuovo")
+    try:
+        tmp = persona.accanto(f, riguarda=True)
+    except OSError as e:
+        print(f"CONTROLLO - {riscrivi.non_si_scrive(e)}")
+        return 1
     tmp.write_text(json.dumps(dati, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
     perche = sostituisci_con_attese(tmp, f)
     if perche:
@@ -2874,8 +2946,7 @@ def conferma_ritiro(d: "Doc", a: dict, chi: str, impronta: str, oggi: str) -> in
     return 0
 
 
-# i tipi di punto di una formula: una voce di questi tipi si chiede da sola, perche' la sua correzione si scrive in LaTeX.
-# Sono quelli di formule.TIPI_DI_FORMULA, che qui non si importa: la prova li confronta
+# i tipi di punto di una formula: una voce di questi tipi si chiede da sola, perche' la sua correzione si scrive in LaTeX
 TIPI_DI_FORMULA = ("formula", "formula in linea", "formula senza testo nel PDF", "apice/pedice")
 # quante voci facili in un messaggio
 VOCI_PER_GRUPPO = 5
@@ -2897,8 +2968,9 @@ def stesso_errore(v: dict) -> tuple | None:
     carattere del PDF -: non ha un errore da avere in comune con un'altra, e si chiede da sola."""
     if not v["codice"].startswith("p:") or not (v.get("nota") or "").strip():
         return None
-    # fra due lettere che il disegno confonde un «sì» non basta, e la ragione si chiede voce per voce
-    if lettere_a_confronto(v["nota"]):
+    # fra due lettere che il disegno confonde un «sì» non basta, e la ragione si chiede voce per voce; e di ogni disegno si
+    # decide guardando quello
+    if lettere_a_confronto(v["nota"]) or v.get("tipo") in PUNTI_DI_FIGURA:
         return None
     return v.get("tipo"), v["nota"].strip()
 
@@ -2936,11 +3008,56 @@ def non_tradotti(nota: str) -> list[tuple[str, str, str]]:
     return out
 
 
-def punto_a_parole(nota: str) -> str:
+def come_e_scritto(lettere: str, finestra: str) -> str:
+    """Le lettere e le cifre di un tratto lungo come il PDF le scrive, con gli spazi e i segni: «Emailannaexampleorg» e' «E-mail:
+    anna@example.org». La nota ne porta le sole lettere; il tratto si legge nella finestra del registro, se vi sta."""
+    pulita = re.sub(r"[□\s]+", " ", finestra or "")
+    posti = [i for i, x in enumerate(pulita) if x.isalnum()]
+    k = "".join(pulita[i] for i in posti).find(lettere) if len(lettere) >= 6 else -1
+    # la nota ne porta al piu' 60: un tratto di 60 puo' continuare
+    continua = "…" if len(lettere) >= 60 else ""
+    return (pulita[posti[k]:posti[k + len(lettere) - 1] + 1] if k >= 0 else lettere) + continua
+
+
+def manca_nel_md(r: dict) -> bool:
+    """Se il punto dice di un testo del PDF che nel .md non c'e' per niente: qui l'estratto del .md e' il suo contorno."""
+    nota = r.get("nota") or ""
+    pdf = "".join(re.findall(r"solo nel PDF: '([^']*)'", nota))
+    return (len(pdf.strip()) >= 6 and not "".join(re.findall(r"solo nel \.md: '([^']*)'", nota)).strip()
+            and NON_PRESENTE not in (r.get("md") or ""))
+
+
+def tabella_a_parole(r: dict) -> str:
+    """Il punto sul conto dei caratteri di una tabella intera, come la persona lo legge; vuoto per ogni altro. La nota porta i
+    caratteri in ordine alfabetico, e scritti come un testo non si riconoscono."""
+    m = re.match(r"(\d+) caratteri nel PDF$", r.get("pdf") or "") if r.get("tipo") == "tabella" else None
+    if not m:
+        return ""
+    if m.group(1) == "0":
+        return ("Nel testo del PDF questa tabella non c'è: sulla pagina è un'immagine o un disegno, e si confronta a occhio con "
+                "quella del .md.")
+    soli = [f"solo nel {dove} «{x}»" for dove, x in re.findall(r"solo nel (PDF|\.md): '([^']*)'", r.get("nota") or "") if x]
+    return "I caratteri della tabella del .md e di quella del PDF non tornano. In ordine alfabetico, e non di posto: " + ", ".join(soli) + "."
+
+
+def letture_a_parole(r: dict) -> str:
+    """Che cosa le letture del programma dicono di un carattere del PDF, dalla tabella dei simboli: «102 volte «fi», 4 volte «f»»."""
+    return ", ".join(f"{n} volte «{x}»" if n != "1" else f"una volta «{x}»" for x, n in re.findall(
+        r"(\S+?)×(\d+)(?:, |$)", (r.get("letture_C") or "").strip() or (r.get("letture_B") or "").strip()))
+
+
+# la nota di un carattere che le due letture mettono ad altezze diverse, e come la frase del messaggio lo dice
+A_LIVELLO = {"apice": "ad apice", "pedice": "a pedice", "in linea": "in linea"}
+LIVELLI_DIVERSI = re.compile(r"'([^']+)': nel PDF è (apice|pedice|in linea), nel \.md è (apice|pedice|in linea)")
+# e quella di una parentesi che una formula ha altrove
+PARENTESI_ALTROVE = re.compile(r"parentesi in un altro posto: (nel PDF «.*», nel \.md «.*»)")
+
+
+def punto_a_parole(nota: str, finestra: str = "") -> str:
     """Il punto come la persona lo legge, dalla nota del registro: che cosa c'e' nel PDF e manca nel .md, e viceversa.
     Dove la nota porta un carattere che la tabella dei simboli non traduce, lo dice: li' il testo del PDF porta il
     codice del font, non il carattere stampato, e la persona guarda il disegno."""
-    pdf = [c for c in re.findall(r"solo nel PDF: '([^']*)'", nota or "") if c.strip()]
+    pdf = [come_e_scritto(c, finestra) for c in re.findall(r"solo nel PDF: '([^']*)'", nota or "") if c.strip()]
     md = [c for c in re.findall(r"solo nel \.md: '([^']*)'", nota or "") if c.strip()]
     if pdf and md:
         frase = f"Nel PDF c'è «{' '.join(pdf)}», nel .md «{' '.join(md)}»."
@@ -2948,6 +3065,11 @@ def punto_a_parole(nota: str) -> str:
         frase = f"Nel PDF c'è «{' '.join(pdf)}», nel .md no."
     elif md:
         frase = f"Nel .md c'è «{' '.join(md)}», nel PDF no."
+    elif livelli := LIVELLI_DIVERSI.findall(nota or ""):
+        # il testo piatto di una cella o di una formula non mostra a che altezza sta un carattere: lo dice la frase, di ognuno
+        frase = " ".join(f"Nel PDF «{come_e_scritto(x, finestra)}» è {A_LIVELLO[la]}, nel .md è {A_LIVELLO[lb]}." for x, la, lb in livelli)
+    elif m := PARENTESI_ALTROVE.search(nota or ""):
+        frase = f"Nella formula una parentesi sta in un altro posto: {m.group(1)}."
     else:
         return ""
     for font, c, stato in non_tradotti(nota):
@@ -3007,7 +3129,7 @@ def lettere_a_confronto(nota: str) -> list[str]:
 
 def lettere_della_voce(d: "Doc", codice: str) -> bool:
     """Vero se la voce e' un punto fra lettere che il disegno confonde, senza una proposta: «è corretto», li', tiene il .md
-    contro la lettera che il testo del PDF porta, e vuole la ragione, da qualunque via arrivi - la chat, la pagina, il
+    contro la lettera che il testo del PDF porta, e vuole la ragione, da qualunque via arrivi - la chat o il
     comando rispondi."""
     if not codice.startswith("p:"):
         return False
@@ -3029,15 +3151,168 @@ def messaggi_del(d: "Doc") -> Path:
     return d.raw / f"messaggi{d.suf}.jsonl"
 
 
+def traccia_dei_messaggi(d: "Doc") -> list[dict]:
+    """Le righe della traccia, nell'ordine; una che non si legge si salta."""
+    out = []
+    for riga in messaggi_del(d).read_text(encoding="utf-8").splitlines() if messaggi_del(d).exists() else ():
+        with contextlib.suppress(ValueError):
+            out.append(json.loads(riga))
+    return out
+
+
+def segna_la_risposta(d: "Doc", impronta: str | None, testo: str, registrate: list[str], chi: str | None, simboli: dict[str, str] | None = None) -> None:
+    """La risposta letta, con le parole della persona com'erano, il suo nome e le voci che ha registrato, che riscrivi.py annulla sa cosi' riaprire: a
+    quel messaggio non si risponde piu'. I simboli che ne sono usciti li dice alla persona il messaggio dopo. Senza impronta e' una voce che la
+    sessione registra per lei, con il comando rispondi."""
+    with open(messaggi_del(d), "a", encoding="utf-8") as h:
+        h.write(json.dumps({**({"risposta_a": impronta} if impronta else {}), "quando": datetime.datetime.now().isoformat(timespec="seconds"),
+                            "testo": testo, "registrate": registrate, **({"chi": chi} if chi else {}), **({"simboli": simboli} if simboli else {})},
+                           ensure_ascii=False) + "\n")
+
+
+def simboli_registrati(d: "Doc") -> str:
+    """La frase con cui il messaggio dopo dice il simbolo che l'ultima risposta ha registrato: la persona vede che cosa vale, e
+    puo' correggerlo subito. Niente se l'ultima risposta non ne porta."""
+    ultima = next((x for x in reversed(traccia_dei_messaggi(d)) if x.get("risposta_a")), {})
+    simboli = list((ultima.get("simboli") or {}).values())
+    return ("" if not simboli else
+            f"Registrato: il carattere segnato in rosso nel messaggio di prima è «{simboli[0]}». Se non è quello, dimmelo.")
+
+
+# la domanda di ogni voce del controllo in chat: e' sempre sul .md, che la persona ha appena letto in un estratto, e il
+# suo «sì» dice solo questo. Una domanda sulla voce, sulla nota o sulla correzione lascerebbe un «sì» senza un oggetto. La
+# sola che non lo e' e' quella di un carattere del PDF che nel .md non si ritrova: del .md non si dice cio' che non si sa
+DOMANDA_MD = "Il .md è corretto?"
+DOMANDA_CORREZIONE = "Con la correzione il .md è corretto?"
+DOMANDA_SIMBOLO = "Il carattere segnato in rosso è «{}»?"
+# un testo che verifica.py dice tolto con una figura: cio' che nel .md non va e' un'etichetta
+TESTO_TOLTO = "testo tolto con una figura"
+DOMANDA_SENZA_ETICHETTA = ("Senza questo testo il .md è corretto? Un'etichetta che si legge nella figura nel .md non va; una "
+                           "didascalia, un titolo o una frase della pagina sì.")
+# i punti che verifica.py apre sulle figure: che cosa il messaggio dice di ognuno, e la domanda. Non parlano di un testo, e il
+# ritaglio mostra il disegno nel suo posto della pagina, in una cornice rossa
+PUNTI_DI_FIGURA = {
+    "figura saltata dalla lettura": ("La lettura del PDF aveva saltato questo disegno, nella cornice rossa: il programma l'ha messo nel .md "
+                                     "come figura.", "Con questa figura il .md è corretto? Un logo o un ornamento nel .md non vanno."),
+    "didascalia senza figura": ("Questa didascalia, nella cornice rossa, nel .md non sta accanto a un'immagine con il suo nome.",
+                                "Così il .md è corretto? Se nel PDF la figura c'è, nel .md manca, o non ha il suo nome, o la didascalia è finita altrove."),
+    "scritta di una figura fuori dall'immagine": ("Una scritta di questa figura, o un pezzo, nella cornice rossa, nell'immagine del .md non c'è, o è tagliata.",
+                                                  "Così il .md è corretto? Se è della figura, l'immagine va cambiata con quella intera."),
+    "figura a pezzi": ("Questa figura, nella cornice rossa, nel .md resta divisa, un'immagine per pezzo: un'immagine sola prenderebbe "
+                       "anche il testo della pagina.", "Così il .md è corretto?"),
+    "due figure con lo stesso nome": ("Questa figura, nella cornice rossa, nel .md ha lo stesso nome di un'altra, e le didascalie con quel nome sono di meno.",
+                                      "Così il .md è corretto? Se è un'altra figura deve prendere il suo nome; se è un pezzo dell'altra, le due immagini ne fanno una."),
+    "testo in una didascalia": ("Una didascalia nel .md continua con questo testo, nella cornice rossa, che può essere del documento e non della figura.",
+                                "Così il .md è corretto? Se è un testo del documento, esce dalla didascalia e torna nel suo paragrafo."),
+    "testo fuori ordine": ("Questo testo, nella cornice rossa, nel .md continua un paragrafo, ma sulla pagina gli sta subito sopra un altro testo rimasto a metà.",
+                           "Così il .md è corretto? Se la frase non torna, ogni pezzo va riunito a quello che sulla pagina continua."),
+    "figura fuori posto": ("Questa figura, nella cornice rossa, nel .md non sta dove la pagina la mette: viene prima di ciò che le sta sopra, o divide un testo che le gira intorno.",
+                           "Così il .md è corretto? Se no, la figura e la sua didascalia vanno dove la pagina le ha."),
+    "pannello di un'altra figura": ("Questo pannello, nella cornice rossa, nel .md sta nell'immagine della figura che ha di fianco, ma sulla pagina può essere "
+                                    "di quella che ha sotto.", "Così il .md è corretto? Se il pannello è della figura di sotto, le due immagini vanno cambiate."),
+    "figura senza nome": ("Questa figura, nella cornice rossa, nel .md non ha un nome, ma accanto ha un testo che può essere la sua didascalia.",
+                          "Così il .md è corretto? Se quel testo è la sua didascalia, la figura deve prenderne il nome.")}
+# e quello di un disegno che nessuna immagine del .md mostra, che non si chiede: lo guarda la sessione (da_scrivere)
+DISEGNO_CHE_MANCA = "disegno che manca"
+SULLE_FIGURE = {DISEGNO_CHE_MANCA, *PUNTI_DI_FIGURA}
+# un testo fuori ordine lo dice la pagina, o la lettura che lo da' come il seguito di un altro: con queste parole nella nota del punto (verifica.testi_fuori_ordine)
+SEGUITO_DI_UN_ALTRO = "un testo che la lettura del PDF dà come il seguito di un altro"
+# o la frase, che nel .md non ha il suo inizio (verifica.pezzi_senza_inizio)
+SENZA_INIZIO = "un testo che nel .md comincia a metà di una frase"
+
+
+def che_cosa_ha(r: dict) -> str:
+    """Che cosa il messaggio dice di un punto sulle figure."""
+    if (r.get("nota") or "").startswith(SEGUITO_DI_UN_ALTRO):
+        return "La lettura del PDF dà questo testo, nella cornice rossa, come il seguito di un altro, e il programma non è certo di quale."
+    if (r.get("nota") or "").startswith(SENZA_INIZIO):
+        return "Questo testo, nella cornice rossa, nel .md comincia a metà di una frase, e il suo inizio non gli sta prima: può stare altrove, unito a un altro testo."
+    return PUNTI_DI_FIGURA[r["tipo"]][0]
+
+
+def da_scrivere(v: dict) -> bool:
+    """Se la voce e' di un testo o di un disegno che la pagina ha e il .md no, e nessuno ne propone gia' la correzione. Non si chiede alla persona: il
+    suo «sì», dato per abitudine, lo lascerebbe fuori. Prima la sessione guarda la pagina, e lo scrive al suo posto o lo lascia fuori; e la persona
+    approva l'uno o l'altro, detto con il suo nome (riscrivi.py). Un testo tolto con una figura si chiede: il messaggio dice perche' manca."""
+    return (v["codice"].startswith("p:") and NON_PRESENTE in ((v.get("per_la_pagina") or {}).get("md") or "")
+            and (v.get("tipo") == DISEGNO_CHE_MANCA or v.get("tipo") not in (TESTO_TOLTO, *PUNTI_DI_FIGURA)))
+
+
+def passa_alla_sessione(d: "Doc", voci: list[dict], reg: dict, restano: int) -> int:
+    """Al posto del messaggio, le voci di cio' che la sessione deve scrivere: che cosa la pagina ha li', con i ritagli, la copia da correggere e il
+    comando che la mostra alla persona con quei codici. Da qui tornano dopo le altre, come le voci descritte: se la persona non decide, il
+    controllo va avanti."""
+    codici = [v["codice"] for v in voci]
+    try:
+        copia = riscrivi.apri(d)["copia"]
+    except (ValueError, OSError) as e:
+        print(json.dumps({"errore": riscrivi.non_si_scrive(e) if isinstance(e, OSError) else str(e)}, ensure_ascii=False))
+        return 1
+    descritte_del(d).write_text(json.dumps(sorted({*_descritte(d), *codici}), ensure_ascii=False), encoding="utf-8")
+    mancano, ritagli = [], []
+    for v in voci_da_chiedere(d, ritagli_di=set(codici)):
+        if v["codice"] in codici:
+            r, detto = reg[v["codice"][2:]], v["per_la_pagina"].get("avvisi")
+            mancano.append({"codice": v["codice"], "pagina": r["pagina"], "nel_pdf": r["pdf"] if v["tipo"] == DISEGNO_CHE_MANCA else testo_che_manca(d, r),
+                            **({"avvisi": detto} if detto else {})})
+            ritagli += [v["ritaglio"]] if v["ritaglio"] and Path(v["ritaglio"]).is_file() else []
+    mostra = comando_intero("riscrivi.py", "mostra", str(d.pdf), *(["--nome", d.nome] if d.nome else []), "--voci", ",".join(codici))
+    print(json.dumps({"da_scrivere": mancano, "ritagli": ritagli, "copia": copia, "mostra": mostra, "restano": restano}, ensure_ascii=False, indent=1))
+    return 0
+
+
+def domanda_della_voce(v: dict, con_proposta: bool) -> str:
+    """La domanda in fondo al messaggio di una voce sola: con una correzione mostrata e' sul .md che ne uscirebbe; di un
+    testo tolto con una figura, sul .md senza quel testo; altrimenti sul .md com'e'."""
+    if con_proposta:
+        return DOMANDA_CORREZIONE
+    if v.get("tipo") in PUNTI_DI_FIGURA:
+        return PUNTI_DI_FIGURA[v["tipo"]][1]
+    return DOMANDA_SENZA_ETICHETTA if v.get("tipo") == TESTO_TOLTO else DOMANDA_MD
+
+
 def messaggio_controllo(d: "Doc") -> int:
     """Il prossimo messaggio del controllo in chat, scritto per intero dal programma: la sessione manda i ritagli che
     nomina e incolla il testo com'e'. Un gruppo di voci facili, fino a VOCI_PER_GRUPPO, o una voce sola che chiede una
-    formula o un carattere del PDF. Ogni messaggio ha un'impronta, che risposta usa per sapere a quali voci la persona
-    ha risposto."""
-    voci = voci_da_chiedere(d)
-    if not voci:
-        print(json.dumps({"messaggio": None, "fatto": "Ogni voce ha una risposta: il controllo è finito."},
+    formula o un carattere del PDF. Cio' che la pagina ha e il .md no va prima alla sessione, tutto quello di una pagina
+    insieme (da_scrivere). Ogni messaggio ha un'impronta, che risposta usa per sapere a quali voci la persona
+    ha risposto. Le correzioni proposte, della parte D, vengono dopo i punti aperti, una per messaggio, con il prima e la
+    correzione disegnati: il «sì» della persona la approva. Dal primo messaggio il .md e' la fonte, e nessun programma lo
+    rigenera piu' dalla lettura (riscrivi.py)."""
+    try:
+        riscrivi.segna_fonte(d.raw, d.suf, d.md)
+    except (ValueError, OSError) as e:
+        print(json.dumps({"errore": riscrivi.non_si_scrive(e) if isinstance(e, OSError) else str(e)}, ensure_ascii=False))
+        return 1
+    registrato = simboli_registrati(d)
+
+    def della_rilettura(anche_saltate: bool = False) -> dict | None:
+        if not riletto_dall_assistente(d):
+            return None
+        import rilettura
+        m = rilettura.messaggio(d, anche_saltate=anche_saltate)
+        return dict(m, messaggio=f"{registrato}\n\n{m['messaggio']}") if m and registrato else m
+    # prima le correzioni che l'assistente ha gia' scritto rileggendo il testo sulle pagine (rilettura.py)
+    m = della_rilettura()
+    if m:
+        print(json.dumps(m, ensure_ascii=False, indent=1))
+        return 0
+    # i ritagli si disegnano dopo, per le sole voci del messaggio: quale sia il messaggio non dipende da loro
+    voci = voci_da_chiedere(d, ritagli_di=set())
+    voci_d = voci_della_parte_d(d)
+    if voci_d is None:
+        # le correzioni da confermare ci sono e non si leggono: il controllo non e' finito, e non si dice finito
+        print(json.dumps({"errore": "le correzioni da confermare non si leggono, e il controllo non e' finito: va detto "
+                                    "alla persona, e il file del controllo, con le risposte gia' date, resta com'e'"},
                          ensure_ascii=False))
+        return 1
+    dopo_a = next((k for k, v in enumerate(voci) if not v["codice"].startswith("p:")), len(voci))
+    voci[dopo_a:dopo_a] = voci_d
+    if not voci:
+        # restano le sole correzioni che la persona ha saltato: tornano adesso
+        m = della_rilettura(anche_saltate=True)
+        fatto = " ".join(x for x in (registrato, "Ogni voce ha una risposta: il controllo è finito.") if x)
+        print(json.dumps(m or {"messaggio": None, "fatto": fatto}, ensure_ascii=False, indent=1 if m else None))
         return 0
     # le voci saltate vengono dopo le altre; quando restano solo loro, tornano, e il file si svuota
     saltate = set(_saltate(d))
@@ -3053,6 +3328,9 @@ def messaggio_controllo(d: "Doc") -> int:
     # anche in posti lontani del testo: e' il solo caso in cui «sì a tutte» e' una risposta a una domanda sola. Voci
     # con errori diversi chiedono cose diverse, e si chiedono una per volta
     reg = {x["id"]: x for x in registro_del(d.f("registro")).righe}
+    if da_scrivere(da_fare[0]):
+        qui = reg[da_fare[0]["codice"][2:]]["pagina"]
+        return passa_alla_sessione(d, [v for v in da_fare if da_scrivere(v) and reg[v["codice"][2:]]["pagina"] == qui], reg, len(voci))
 
     def con_la_proposta(v: dict) -> bool:
         """Se il messaggio mostrera' per la voce una correzione proposta: del registro, o costruita dalla nota."""
@@ -3068,7 +3346,19 @@ def messaggio_controllo(d: "Doc") -> int:
     # cose opposte dello stesso errore
     gruppo = [da_fare[0]]
     errore = stesso_errore(da_fare[0])
-    if errore and voce_facile(da_fare[0]) and da_fare[0]["codice"] not in descritte:
+
+    def giudizio(v: dict) -> dict:
+        """Che cosa dice della voce l'assistente, che ha guardato la pagina: niente fra lettere che il disegno confonde, dove lui ha
+        il solo disegno e il messaggio dice di non guardarlo."""
+        return {} if lettere_a_confronto(v.get("nota") or "") else v.get("giudizio") or {}
+
+    def detta_giusta(v: dict) -> bool:
+        return giudizio(v).get("esito") == "giusto" and bool(v.get("da_disegnare")) and v["codice"] not in descritte
+    if detta_giusta(da_fare[0]):
+        # punti che la verifica vede diversi e l'assistente, guardata la pagina, dice giusti: chiedono la stessa cosa, se la
+        # persona e' d'accordo con lui, e la ragione di ognuno e' scritta
+        gruppo += [v for v in da_fare[1:] if detta_giusta(v)][:VOCI_PER_GRUPPO - 1]
+    elif errore and voce_facile(da_fare[0]) and da_fare[0]["codice"] not in descritte:
         proposta_0 = con_la_proposta(da_fare[0])
         for v in da_fare[1:]:
             if len(gruppo) == VOCI_PER_GRUPPO:
@@ -3076,16 +3366,24 @@ def messaggio_controllo(d: "Doc") -> int:
             if (voce_facile(v) and stesso_errore(v) == errore and v["codice"] not in descritte
                     and con_la_proposta(v) == proposta_0):
                 gruppo.append(v)
+    da_disegnare_ora = {v["codice"] for v in gruppo if not v["codice"].startswith("r:")}
+    if da_disegnare_ora:
+        disegnate = {v["codice"]: v for v in voci_da_chiedere(d, ritagli_di=da_disegnare_ora)}
+        gruppo = [disegnate.get(v["codice"], v) for v in gruppo]
     # a che punto e' il controllo: le voci del file, quelle della parte D escluse come in voci_da_chiedere, e quante
     # hanno gia' una risposta
     _, testo_file = leggi_testo(d.file)
     in_d = {f"p:{i}" for i in punti_della_revisione(d)}
     totale = sum(1 for b in blocchi_del_file(testo_file)
-                 if codice_del_blocco(b) and codice_del_blocco(b) not in in_d)
+                 if codice_del_blocco(b) and codice_del_blocco(b) not in in_d) \
+        + max(len(voci_d), voci_d_del_giro(testo_file))
     # la testata conta, e non numera: le voci di un gruppo possono stare in posti lontani, e i soli numeri che la
     # persona usa per rispondere sono quelli delle voci del messaggio
+    totale = voci_all_inizio(d, totale)
     primo = totale - len(voci) + 1
-    out = [(f"**Voce {primo} di {totale}**" if len(gruppo) == 1 else
+    out = [registrato, ""] if registrato else []
+    out += [(f"**Voce {primo} di {totale}**" if len(gruppo) == 1 else
+            f"**{len(gruppo)} punti che l'assistente dice giusti; fatte {primo - 1} voci di {totale}**" if detta_giusta(gruppo[0]) else
             f"**{len(gruppo)} voci con lo stesso errore; fatte {primo - 1} di {totale}**"), ""]
     ritagli = []
     # le proposte costruite qui, voce per voce, con l'impronta della loro anteprima: il «sì» della persona le registra
@@ -3097,6 +3395,11 @@ def messaggio_controllo(d: "Doc") -> int:
     non_disegnate: list[str] = []
     # le voci che mostrano una correzione proposta, dalla nota o dal registro: il «sì» la approva
     con_proposta: list[str] = []
+    # quelle che nel registro ne hanno una e il messaggio non la mostra, perche' l'assistente dice giusto il .md: il «sì» dice
+    # quello, e la proposta non entra (risposta_controllo)
+    giuste: list[str] = []
+    # il valore di un carattere del PDF che il messaggio non sa mostrare nel .md
+    simbolo_da_solo = None
     for n, v in enumerate(gruppo, 1):
         p = v.get("per_la_pagina") or {}
         if v.get("ritaglio") and Path(v["ritaglio"]).is_file():
@@ -3106,14 +3409,40 @@ def messaggio_controllo(d: "Doc") -> int:
             ritaglio = "ritaglio: non c'è, si guarda il PDF"
         testa = f"**{n}.** {v['voce']} · {p.get('posto') or v.get('posto') or ''} · {ritaglio}"
         out += [testa, ""]
-        punto = punto_a_parole(v.get("nota") or "") or (p.get("simbolo") or "").strip()
+        if v["codice"].startswith("r:"):
+            # una correzione proposta: il .md e la correzione come la persona li legge, la formula intera disegnata, mai
+            # il LaTeX scritto; il «sì» la approva
+            for avviso in v.get("avvisi") or []:
+                out += [avviso, ""]
+            out += segni_che_si_confondono(d, reg.get(v["codice"].split(":")[1]))
+            out += [v.get("etichetta_md") or "Il .md ora:", "",
+                    f"$${v['latex']}$$" if v.get("latex") else f"«{v.get('md') or ''}»", "",
+                    v.get("etichetta_proposta") or "Correzione proposta:", "",
+                    f"$${v['latex_proposta']}$$" if v.get("latex_proposta") else f"«{v.get('proposta') or ''}»", ""]
+            con_proposta.append(v["codice"])
+            continue
+        # cio' che la persona ha gia' detto di questo punto: senza, tornerebbe come una domanda nuova
+        for avviso in p.get("avvisi") or []:
+            out += [avviso, ""]
+        r_reg = reg.get(v["codice"][2:]) if v["codice"].startswith("p:") else None
+        g = giudizio(v)
+        if detta_giusta(v):
+            # niente proposta accanto: l'assistente dice che il .md e' giusto, e il «sì» dice quello
+            if (r_reg or {}).get("prima") and r_reg.get("dopo"):
+                giuste.append(v["codice"])
+            v = {**v, "proposta_da_disegnare": None}
+            r_reg = {**(r_reg or {}), "prima": "", "dopo": ""}
+            p = {k: x for k, x in p.items() if k not in ("proposta", "latex_proposta")}
+        punto = tabella_a_parole(r_reg or {}) or punto_a_parole(v.get("nota") or "", (r_reg or {}).get("pdf") or "") or (p.get("simbolo") or "").strip()
         if punto:
-            out += [punto, ""]
+            out += [punto, "", *segni_che_si_confondono(d, r_reg)]
         # dove il registro non ha una proposta ma la nota dice il segno che manca e il posto e' uno solo, la proposta
         # la costruisce il programma, e la persona la vede subito, disegnata: il suo «sì» la registra
         dalla_nota = None
-        r_reg = reg.get(v["codice"][2:]) if v["codice"].startswith("p:") else None
-        if r_reg is not None and not v.get("proposta_da_disegnare"):
+        if g:
+            out += [("L'assistente ha guardato la pagina, e dice che il testo è giusto: " if g["esito"] == "giusto" else
+                     "L'assistente ha guardato la pagina, e non è sicuro: ") + (g.get("perche") or "non dice perché"), ""]
+        if r_reg is not None and not v.get("proposta_da_disegnare") and not detta_giusta(v):
             t_nuovo = proposta_dalla_nota(d, r_reg)
             a = anteprima_di(d, v["codice"], t_nuovo) if t_nuovo else None
             if a and a.get("entra") and a.get("si_vede") and a.get("dopo_da_disegnare"):
@@ -3123,16 +3452,52 @@ def messaggio_controllo(d: "Doc") -> int:
                 dalla_nota = a
         if dalla_nota:
             out += ["Il .md ora:", "", *_righe_disegnate(dalla_nota["prima_da_disegnare"]), "",
-                    "Correzione proposta:", "", *_righe_disegnate(dalla_nota["dopo_da_disegnare"]), "",
-                    "La correzione proposta è giusta?", ""]
+                    "Correzione proposta:", "", *_righe_disegnate(dalla_nota["dopo_da_disegnare"]), ""]
             continue
-        if v.get("da_disegnare"):
-            out += ["Il .md ora:", "", *_righe_disegnate(v["da_disegnare"]), ""]
+        if v["codice"].startswith("s:"):
+            # un carattere del PDF: che cosa vale nel .md, o, se nessuna lettura lo dice, o il .md ne porta un altro, la sola
+            # richiesta del simbolo. Li' un «sì» non direbbe quale simbolo sia, e non registra
+            if p.get("porta"):
+                out += [f"Il programma legge il carattere segnato in rosso come «{p['md']}», e il .md in quel punto porta "
+                        f"«{p['porta']}»:", "", *_righe_disegnate(v["da_disegnare"]), ""]
+                non_disegnate.append(v["codice"])
+            elif v.get("da_disegnare"):
+                out += ["Il .md ora:", "", *_righe_disegnate(v["da_disegnare"]), ""]
+            elif p.get("md"):
+                out += [f"Il programma legge il carattere segnato in rosso come «{p['md']}», e non sa mostrarti il punto del .md "
+                        "che lo porta: con il tuo «sì» vale quello.", ""]
+                simbolo_da_solo = p["md"]
+            else:
+                out += ["Il .md ora: non dice che carattere sia quello segnato in rosso, perché "
+                        + (f"le letture del programma non concordano: {p['letture']}." if p.get("letture") else
+                           "nessuna lettura lo ha riconosciuto."), ""]
+                non_disegnate.append(v["codice"])
+        elif (r_reg or {}).get("tipo") in ("numerazione", "rimando"):
+            # il .md di questo punto non e' un estratto: sono i numeri che la nota nomina
+            che = r_reg.get("md") or "?"
+            suoi = caratteri_del_punto(d, r_reg) or {}
+            # di una serie con il numero del capitolo davanti il registro porta il solo ultimo numero: il capitolo lo dice il segno
+            capitolo = (suoi.get("numero") or suoi.get("vicino") or "").rpartition(".")[0]
+            capitolo += "." if capitolo else ""
+            serie = re.match(r"(\w+): (numeri mancanti|la serie non comincia da 1)", r_reg.get("nota") or "")
+            out += [f"Nel .md non c'è ciò che il testo cita: {che}." if r_reg["tipo"] == "rimando" else
+                    f"Nel .md non c'è, nella serie delle {serie.group(1)}: {che}." if serie and serie.group(2)[0] == "n" else
+                    f"Nel .md la serie delle {serie.group(1)} comincia da {capitolo}{che}, e non da {capitolo}1." if serie else
+                    f"Nel .md la numerazione, {r_reg.get('nota') or ''}: {che}.", ""]
+            quale = frase_del_numero(suoi)
+            out += [quale, ""] if quale else []
+        elif (r_reg or {}).get("tipo") in PUNTI_DI_FIGURA:
+            out += [che_cosa_ha(r_reg), ""]
+        elif v["codice"].startswith("p:") and NON_PRESENTE in (p.get("md") or ""):
+            out += [f"Nel .md non c'è questo testo del PDF, che il programma ha preso per un'etichetta di una figura: «{testo_che_manca(d, r_reg or {})}».", ""]
+        elif v.get("da_disegnare"):
+            out += ["Il .md ora, attorno al posto dove quel testo manca:" if r_reg and manca_nel_md(r_reg) else "Il .md ora:", "",
+                    *_righe_disegnate(v["da_disegnare"]), ""]
         elif p.get("latex"):
             # una formula di cui il tratto non si ritrova: si disegna la formula del registro
             out += ["Il .md ora:", "", f"$${p['latex']}$$", ""]
         elif p.get("md") and not p.get("in_formula") and "$" not in p["md"] and v.get("tipo") not in TIPI_DI_FORMULA:
-            out += [f"Il .md ora: «{p['md']}»", ""]
+            out += [f"Il .md ora: «{riscrivi.come_sulla_pagina(p['md']) or p['md']}»", ""]
         elif p.get("md"):
             # mai una formula a parole o in LaTeX: la persona non la legge
             out += ["Il .md ora: il programma non sa disegnare questo tratto. Rispondi «salta»: la voce si riprende "
@@ -3159,126 +3524,187 @@ def messaggio_controllo(d: "Doc") -> int:
             out += confronto
             if confronto:
                 lettere.append(v["codice"])
-        # la domanda della voce, dove la risposta in fondo non basta a dirla: una correzione proposta che si vede, un
-        # carattere del PDF; mai una domanda su una proposta che il messaggio non mostra
-        if proposta_mostrata or v["codice"].startswith("s:"):
-            out += [p.get("domanda") or "", ""]
     if len(gruppo) > 1:
         # una voce che la risposta non nomina non vale «sì» (leggi_risposta): il messaggio lo dice prima della risposta
-        out.append("Rispondi «sì a tutte», che le chiude tutte, oppure dimmi quali non vanno, con il loro numero, e "
-                   "che cosa non va: quelle le correggo e te le rimostro una per una, e le altre te le richiedo."
+        domande = {domanda_della_voce(v, False) for v in gruppo}
+        out.append(("Con le correzioni proposte il .md è corretto in tutte queste voci? " if con_proposta else
+                    DOMANDA_SENZA_ETICHETTA.replace("questo testo", "questi testi") + " " if domande == {DOMANDA_SENZA_ETICHETTA} else
+                    "Il .md è corretto in tutte queste voci? ")
+                   + "Rispondi «sì a tutte», che le chiude tutte, oppure per numero, per esempio «1: sì 2: manca la virgola»: i "
+                   "«sì» si registrano, quelle che non vanno le correggo e te le rimostro una per una, e quelle che non nomini te "
+                   "le richiedo."
                    + (" Il «sì» approva le correzioni proposte, e dove non ce n'è dice che il .md è giusto."
                       if con_proposta else ""))
+    elif non_disegnate and gruppo[0]["codice"].startswith("s:"):
+        out.append("Che simbolo vedi? Scrivimelo, oppure rispondi «salta».")
     elif non_disegnate:
         # una voce che il messaggio non sa disegnare non prende un «sì»: il messaggio non lo chiede
         out.append("Rispondi «salta», oppure dimmi a parole che cosa non va.")
+    elif simbolo_da_solo:
+        out.append(DOMANDA_SIMBOLO.format(simbolo_da_solo)
+                   + " Rispondi «sì», oppure scrivimi il simbolo che vedi, oppure «salta».")
+    elif gruppo[0]["codice"].startswith("s:"):
+        out.append(DOMANDA_MD + " Rispondi «sì», oppure scrivimi il simbolo che vedi, oppure «salta».")
+    elif lettere:
+        out.append(DOMANDA_MD + " Rispondi «sì» e il perché, oppure che vale il PDF, oppure «salta».")
     else:
-        out.append("Rispondi «sì», oppure dimmi a parole che cosa non va, oppure «salta».")
+        out.append(domanda_della_voce(gruppo[0], bool(con_proposta))
+                   + " Rispondi «sì», oppure dimmi a parole che cosa non va, oppure «salta».")
     testo = "\n".join(out)
     codici = [v["codice"] for v in gruppo]
     impronta = hashlib.sha256("\n".join(codici + [testo]).encode("utf-8")).hexdigest()[:12]
     with open(messaggi_del(d), "a", encoding="utf-8") as h:
         h.write(json.dumps({"impronta": impronta, "quando": datetime.datetime.now().isoformat(timespec="seconds"),
                             "voci": codici, "ritagli": ritagli, "proposte": proposte, "lettere": lettere,
-                            "non_disegnate": non_disegnate, "messaggio": testo},
+                            "non_disegnate": non_disegnate, "giuste": giuste, "messaggio": testo},
                            ensure_ascii=False) + "\n")
     print(json.dumps({"impronta": impronta, "voci": codici, "ritagli": ritagli, "messaggio": testo,
                       "restano": len(voci)}, ensure_ascii=False, indent=1))
     return 0
 
 
-# la risposta della persona che vale «sì» a ogni voce del messaggio, e quella che lo lascia com'e'
-SI_A_TUTTE = re.compile(r"^\s*(?:(?:s[iì]'?|ok|okay|va bene|giusto|corretto)(?:[\s,]+(?:a\s+|per\s+)?tutt[ei])?"
-                        r"|tutt[ei]\s+(?:ok|okay|s[iì]'?|bene|giust[ei]|corrett[ei]))"
-                        r"(?:[\s,]+grazie)?\s*[.!]*\s*$", re.I)
+# la risposta della persona che lascia ogni voce del messaggio per dopo
 SALTA = re.compile(r"^\s*salta\s*[.!]*\s*$", re.I)
-# un pezzo della risposta che comincia con il numero di una voce: «1: manca il punto / 2: ok», «2) ok», «3 - salta»;
-# o con piu' numeri, «1 e 2: sì», «3, 4: …»; il punto di un numero con la virgola («1.62») non chiude un numero
-NUMERO_DI_VOCE = re.compile(r"(?:^|(?<=[\s/;,]))(\d{1,2}(?:\s*(?:,|e|ed|and|&)\s*\d{1,2})*)\s*(?:[:)\-–]|\.(?!\d))\s*")
-# un numero da solo nelle parole, non una cifra di un numero con la virgola o il punto («1.62», «0,5»)
-NUMERO_NELLE_PAROLE = re.compile(r"(?<![\w.,])(\d{1,2})(?![\w]|[.,]\d)")
+# una risposta per numero: «1:sì 2:zero 3:sì», «1 sì, 2 no», «1-3 sì», «la 1 sì e la 2 no». In testa a ogni pezzo sta il numero
+# della sua voce, un intervallo o un elenco, con un segno dopo o con niente. Non lo sono la cifra di un indice o di un
+# esponente, quella di un numero con la virgola («1.62») e quella di un nome («2-propanolo»)
+TESTA_DI_PEZZO = re.compile(
+    r"(?<![\w^_{\\$+=<>−])(?<!\d[.,])(?:(?P<nome>la|le|il|l['’]|(?:la\s+)?voce|(?:le\s+)?voci|(?:il\s+)?punto|(?:i\s+)?punti)\s*)?"
+    r"(?P<numeri>\d{1,2}\s*[-–]\s*\d{1,2}(?!\s*(?:,|e|ed|and|&|[-–])\s*\d)|\d{1,2}(?:\s*(?:,|e|ed|and|&)\s*\d{1,2})*)"
+    r"[ªº°]?(?![\w^_}]|[.,]\d)\s*(?P<segno>[:)=]|\.|[-–](?=\s+[^\s\d]|(?:s[iì]|ok|no|salta)(?![^\W\d_])))?\s*", re.I)
+# le parole con cui si risponde: dopo un numero senza segno dicono che il numero e' di una voce
+RISPONDE = re.compile(r"(?:s[iì]'?|ok|okay|va(?:nno)? bene|(?:giust|corrett|esatt|sbagliat)[aoei]|no|non|salta)(?![^\W\d_])", re.I)
+# le parole che vogliono qualcosa dopo di se': il numero che le segue e' loro, e non apre un pezzo («manca la virgola nella 2: ok
+# il resto», «è 2: ok»). Una parola che puo' essere tutta la risposta, come «manca» o «in apice», non e' fra queste
+VUOLE_ALTRO = set("la le lo il gli un una l' nel nella nelle nello nei al alla alle allo ai del della delle dello dei dal dalla "
+                  "dalle sul sulla sulle con per di da in tra fra su come voce voci punto punti numero è sono vedo leggo scrivi "
+                  "metti diventa".split())
+# le parole con cui un pezzo parla di un'altra voce, con il suo numero («la 1 va vista») o senza («stesso errore della prima»,
+# «sono sbagliate tutte e due»). «Il 2» e «manca 2» sono la cifra stampata, e non la voce
+VOCE_NOMINATA = re.compile(
+    r"(?<!\w)(?:(?:la|alla|nella|della|dalla|sulla|voc[ei]|punt[oi]|numer[oi])\s+|"
+    r"(?:come|anche|tranne|salvo|eccetto)\s+(?:(?:l[ae]|il)\s+|l['’]\s*)?)"
+    r"(\d{1,2}(?:\s*(?:,|e|ed|o|[-–])\s*\d{1,2})*)(?![\w^_}]|[.,]\d)", re.I)
+ALTRE_VOCI = re.compile(
+    r"\b(?:prim[aoe](?!\s+(?:d[ei]\b|d['’]|del|che\b))|second[ae]|terz[aoe]|quart[aoe]|quint[aoe]|ultim[aoe]|precedent[ei]|"
+    r"successiv[aoe]|seguent[ei]|tutt[ei]|entramb[ei]|ambedue|nessuna|stess[aoe]|(?<!\bun )(?<!\bun['’])altr[aeio]|"
+    r"(?:il|al|nel|del) resto|rimanent[ei]|(?:come|quell[aoe])\s+(?:di\s+)?(?:sopra|sotto)|"
+    r"first|second|third|both|all|others?|same|above|rest)\b", re.I)
+# accanto a un segno della pagina quelle parole dicono quale segno, «manca l'ultima virgola», «tutte le parentesi», e non un'altra voce
+QUALE_SEGNO = re.compile(
+    r"\b(?:(?:prim|second|terz|quart|quint|ultim|stess|altr)[aoei]|tutt[ei]\s+(?:le|gli|i)|first|second|third|last|same|other|all(?:\s+the)?)\s+"
+    r"(?:(?:due|tre|quattro|two|three|\d)\s+)?(?:virgol[ae]|parentesi|letter[ae]|cifr[ae]|parol[ae]|apic[ei]|pedic[ei]|segn[oi]|simbol[oi]|caratter[ei]|"
+    r"spazi[o]?|accent[oi]|trattin[oi]|virgolette|graff[ae]|quadr[ae]|barr[ae]|commas?|brackets?|parenthes[ie]s|letters?|digits?|words?|signs?|symbols?|"
+    r"hyphens?|spaces?|superscripts?|subscripts?|quotes?)\b", re.I)
+
+
+def parla_di_altre(parole: str) -> bool:
+    """Se le parole dette di una voce parlano anche delle altre, senza il loro numero."""
+    return bool(ALTRE_VOCI.search(QUALE_SEGNO.sub(" ", parole)))
+
+
+def numeri_scritti(t: str) -> list[int]:
+    """I numeri di un elenco o di un intervallo: «1-3» sono la 1, la 2 e la 3."""
+    x = [int(k) for k in re.findall(r"\d+", t)]
+    return list(range(x[0], x[1] + 1)) if re.fullmatch(r"\d+\s*[-–]\s*\d+", t) and x[0] < x[1] else x
+
+
+def risposta_netta(parole: str) -> str:
+    """«si'», «salta» o «no» se le parole di un pezzo dicono solo quello, altrimenti niente."""
+    return ("si'" if e_ok(parole) else "salta" if SALTA.match(parole) else
+            "no" if re.fullmatch(r"no[.!]*", parole, re.I) else "")
+
+
+def pezzi_per_numero(testo: str, n: int) -> tuple[str, list[tuple[list[int], str, str]]]:
+    """La risposta divisa per numero: cio' che sta prima del primo, e per ogni pezzo le sue voci, le sue parole e il segno che il
+    numero ha dopo. Un numero, o un elenco, apre un pezzo in testa alla risposta o a una riga, dopo un segno che chiude o dopo una
+    risposta netta: con un segno, o una parola che risponde («1 sì»), o senza («2 zero») se la persona scrive cosi' anche il primo.
+    In mezzo alle altre parole un numero solo lo apre se e' scritto come i numeri di prima, e non e' della parola che ha davanti
+    (VUOLE_ALTRO). Un numero fra parentesi, «(2)», e' quello di una formula, se il primo non e' scritto cosi'. In un messaggio di
+    una voce sola il numero vuole il suo segno, o una risposta."""
+    def senza_coda(parole: str) -> str:
+        """Le parole senza cio' che le lega al pezzo dopo: «sì, ma la 2 no»."""
+        parole = parole.strip(" /;,(#–-\t\n")
+        return re.sub(r"[\s/;,–-]+(?:e|ed|ma|and|mentre|invece)$", "", parole, flags=re.I).strip(" /;,–-\t\n")
+    teste, segni, tonde, fine, da = [], set(), False, 0, 0
+    while m := TESTA_DI_PEZZO.search(testo, da):
+        numeri, prima, segno = numeri_scritti(m["numeri"]), testo[fine:m.start()], m["segno"] or ""
+        # se questo non apre un pezzo si riprende dal numero dopo, anche dello stesso elenco: «è nella riga 3, 4: ok»
+        da = m.start("numeri") + len(re.match(r"\d+", m["numeri"]).group())
+        fra_tonde = prima.endswith("(") and segno == ")"
+        if not all(1 <= k <= n for k in numeri) or numeri != sorted(set(numeri)) or teste and fra_tonde and not tonde:
+            continue
+        apre = (not prima.strip(" (#*•–-\t\n") or bool(re.search(r"(?:[/;,.!?»)\n]|[^\d\s]\s+[-–])[ \t]*$", prima))
+                or bool(teste and risposta_netta(senza_coda(prima))))
+        dice = bool(segno or RISPONDE.match(testo, m.end()))
+        # senza un segno, se la persona scrive cosi' anche il primo; «il 2» e' la cifra
+        nudi = n > 1 and (segni == {""} or not teste) and not re.fullmatch(r"il|l['’]", m["nome"] or "", re.I)
+        davanti = re.search(r"(?<![^\W_])([^\W\d_]+['’]?)\.?\s*$", prima)
+        suo = bool(davanti and davanti.group(1).lower().replace("’", "'") in VUOLE_ALTRO or re.search(r"[=+×*<>−]\s*$", prima))
+        if apre and (dice or nudi) or dice and len(numeri) == 1 and segno in segni and not m["nome"] and not suo:
+            tonde = tonde or fra_tonde
+            segni.add(segno)
+            teste.append((numeri, m.start(), m.end(), segno))
+            fine = da = m.end()
+    pezzi, in_attesa = [], []
+    for i, (numeri, _, inizio, segno) in enumerate(teste):
+        parole = senza_coda(testo[inizio:teste[i + 1][1]]) if i + 1 < len(teste) else testo[inizio:].strip(" /;,\t\n")
+        if i + 1 < len(teste) and re.fullmatch(r"e|ed|and|&", parole, re.I):
+            in_attesa += numeri   # «1) e 2) sì»
+            continue
+        pezzi.append((in_attesa + numeri, parole, segno))
+        in_attesa = []
+    return testo[:teste[0][1]].strip(" /;,(#*•–-\t\n") if teste else testo, pezzi
+
+
 def leggi_risposta(testo: str, n: int) -> dict[int, tuple[str, str]]:
     """Le parole della persona a un messaggio di n voci, voce per voce: («si'», …), («salta», …), («parole», le parole
-    che la riguardano) o («conferma», …), un «sì» che il programma non registra senza chiederne conferma. «sì» e «sì a
-    tutte» valgono per ogni voce, «salta» per nessuna. Con i numeri scritti in testa ai pezzi della risposta, «1: … /
-    2: ok», ogni pezzo vale per la sua voce, e un «ok» o un «sì» e' un «sì»; con un numero solo nella frase, «la 2 no,
-    …», quella voce ha le parole intere. Una voce che la risposta non nomina non prende mai «sì»: va a «conferma», in
-    ogni forma della risposta, perche' di lei la persona non ha detto niente, e una frase puo' parlarne senza il suo
-    numero («come la prima», «tutte tranne la 2»). Chi usa la lettura decide che cosa ne fa: risposta_controllo, in un
-    gruppo, la richiede con il messaggio dopo, e nessun messaggio di conferma la chiude.
-    Senza numeri, le parole sono di ogni voce, e le traduce la sessione.
-    Dove non si sa con certezza a quale voce va un esito - piu' numeri in testa a un pezzo («1 e 2: sì»), un numero
-    dentro le parole di un pezzo, una voce nominata due volte, parole prima del primo numero, piu' numeri nel mezzo
-    della frase - anche il «sì» detto diventa «conferma». E una voce nominata fuori dalla testa del suo pezzo - dentro
-    le parole di un pezzo («1 e 2: ok, la 3 no»), o in testa a un secondo pezzo - e' una voce di cui la persona ha
-    detto qualcosa che la lettura non sa dividere: ha le parole intere della risposta, mai «conferma», che non
-    descrive niente. Lo stesso per la voce in testa a un pezzo che segue parole non chiuse - ne'
-    un «sì» o un «salta» netti, ne' una barra, un punto e virgola o un a capo prima del numero -, perche' quelle
-    parole possono parlare di lei. Con parole prima del primo numero la risposta non si legge a pezzi: ogni voce che
-    nomina ha le parole intere. Un «sì» che la persona non ha dato e' il danno piu' grave che la lettura puo' fare."""
+    che la riguardano) o («richiedi», …), una voce di cui la risposta non dice niente, che si chiede di nuovo. «sì» e
+    «sì a tutte» valgono per ogni voce, «salta» per nessuna. In una risposta per numero ogni numero vale per la sua voce, sulla
+    stessa riga o a capo: di «1:sì 2:zero 3:sì» la 1 e la 3 sono «sì», e la 2 ha la parola «zero». Senza numeri le parole sono di
+    ogni voce, e le traduce la sessione; in una frase sola che nomina una voce, «la 2 no, manca la virgola», quella voce ha le parole
+    intere, e delle altre la persona non ha detto niente.
+    Un «sì» che la persona non ha dato e' il danno piu' grave che la lettura puo' fare. Percio' una voce che la risposta non
+    nomina non prende mai «sì», e nemmeno le altre lo prendono quando un pezzo parla anche di loro, con il loro numero («3: ok, ma
+    anche la 1 va vista») o senza («2: no, stesso errore della prima»), quando una voce e' nominata due volte, e quando un pezzo e'
+    vuoto: «1 2 3 sì» puo' dire tre «sì», o che alla 1 si legge «2». Una voce nominata nel pezzo di un'altra, o due volte, o con un
+    pezzo vuoto, ha le parole intere della risposta; e cosi' una che ha il suo «sì», o che nessun numero nomina, dove le parole parlano
+    anche delle altre voci: la sessione legge che cosa la persona ha detto. Con parole prima del primo numero la risposta non si
+    divide: ogni voce che nomina ha le parole intere."""
     tutte = range(1, n + 1)
-    if SI_A_TUTTE.match(testo):
+    if e_ok(testo):
         return {k: ("si'", "") for k in tutte}
     if SALTA.match(testo):
         return {k: ("salta", "") for k in tutte}
-    if n > 1:
-        def nella_risposta(x: str) -> bool:
-            return 1 <= int(x) <= n
-        pezzi = []
-        for m in NUMERO_DI_VOCE.finditer(testo):
-            numeri = [int(x) for x in re.findall(r"\d{1,2}", m.group(1))]
-            if any(1 <= k <= n for k in numeri):
-                pezzi.append((numeri, m.end(), m.start()))
-        # con parole prima del primo numero la risposta non e' scritta a pezzi: «manca la virgola nella 2. ok il
-        # resto» ha un numero seguito dal punto che chiude la frase, e letto come la testa di un pezzo darebbe alla
-        # voce 2 l'«ok» detto del resto. Vale allora la lettura dei numeri nella frase, qui sotto
-        if pezzi and not testo[:pezzi[0][2]].strip(" /;,\t\n"):
-            # una voce che nessun pezzo nomina chiede conferma
-            esiti = {k: ("conferma", "") for k in tutte}
-            dubbio = False
-            # le voci nominate fuori dalla testa del loro pezzo: hanno le parole intere
-            nominate: set[int] = set()
-            visti: list[int] = []
-            parole_di_prima = None
-            for i, (numeri, da, inizio) in enumerate(pezzi):
-                a = pezzi[i + 1][2] if i + 1 < len(pezzi) else len(testo)
-                parole = testo[da:a].strip(" /;,\t\n")
-                # le parole del pezzo di prima arrivano fino a questa testa: se non sono un «sì» o un «salta» netti, e
-                # fra loro e la testa non c'e' un segno che le chiude - una barra, un punto e virgola, un a capo -,
-                # possono parlare di questa voce («1: ok, manca la virgola nella 2: ok il resto»), e questa voce ha
-                # le parole intere
-                if parole_di_prima is not None and parole_di_prima and not (
-                        SI_A_TUTTE.match(parole_di_prima) or SALTA.match(parole_di_prima)
-                        or re.search(r"[/;\n][ \t]*$", testo[:inizio])):
-                    nominate |= {k for k in numeri if 1 <= k <= n}
-                    dubbio = True
-                parole_di_prima = parole
-                if len(numeri) > 1 or any(not 1 <= k <= n for k in numeri) \
-                        or any(nella_risposta(x) for x in NUMERO_NELLE_PAROLE.findall(parole)) \
-                        or any(k in visti for k in numeri):
-                    dubbio = True
-                nominate |= {int(x) for x in NUMERO_NELLE_PAROLE.findall(parole) if nella_risposta(x)}
-                nominate |= {k for k in numeri if k in visti and 1 <= k <= n}
-                visti += numeri
-                if SI_A_TUTTE.match(parole):
-                    esito = ("si'", "")
-                elif SALTA.match(parole):
-                    esito = ("salta", "")
-                else:
-                    esito = ("parole", parole)
-                for k in numeri:
-                    if 1 <= k <= n:
-                        esiti[k] = esito
-            if dubbio:
-                esiti = {k: (("conferma", "") if e[0] == "si'" else e) for k, e in esiti.items()}
-            for k in nominate:
-                esiti[k] = ("parole", testo)
-            return esiti
-        numeri = {int(x) for x in NUMERO_NELLE_PAROLE.findall(testo) if nella_risposta(x)}
-        if numeri:
-            # le voci nominate hanno le parole intere; le altre chiedono conferma
-            return {k: (("parole", testo) if k in numeri else ("conferma", "")) for k in tutte}
-    return {k: ("parole", testo) for k in tutte}
+    esiti = {k: ("parole", testo) if parla_di_altre(testo) else ("richiedi", "") for k in tutte}
+
+    def altre_in(parole: str) -> set[int]:
+        return {k for x in VOCE_NOMINATA.findall(parole) for k in numeri_scritti(x) if k in esiti}
+    prima, pezzi = pezzi_per_numero(testo, n)
+    viste = collections.Counter(k for numeri, _, _ in pezzi for k in numeri)
+    una_frase = len(pezzi) == 1 and not pezzi[0][2] and risposta_netta(pezzi[0][1]) not in ("si'", "salta")
+    if prima or not pezzi or una_frase:
+        nominate = altre_in(testo) | set(viste)
+        return {k: ("parole", testo) if n == 1 or not nominate or k in nominate else e for k, e in esiti.items()}
+    nominate = ({k for k, volte in viste.items() if volte > 1}
+                | {k for numeri, parole, _ in pezzi for k in (altre_in(parole) if parole else numeri)})
+    dubbio = bool(nominate) or any(parla_di_altre(parole) for _, parole, _ in pezzi)
+    for numeri, parole, _ in pezzi:
+        come = risposta_netta(parole)
+        for k in numeri:
+            esiti[k] = (("parole", testo) if dubbio and come == "si'" else (come, "") if come in ("si'", "salta") else
+                        ("parole", parole))
+    return {k: ("parole", testo) if k in nominate else e for k, e in esiti.items()}
+
+
+def solo_il_simbolo(parole: str) -> str:
+    """Il simbolo che la persona ha scritto da solo, un carattere, con o senza le virgolette o gli apici inversi: «δ». Niente se
+    le parole sono di piu' («delta»), o se il carattere vale una decisione («s», «x») o una domanda."""
+    t = unicodedata.normalize("NFC", parole).strip()
+    if len(t) > 2 and t[0] + t[-1] in ("«»", "``", '""', "''", "“”", "‘’"):
+        t = t[1:-1].strip()
+    uno = sum(not unicodedata.combining(c) for c in t) == 1
+    return t if uno and simbolo_scritto(t) and simbolo_valido_qui(t) else ""
 
 
 def saltate_del(d: "Doc") -> Path:
@@ -3307,29 +3733,23 @@ def _saltate(d: "Doc") -> list[str]:
         return []
 
 
-def risposta_controllo(d: "Doc", impronta: str, testo: str) -> int:
-    """Le parole della persona al messaggio con questa impronta, com'erano: un «sì» registra «È corretto» alla sua voce;
-    «salta» la lascia per dopo; il resto torna alla sessione, voce per voce, con le parole che la riguardano e il pezzo
-    del .md da riscrivere, perche' lo traduca in una correzione e la mostri con anteprima. Un «sì» che la lettura non
-    sa dare con certezza a una voce non si registra: in un gruppo, dove si registra il solo «sì» detto a tutte le
-    voci, la voce si richiede. Un «sì» a una voce che il messaggio
+def risposta_controllo(d: "Doc", impronta: str, testo: str, chi: str | None = None) -> int:
+    """Le parole della persona al messaggio con questa impronta, com'erano: un «sì» registra «È corretto» alla sua voce, a
+    tutte o a quella che la risposta nomina con il suo numero; «salta» la lascia per dopo; il simbolo scritto da solo a un
+    carattere del PDF e' la risposta, e si registra; il resto torna alla sessione, voce per voce, con le parole che la riguardano e
+    il pezzo del .md da riscrivere, perche' corregga la copia del .md e la mostri con riscrivi.py. In un gruppo una voce di cui la
+    risposta non dice niente si richiede. Un «sì» a una voce che il messaggio
     non ha saputo disegnare non si registra mai: vale «salta». Il messaggio deve essere l'ultimo
     che messaggio ha scritto, o uno che una risposta a lui ha scritto; un messaggio di prima si rifiuta, e cosi' un
-    messaggio a cui una risposta ha gia' fatto scrivere la conferma o la richiesta della ragione."""
-    righe = []
-    f = messaggi_del(d)
-    if f.exists():
-        for x in f.read_text(encoding="utf-8").splitlines():
-            try:
-                righe.append(json.loads(x))
-            except ValueError:
-                continue
+    messaggio a cui una risposta ha gia' fatto scrivere la richiesta della ragione. Il «sì» a una
+    correzione proposta, della parte D, entra subito nel registro a nome di chi, con revisione.py."""
+    righe = traccia_dei_messaggi(d)
     m = next((x for x in reversed(righe) if x.get("impronta") == impronta), None)
     if m is None:
         print(json.dumps({"errore": f"nessun messaggio con l'impronta {impronta}"}, ensure_ascii=False))
         return 1
     # si risponde solo all'ultimo messaggio che messaggio ha scritto, e ai messaggi che le risposte a lui hanno scritto
-    # (la conferma, la ragione): un messaggio di prima porta un gruppo di voci che la persona non ha piu' davanti, e le
+    # (la richiesta della ragione): un messaggio di prima porta un gruppo di voci che la persona non ha piu' davanti, e le
     # sue parole registrerebbero voci a cui non rispondono
     ultimo = max((i for i, x in enumerate(righe) if x.get("impronta") and not x.get("da")), default=0)
     if not any(x.get("impronta") == impronta for x in righe[ultimo:]):
@@ -3340,7 +3760,7 @@ def risposta_controllo(d: "Doc", impronta: str, testo: str) -> int:
         return 1
     # a un messaggio si risponde una volta sola: una risposta gia' letta ha detto qualcosa di ogni sua voce - un «sì»,
     # un no con le parole, un «salta» -, e un «sì» dato dopo allo stesso messaggio registrerebbe anche le voci a cui la
-    # persona ha detto di no. Cio' che la persona dice dopo va alla conferma o alla richiesta della ragione che la
+    # persona ha detto di no. Cio' che la persona dice dopo va alla richiesta della ragione che la
     # risposta ha fatto scrivere, se c'e', e altrimenti al messaggio nuovo che messaggio scrive
     posto = max(i for i, x in enumerate(righe) if x.get("impronta") == impronta)
     seguiti = [x.get("impronta") for x in righe[posto + 1:] if x.get("da") == impronta]
@@ -3353,24 +3773,44 @@ def risposta_controllo(d: "Doc", impronta: str, testo: str) -> int:
                                     + ". Niente registrato."}, ensure_ascii=False))
         return 1
     voci = m["voci"]
+    chi_risponde = " ".join((chi or "").split())
+    if m.get("rilettura"):
+        if not chi_risponde:
+            print(json.dumps({"errore": "serve --chi: il «sì» a una correzione entra subito nel testo a nome della persona. "
+                                        "Niente registrato"}, ensure_ascii=False))
+            return 1
+        import rilettura
+        # una correzione che cambia piu' posti li numera, e la persona risponde anche cosi': un «sì» a ogni numero e' il «sì» al
+        # messaggio, e un «salta» lo stesso. La traccia tiene le sue parole com'erano
+        posti = len(re.findall(r"^\*\*\d+\.\*\*", m.get("messaggio") or "", re.M)) or 1
+        # a un messaggio che chiama un refuso cio' che la pagina stampa «sì, è un refuso» dice di sì proprio a quello, e di piu' refusi la persona risponde anche per numero
+        senza = CHE_E_UN_REFUSO.sub("", testo) if m.get("refusi") else testo
+        esiti = {e[0] for e in leggi_risposta(senza, m["refusi"] if m.get("solo_refusi") else posti).values()}
+        detta = "sì" if esiti == {"si'"} else "salta" if esiti == {"salta"} else testo
+        try:
+            print(json.dumps(rilettura.risposta(d, m, detta, chi_risponde, testo), ensure_ascii=False, indent=1))
+        except (ValueError, OSError) as e:
+            print(json.dumps({"errore": f"{e}. Niente registrato"}, ensure_ascii=False))
+            return 1
+        return 0
+    if any(c.startswith("r:") for c in voci) and not chi_risponde:
+        # il «sì» a una correzione proposta entra subito nel registro, a nome della persona: senza il nome non si legge
+        # niente, e il messaggio resta da rispondere
+        print(json.dumps({"errore": "serve --chi: il «sì» a una correzione proposta entra subito nel registro a nome "
+                                    "della persona. Niente registrato"}, ensure_ascii=False))
+        return 1
     esiti = leggi_risposta(testo, len(voci))
-    # a un gruppo un «sì» si registra solo se e' detto a tutte le voci che la persona ha davanti. Ogni altra risposta
-    # descrive: le voci che descrive vanno alla sessione, che ne compone il .md corretto e lo rimostra, e le altre si
-    # richiedono con il messaggio dopo. Nessun «sì» nasce dalla lettura delle parole: letta male, una descrizione
-    # da' una correzione sbagliata che la persona vede, e non una registrazione che non vede
+    # in un gruppo un «sì» si registra se e' detto a tutte le voci, o a quella con il suo numero. Le voci di cui la persona dice altro,
+    # anche un «sì» con qualcosa in piu' («ok, correggilo»), vanno alla sessione con le parole: ne compone il .md corretto e lo
+    # rimostra, o chiede che cosa vogliono dire. Quelle di cui non ha detto niente si richiedono con il messaggio dopo. Nessun «sì»
+    # nasce dalla lettura delle parole: letta male, una descrizione da' una correzione sbagliata che la persona vede, e non una
+    # registrazione che non vede
     da_richiedere: list[str] = []
-    if len(voci) > 1 and not all(e[0] == "si'" for e in esiti.values()):
-        # un «sì» seguito da altre parole, detto a una voce del gruppo nel suo pezzo, non descrive una correzione
-        # e non e' il «sì» a tutte: la voce si richiede come le altre
-        esiti = {k: (("richiedi", "") if e[0] in ("si'", "conferma")
-                     or (e[0] == "parole" and e[1] != testo and re.match(r"^\s*(?:s[iì]|ok)\b", e[1], re.I)) else e)
-                 for k, e in esiti.items()}
     reg = {r["id"]: r for r in registro_del(d.f("registro")).righe}
     registrate, saltate, alla_sessione, senza_ragione = [], [], [], []
-    # i «sì» che la lettura non sa dare con certezza a una voce (leggi_risposta). Oggi nessuna risposta ci arriva: in un
-    # gruppo ogni «conferma» e' gia' «richiedi», e a una voce sola la lettura non la da'. Resta il presidio di una
-    # lettura che la dia
-    dubbi: list[dict] = []
+    giuste = m.get("giuste") or []
+    # i caratteri del PDF di cui la persona ha scritto il simbolo, da dire nel messaggio dopo
+    simboli: dict[str, str] = {}
     for n, codice in enumerate(voci, 1):
         come, parole = esiti[n]
         if come == "richiedi":
@@ -3379,20 +3819,32 @@ def risposta_controllo(d: "Doc", impronta: str, testo: str) -> int:
         if come == "salta":
             saltate.append(codice)
             continue
-        if come in ("si'", "conferma") and codice in (m.get("non_disegnate") or []):
+        if come == "si'" and codice in (m.get("non_disegnate") or []):
             # il messaggio non ha disegnato la voce, il .md o la proposta: un «sì» non dice che la persona l'abbia vista,
             # e registrato metterebbe nel .md una correzione non vista, o direbbe giusto un .md non visto. Vale «salta»
             saltate.append(codice)
-            continue
-        if come == "conferma":
-            # fra due lettere che il disegno confonde un «sì» non basta comunque: chiede la ragione, come sotto
-            (senza_ragione if codice in (m.get("lettere") or []) else dubbi).append(
-                codice if codice in (m.get("lettere") or []) else {"codice": codice, "parole": "sì"})
             continue
         if come == "si'" and codice in (m.get("lettere") or []):
             # fra due lettere che il disegno confonde il testo del PDF ne porta una e il .md l'altra: un «sì» nudo, o un
             # «sì a tutte», non dice perche' il .md sia giusto contro il testo del PDF, e non si registra
             senza_ragione.append(codice)
+            continue
+        simbolo = solo_il_simbolo(parole) if come == "parole" and codice.startswith("s:") else ""
+        if simbolo:
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc = rispondi_controllo(d, codice, "sbagliato", simbolo, False)
+            if rc == 0:
+                registrate.append(codice)
+                simboli[codice] = simbolo
+                continue
+        if come == "si'" and codice.startswith("r:"):
+            # la correzione proposta che la persona ha visto disegnata: il suo «sì» la approva, nel registro, a suo nome
+            ok, detto = registra_parte_d(d, chi, codice, "corretto", "")
+            if ok:
+                registrate.append(codice)
+                continue
+            voce = {"codice": codice, "parole": testo, "perche": detto}
+            alla_sessione.append(voce)
             continue
         if come == "si'":
             out = io.StringIO()
@@ -3402,16 +3854,12 @@ def risposta_controllo(d: "Doc", impronta: str, testo: str) -> int:
                     t_prop, _ = testo_dell_anteprima(d, codice, m["proposte"][codice])
                     rc = rispondi_controllo(d, codice, "sbagliato", t_prop, False) if t_prop else 1
                 else:
-                    rc = rispondi_controllo(d, codice, "corretto", None, False)
+                    rc = rispondi_controllo(d, codice, "giusto" if codice in giuste else "corretto", None, False)
             if rc == 0:
                 registrate.append(codice)
                 continue
             parole = testo
-        voce = {"codice": codice, "parole": parole}
-        if codice.startswith("p:") and codice[2:] in reg:
-            # il pezzo che il testo nuovo sostituisce, per intero: l'anteprima lo cambia tutto
-            voce["pezzo"] = pezzo_del_punto(d, reg[codice[2:]])
-        alla_sessione.append(voce)
+        alla_sessione.append({"codice": codice, "parole": parole})
     if saltate:
         saltate_del(d).write_text(json.dumps(sorted(set(_saltate(d)) | set(saltate)), ensure_ascii=False),
                                   encoding="utf-8")
@@ -3420,65 +3868,10 @@ def risposta_controllo(d: "Doc", impronta: str, testo: str) -> int:
     if len(voci) > 1 and alla_sessione:
         descritte_del(d).write_text(json.dumps(sorted(set(_descritte(d)) | {x["codice"] for x in alla_sessione}),
                                                ensure_ascii=False), encoding="utf-8")
-    # un «sì» seguito da altre parole («SI, stesso caso») non si registra da solo: il programma scrive il messaggio che
-    # chiede la conferma, e un «sì» a quel messaggio lo registra
-    # su una voce fra lettere che il disegno confonde il messaggio di conferma dice per intero che cosa registra - il .md
-    # contro la lettera del testo del PDF -, perche' le parole dopo il «sì» («sì, vale il PDF») possono dire il contrario
-    # una voce che il messaggio non ha disegnato non va alla conferma: le sue parole restano alla sessione, che le mostra
-    # con anteprima
     # la risposta letta resta nella traccia, con le parole della persona: a questo messaggio non si risponde piu'. Sta
-    # prima dei messaggi che la risposta fa scrivere: una richiesta della ragione ripetuta uguale ha la stessa impronta
+    # prima del messaggio che la risposta fa scrivere: una richiesta della ragione ripetuta uguale ha la stessa impronta
     # di quella a cui si e' appena risposto, e scritta dopo questa riga e' un messaggio nuovo, a cui si risponde
-    with open(messaggi_del(d), "a", encoding="utf-8") as h:
-        h.write(json.dumps({"risposta_a": impronta, "quando": datetime.datetime.now().isoformat(timespec="seconds"),
-                            "testo": testo}, ensure_ascii=False) + "\n")
-    # e nemmeno una voce che la risposta nomina con il suo numero e che ha le parole intere della risposta
-    # (leggi_risposta): «sì, ma non la 3» comincia con «sì», e alla voce 3 dice di no. Le sue parole restano alla
-    # sessione
-    nominate = ({int(x) for x in NUMERO_NELLE_PAROLE.findall(testo)} if len(voci) > 1 else set())
-    # e in un gruppo nessuna: la conferma e' di un messaggio di una voce sola, dove il «sì» non ha un'altra voce a cui
-    # andare
-    da_confermare = [x for x in alla_sessione if len(voci) == 1
-                     and re.match(r"^\s*(?:s[iì]|ok)\b", x["parole"], re.I)
-                     and x["codice"] not in (m.get("non_disegnate") or [])
-                     and not (x["parole"] == testo and voci.index(x["codice"]) + 1 in nominate)]
-    conferma = None
-    if da_confermare or dubbi:
-        alla_sessione = [x for x in alla_sessione if x not in da_confermare]
-        da_confermare = sorted(da_confermare + dubbi, key=lambda x: voci.index(x["codice"]))
-        # le voci si numerano come in questo messaggio, a cui va la risposta, con il numero che avevano nel messaggio
-        # di prima accanto: la risposta alla conferma si legge sui numeri della conferma, e una voce chiamata con il
-        # numero di prima prenderebbe il «sì» detto a un'altra
-        numeri = {c: n for n, c in enumerate(voci, 1)}
-        qui = {x["codice"]: k for k, x in enumerate(da_confermare, 1)}
-        def detta(c: str) -> str:
-            return (f"Per questa voce (la {numeri[c]} del messaggio di prima)" if len(da_confermare) == 1
-                    else f"Per la voce {qui[c]} (la {numeri[c]} del messaggio di prima)")
-        righe_c = ["Hai scritto «" + " ".join(testo.split()) + "».", ""]
-        if dubbi:
-            righe_c += ["Non so con certezza a quale voce va ogni parte della risposta: non registro niente prima "
-                        "che tu confermi.", ""]
-        def porta_proposta(c: str) -> bool:
-            # una proposta costruita dalla nota, o una del registro con il prima e il dopo: leggi applica la correzione
-            # al «sì» (esito correggi), e la conferma lo dice
-            r = reg.get(c[2:]) if c.startswith("p:") else None
-            return c in (m.get("proposte") or {}) or bool(r and r.get("prima") and r.get("dopo"))
-        righe_c += [f"{detta(x['codice'])} registro «sì»"
-                    + (": approvi la correzione proposta." if porta_proposta(x["codice"])
-                       else ": il .md è giusto, e non la lettera che porta il testo del PDF."
-                       if x["codice"] in (m.get("lettere") or []) else ": il .md è giusto.") for x in da_confermare]
-        righe_c += ["", "Rispondi «sì» per confermare, oppure dimmi che cosa non va"
-                    + (", voce per voce, con il numero di questo messaggio." if len(da_confermare) > 1 else ".")]
-        t_c = "\n".join(righe_c)
-        codici_c = [x["codice"] for x in da_confermare]
-        imp_c = hashlib.sha256("\n".join(codici_c + [t_c]).encode("utf-8")).hexdigest()[:12]
-        prop_c = {c: i for c, i in (m.get("proposte") or {}).items() if c in codici_c}
-        with open(messaggi_del(d), "a", encoding="utf-8") as h:
-            h.write(json.dumps({"impronta": imp_c, "quando": datetime.datetime.now().isoformat(timespec="seconds"),
-                                "voci": codici_c, "ritagli": [], "proposte": prop_c, "messaggio": t_c,
-                                "da": impronta},
-                               ensure_ascii=False) + "\n")
-        conferma = {"impronta": imp_c, "messaggio": t_c}
+    segna_la_risposta(d, impronta, testo, registrate, chi_risponde, simboli)
     ragione = None
     if senza_ragione:
         # un messaggio come gli altri: ha la sua impronta, a cui vanno le parole della persona, e le sue voci restano
@@ -3500,16 +3893,44 @@ def risposta_controllo(d: "Doc", impronta: str, testo: str) -> int:
                                 "voci": senza_ragione, "ritagli": [], "proposte": {}, "lettere": senza_ragione,
                                 "messaggio": t_r, "da": impronta}, ensure_ascii=False) + "\n")
         ragione = {"impronta": imp_r, "messaggio": t_r}
-    print(json.dumps({"registrate": registrate, "saltate": saltate, "alla_sessione": alla_sessione,
-                      "da_richiedere": da_richiedere,
-                      "conferma": conferma, "senza_ragione": senza_ragione, "ragione": ragione},
+    # un «sì» che cambia il testo entra subito: la correzione approvata sta nel .md prima della voce dopo, e chi corregge
+    # il paragrafo accanto la trova gia' li'. Se il giro non riesce la risposta resta scritta, ed entra a controllo finito
+    entrate = [c for c in registrate if c.startswith("r:") or c in (m.get("proposte") or {})
+               or c.startswith("p:") and c not in giuste and (reg.get(c[2:]) or {}).get("prima") and reg[c[2:]].get("dopo")]
+    avvisi = []
+    if entrate and chi_risponde:
+        import rilettura
+        paragrafi_prima = rilettura.paragrafi_di(d.md)
+        avvisi = riscrivi.porta_le_risposte(d, chi_risponde) + riscrivi.rifai_verifica_e_controllo(d)
+        rilettura.approvati(d.raw, d.suf, d.md, paragrafi_prima, chi_risponde)
+    da_correggere = {}
+    if alla_sessione and d.md.is_file():
+        try:
+            da_correggere = {"copia": riscrivi.apri(d)["copia"]}
+        except (ValueError, OSError) as e:
+            avvisi.append(str(e))
+    # di ogni voce da correggere il pezzo, la riga e il testo che il PDF porta li', nel .md di adesso: un «sì» della stessa risposta
+    # puo' averlo cambiato
+    campione = {x["id"]: x for x in leggi_csv(d.f("campione"))[1]} if d.f("campione").exists() else {}
+    for voce in alla_sessione:
+        parte, _, chiave = voce["codice"].partition(":")
+        if parte == "p" and chiave in reg:
+            voce.update(pezzo=pezzo_del_punto(d, reg[chiave]), riga=(riga_del_md(d, reg[chiave]) or (None,))[0],
+                        nel_pdf=reg[chiave].get("pdf") or "")
+            # un «sì» con altre parole approva la correzione che il messaggio mostrava: la sessione deve sapere che c'era
+            if voce["codice"] in (m.get("proposte") or {}) or reg[chiave].get("prima") and reg[chiave].get("dopo") and voce["codice"] not in giuste:
+                voce["proposta"] = proposta_del_punto(d, reg[chiave])
+        elif parte == "c" and chiave in campione:
+            voce.update(pezzo=campione[chiave].get("nel_md") or "", riga=riga_del_campione(d, campione[chiave]))
+    print(json.dumps({"registrate": registrate, "saltate": saltate, "alla_sessione": alla_sessione, **da_correggere,
+                      "da_richiedere": da_richiedere, "senza_ragione": senza_ragione, "ragione": ragione, "avvisi": avvisi},
                      ensure_ascii=False, indent=1))
     return 0
 
 
 def intorno_del_pezzo(riga: str, pezzo: str, largo: int = 40) -> dict | None:
     """Il testo della riga del .md prima e dopo il pezzo, fino a largo caratteri per lato e tagliato fra due parole, con
-    «…» dove la riga continua: la pagina del controllo ci mette in mezzo il testo che la persona scrive, e le mostra che
+    «…» dove la riga continua: l'anteprima ci mette in mezzo il testo che la persona scrive, e le mostra che
     cosa entrera'. None se il pezzo non sta una volta sola nella riga, dove leggi non scrive la correzione da solo."""
     if not pezzo or riga.count(pezzo) != 1:
         return None
@@ -3544,42 +3965,285 @@ def scatola_del_punto(d: "Doc", r: dict) -> tuple[float, float, float, float] | 
     return None
 
 
+# il file che la verifica scrive accanto ai ritagli con i caratteri di ogni punto: e' SEGNI_DEI_PUNTI di verifica.py, che
+# qui non si importa perche' vuole pypdfium2 e MinerU
+SEGNI_DEI_PUNTI = "_segni.json"
+
+
+def segni_scritti(d: "Doc") -> dict[str, dict]:
+    """Cio' che la verifica ha scritto del segno di ogni punto del registro, per il suo codice; vuoto se non c'e' o non si legge."""
+    try:
+        segni = json.loads((d.raw / f"verifica-ritagli{d.suf}" / SEGNI_DEI_PUNTI).read_text(encoding="utf-8"))
+        return {k: s for k, s in segni.items() if isinstance(s, dict)}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def segno_scritto(d: "Doc", r: dict) -> dict | None:
+    """Cio' che la verifica ha scritto del segno del punto, com'e'; None se non c'e' o non si legge."""
+    return segni_scritti(d).get(r.get("id"))
+
+
+def segni_che_si_confondono(d: "Doc", r: dict | None) -> list[str]:
+    """Di un punto fra due segni che nel ritaglio e nel disegno sono uguali, le righe che dicono quale sia: che cosa il PDF ha scritto, quanto misura il
+    segno, e come il documento lo scrive altrove. Le ha composte la verifica (sosia.py), che ha la pagina davanti."""
+    detto = (segno_scritto(d, r) or {}).get("simili") if r else None
+    return [detto, ""] if isinstance(detto, str) and detto else []
+
+
+def caratteri_del_punto(d: "Doc", r: dict) -> dict | None:
+    """I caratteri del PDF che la verifica ha trovato diversi nel punto, con il posto del confronto; None se la verifica
+    non li ha scritti, o sono di un'altra pagina senza che lei dica che stanno altrove, come un numero che manca nel .md."""
+    try:
+        s = segno_scritto(d, r)
+        s = dict(s, giallo=s.get("giallo") or [])
+        if ((str(s["pagina"]) == str(r.get("pagina")) or s.get("altrove") is True) and (s["caratteri"] or s["posto"] or s["giallo"])
+                and all(isinstance(n, int) and isinstance(c, str)
+                        for n, c in s["caratteri"] + s["giallo"] + [s["posto"] or [0, ""]])):
+            return s
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        pass
+    return None
+
+
+def cella_nel_md(d: "Doc", r: dict) -> tuple[int, str, int, int] | None:
+    """La riga del .md, il suo testo e l'inizio e la fine della cella di tabella di cui parla il punto; None se la nota non
+    parla di una cella, o se quella non si riconosce. La cella e' quella che ha le lettere e le cifre del punto: il registro la
+    scrive senza i «$» del .md. Quale sia lo dice la verifica, che ha scritto la riga e la colonna del .md; dove non le ha
+    scritte, o li' il .md e' cambiato, fra piu' uguali vale quella nella colonna della nota, se e' una sola: la riga della nota
+    conta le righe della tabella letta, e il .md puo' averne di meno, con due righe d'intestazione unite, o di piu'."""
+    m = re.search(r"cella riga \d+, colonna (\d+)", r.get("nota") or "")
+    cerca = _alnum(r.get("md") or "")
+    if r.get("tipo") != "tabella" or not m or not cerca:
+        return None
+    try:
+        righe = d.md.read_text(encoding="utf-8").split("\n")
+        n = int(r.get("riga") or 0) - 1
+    except (OSError, ValueError):
+        return None
+
+    def celle(k: int) -> list[tuple[int, int]]:
+        """L'inizio e la fine di ogni cella della riga k, che porta le lettere e le cifre del punto; (0, 0) per le altre."""
+        bordi = [x.start() for x in re.finditer(r"(?<!\\)\|", righe[k])]
+        dentro = [(a, b, righe[k][a + 1:b]) for a, b in zip(bordi, bordi[1:])]
+        return [(a + 1 + len(x) - len(x.lstrip()), b - len(x) + len(x.rstrip())) if _alnum(x) == cerca else (0, 0)
+                for a, b, x in dentro]
+    y, x = (segno_scritto(d, r) or {}).get("cella_md") or (0, None)
+    if x is not None and 0 < y <= len(righe) and x < len(celle(y - 1)) and celle(y - 1)[x] != (0, 0):
+        return (y, righe[y - 1], *celle(y - 1)[x])
+    uguali = []
+    k = max(n, 0)
+    while k < len(righe) and righe[k].lstrip().startswith("|"):
+        uguali += [((k + 1, righe[k], *posto), colonna == int(m.group(1))) for colonna, posto in enumerate(celle(k), 1)
+                   if posto != (0, 0)]
+        k += 1
+    scelte = [u for u, sua in uguali if sua] or [u for u, _ in uguali]
+    return scelte[0] if len(scelte) == 1 else None
+
+
+def formule_del_punto(d: "Doc", r: dict) -> list[str]:
+    """Le formule a parte di cui parla il punto, intere, come il .md le porta dalla riga del registro in giu': il registro le
+    scrive una dopo l'altra, e taglia a meta' una finestra lunga, che cosi' non si disegna. Vuoto se la finestra non
+    comincia con «$$», o se li' il .md non porta le stesse lettere."""
+    finestra = (r.get("md") or "").strip()
+    if not finestra.startswith("$$"):
+        return []
+    try:
+        testo = "\n".join(d.md.read_text(encoding="utf-8").split("\n")[max(0, int(r.get("riga") or 0) - 1):])
+    except (OSError, ValueError):
+        return []
+    out, k = [], 0
+    for _ in range((finestra.count("$$") + 1) // 2):
+        m = re.compile(r"\s*\$\$(.*?)\$\$", re.S).match(testo, k)
+        if not m:
+            break
+        out.append(" ".join(m.group(1).split()))
+        k = m.end()
+    return out if out and _alnum("".join(out)).startswith(_alnum(finestra)[:40]) else []
+
+
+def righe_della_tabella(d: "Doc", r: dict) -> list[tuple[int, str]]:
+    """Le righe della tabella del .md di cui parla il punto, con il loro numero e senza quella dei trattini: quelle che
+    cominciano per «|» dalla riga del registro in giu'."""
+    try:
+        righe = d.md.read_text(encoding="utf-8").split("\n")
+        n = int(r.get("riga") or 0) - 1
+    except (OSError, ValueError):
+        return []
+    out = []
+    while 0 <= n < len(righe) and righe[n].lstrip().startswith("|"):
+        if not re.fullmatch(r"[\s|:-]+", righe[n]):
+            out.append((n + 1, righe[n]))
+        n += 1
+    return out
+
+
+def tabella_da_disegnare(d: "Doc", r: dict) -> tuple[int | None, list[str]]:
+    """L'estratto del .md di un punto su una tabella che non parla di una cella: la riga di cui parla la nota, quella che la
+    verifica ha scritto o la sola che ne porta le lettere e le cifre, perche' il registro la scrive senza gli spazi; per un
+    punto sulla tabella intera - il conto dei caratteri, le colonne di una tabella ricostruita - e per una cella che nel .md non
+    si sa quale sia, o per righe che la verifica non ha potuto confrontare, la tabella intera, perche' un conto o un inizio non
+    dicono niente a chi la confronta con la pagina, e una riga scelta a caso dice il falso. (riga del .md, righe da disegnare); vuoto per ogni altro punto."""
+    nota = r.get("nota") or ""
+    if r.get("tipo") not in ("tabella", "tabella ricostruita") or cella_nel_md(d, r):
+        return None, []
+    righe = righe_della_tabella(d, r)
+    if nota.startswith("riga ") and "cella riga" not in nota:
+        sua = ((segno_scritto(d, r) or {}).get("cella_md") or [0])[0]
+        cerca = _alnum(r.get("md") or "")
+        uguali = [x for x in righe if cerca and _alnum(x[1]) == cerca]
+        una = [x for x in uguali if x[0] == sua] or uguali
+        righe = una if len(una) == 1 else righe
+    return (righe[0][0] if righe else None), [y for _, x in righe for y in da_disegnare(tratto_leggibile(
+        x, x, "", largo=len(x), anche_senza_formule=True, segno=(0, 0)))]
+
+
+def carattere_nel_md(d: "Doc", segno: dict | None) -> tuple[int, str, int] | None:
+    """La riga del .md che porta il carattere illeggibile del punto, il suo testo e la colonna del carattere, come la verifica
+    li ha scritti; None se li' il .md non lo porta piu'."""
+    try:
+        n, k = segno["nel_md"]
+        riga = d.md.read_text(encoding="utf-8").split("\n")[n - 1]
+        return (n, riga, k) if n >= 1 and k >= 0 and riga[k] == "\ufffd" else None
+    except (TypeError, KeyError, ValueError, IndexError, OSError):
+        return None
+
+
 NON_PRESENTE = "(non presente)"
+
+
+def manca_un_testo(r: dict) -> bool:
+    """Se il punto dice di un testo della pagina che nessun paragrafo del .md porta."""
+    return NON_PRESENTE in (r.get("md") or "") and r.get("tipo") not in SULLE_FIGURE
+
+
+def testo_nel_pdf(r: dict) -> str:
+    """Il testo del PDF di un punto, come la persona lo legge: senza i segni con cui la verifica marca gli spazi."""
+    return re.sub(r"[□\s]+", " ", r.get("pdf") or "").strip()
+
+
+def testo_che_manca(d: "Doc", r: dict) -> str:
+    """Il testo del PDF che il .md non porta. Il registro ne ha i primi 200 caratteri: se la verifica ne ha segnati di piu',
+    il messaggio dice che continua."""
+    testo, s = testo_nel_pdf(r), caratteri_del_punto(d, r)
+    scritti = sum(1 for x in r.get("pdf") or "" if x != "□" and not x.isspace())
+    # (il trattino a capo, U+0002, e gli altri segni che non si stampano nel registro sono spazi, e non si contano)
+    segnati = sum(1 for _, x in s["giallo"] if x.isprintable() and not x.isspace()) if s else 0
+    return testo + ("…" if segnati > scritti else "")
 
 
 def mezza_pagina(d: "Doc", doc, r: dict) -> tuple[str | None, Path]:
     """Il ritaglio di un punto il cui testo il .md non porta: la meta' della pagina dove sta il punto, larga quanto la
     pagina. Un testo che manca e' spesso una testata, un piede o un numero di pagina, e lo si riconosce solo dal posto:
-    un ritaglio stretto non lo mostra. La meta' e' quella della scatola del punto; senza scatola, la pagina intera.
-    Restituisce «sopra», «sotto» o «pagina», e il file scritto."""
+    un ritaglio stretto non lo mostra. La meta' e' quella della scatola del punto; senza scatola, la pagina intera. Il
+    testo e' in giallo, dove la verifica ne ha scritto i caratteri e la pagina li porta ancora.
+    Restituisce «sopra», «sotto» o «pagina», con « segnata» se il giallo c'e', e il file scritto."""
     import revisione as RV
     out = d.raw / f"verifica-ritagli{d.suf}" / f"{r['id']}-segno.png"
     out.parent.mkdir(parents=True, exist_ok=True)
     img = doc[int(r["pagina"]) - 1].render(scale=RV.SCALA_RITAGLIO).to_pil().convert("RGB")
     W, H = img.size
+    segnata = ""
+    s = caratteri_del_punto(d, r)
+    if s and s["giallo"]:
+        from verifica import Pagina
+        pg = Pagina(doc, int(r["pagina"]) - 1)
+        if all(0 <= n < len(pg.originale) and pg.originale[n] == c for n, c in s["giallo"]):
+            segna(img, scatole_per_riga(pg, [n for n, _ in s["giallo"]], W, H), [], RV.SCALA_RITAGLIO)
+            segnata = " segnata"
     scatola = scatola_del_punto(d, r)
     if scatola is None:
         img.save(out)
-        return "pagina", out
+        return "pagina" + segnata, out
     sopra = (scatola[1] + scatola[3]) / 2 < 0.5
     img.crop((0, 0, W, H // 2) if sopra else (0, H // 2, W, H)).save(out)
-    return ("sopra" if sopra else "sotto"), out
+    return ("sopra" if sopra else "sotto") + segnata, out
+
+
+def cornice_del_disegno(d: "Doc", doc, r: dict) -> tuple[str | None, Path]:
+    """Il ritaglio di un punto su una figura: la pagina in tutta la sua larghezza, con un poco di cio' che sta sopra e sotto il
+    disegno, che e' in una cornice rossa. Da solo, un disegno non dice dove si e'. None se la verifica non ha scritto dove sta."""
+    import revisione as RV
+    from PIL import ImageDraw
+    out, scatola = d.raw / f"verifica-ritagli{d.suf}" / f"{r['id']}-segno.png", scatola_del_punto(d, r)
+    if scatola is None:
+        return None, out
+    out.parent.mkdir(parents=True, exist_ok=True)
+    img = doc[int(r["pagina"]) - 1].render(scale=RV.SCALA_RITAGLIO).to_pil().convert("RGB")
+    (W, H), (x0, y0, x1, y1), largo = img.size, scatola, 2 * RV.SCALA_RITAGLIO
+    ImageDraw.Draw(img).rectangle([max(0, x0 * W - largo), max(0, y0 * H - largo), min(W - 1, x1 * W + largo), min(H - 1, y1 * H + largo)], outline=ROSSO, width=int(largo))
+    img.crop((0, int(max(0, y0 - 0.15) * H), W, int(min(1, y1 + 0.15) * H))).save(out)
+    return "cornice", out
+
+
+def la_proposta_cambia_quelli(r: dict, segno: dict, pg=None) -> bool:
+    """Se la correzione proposta aggiunge proprio i caratteri che la verifica ha trovato diversi, o, dove al PDF manca un
+    segno, se ne toglie uno: allora il segno di quelli e' il segno della correzione. Una correzione che cambia altro - i giudici
+    ne compongono - ha il suo posto, e si cerca. Fra due segni uguali, due virgole della stessa riga, lo dicono le lettere che la
+    pagina pg porta prima e dopo quello segnato: devono essere quelle che la correzione ha attorno a cio' che aggiunge."""
+    if r.get("tipo") == "carattere illeggibile":
+        return True   # il codice del PDF non e' il carattere che la correzione scrive, ma il posto e' quello
+    prima, dopo = (collections.Counter(x for x in r.get(k) or "" if not x.isspace()) for k in ("prima", "dopo"))
+    suoi = collections.Counter(x for _, x in segno["caratteri"] if not x.isspace())
+    if not suoi:
+        return bool(prima - dopo) and not dopo - prima
+    if dopo - prima != suoi:
+        return False
+    if pg is None:
+        return True
+    a, b = r.get("prima") or "", r.get("dopo") or ""
+    messi = [j for op, _, _, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes()
+             if op in ("insert", "replace") for j in range(j1, j2) if not b[j].isspace()]
+    n = segno["caratteri"][0][0]
+    if not messi or n >= len(pg.ch):
+        return False
+    sinistra, destra = _alnum("".join(pg.ch[max(0, n - 12):n])), _alnum("".join(pg.ch[n + 1:n + 13]))
+    di_qua, di_la = _alnum(b[:messi[0]])[-4:], _alnum(b[messi[0] + 1:])[:4]
+    return sinistra.endswith(di_qua) and destra.startswith(di_la)
+
+
+# i tipi di punto che verifica.py apre dove il PDF non ha testo scritto
+SENZA_TESTO_NEL_PDF = ("letto solo dall'immagine", "formula senza testo nel PDF")
 
 
 def segno_del_punto(d: "Doc", doc, cache: dict, r: dict) -> tuple[str | None, Path]:
     """Il ritaglio di un punto aperto, <id>-segno.png, con i segni in tre livelli: «punto», il giallo sul pezzo che la
     domanda mostra e la riga rossa sotto i soli caratteri che la nota dichiara; «pezzo», quando li' il programma non
     li ritrova, la riga rossa sotto tutto cio' che il pezzo del PDF ha di diverso dal .md; «zona», il solo giallo,
-    quando nessuna riga rossa si puo' mettere, e «posti» quando il pezzo sta in piu' posti della zona che ne' la
-    scatola del punto ne' il .md distinguono, e il segno non ne sceglie uno. None quando la zona del punto non si
-    ritrova nella pagina, e il file non si scrive. Con una proposta il livello e' uno solo: la riga rossa sotto cio'
+    quando nessuna riga rossa si puo' mettere, «posto», il solo giallo dove il PDF non ha il segno che il .md porta, e
+    «posti» quando il pezzo sta in piu' posti della zona che ne' la
+    scatola del punto ne' il .md distinguono, e il segno non ne sceglie uno. Dove il pezzo non si ritrova, o nel PDF
+    non ha testo, la zona che la verifica ha scritto: «zona intera» (senza testo nel PDF) o «zona del punto», in giallo se e'
+    bassa, e «zona senza giallo» se e' alta; «numero vicino», in giallo, dove il numero che manca non sta nemmeno nel PDF; «di traverso» per una scritta sul margine, girata; «in dubbio» dove il carattere in piu' del
+    PDF sta fra due uguali; «riga», la riga di una tabella, «cella», la riga con il rosso sotto la cella che non torna, e «testo che manca», un testo che il .md non porta, tutti in giallo. None senza quella zona, e il file
+    non si scrive. Con una proposta il livello e' uno solo: la riga rossa sotto cio'
     che la proposta cambia. Il pezzo si cerca nella scatola del punto, quando la verifica l'ha scritta."""
     import revisione as RV
+    if r.get("tipo") in SULLE_FIGURE:
+        return cornice_del_disegno(d, doc, r)
     nel_pdf, nel_md = differenza(r)
     con_proposta = bool(r.get("prima") and r.get("dopo"))
     out = d.raw / f"verifica-ritagli{d.suf}" / f"{r['id']}-segno.png"
     out.parent.mkdir(parents=True, exist_ok=True)
     scatola = scatola_del_punto(d, r)
+    # la verifica sa quali caratteri non tornano: il segno va li', e si cerca per somiglianza solo quando non li ha scritti
+    # - un registro di prima - o la pagina non e' piu' quella
+    esatti = caratteri_del_punto(d, r)
+    if esatti and esatti.get("altrove"):
+        scatola = None   # la scatola del punto e' della sua pagina, e il segno sta in un'altra
+    # (una correzione che porta la sua origine l'ha scritta la verifica per quel punto: il posto e' il suo, anche se cambia
+    # altro nella finestra)
+    if esatti and con_proposta and not (r.get("origine") or "").strip() and not la_proposta_cambia_quelli(r, esatti, RV.pagina_del_segno(doc, cache, esatti)):
+        esatti = None
+    come = RV.ritaglia_sui_caratteri(doc, cache, esatti, out, scatola=scatola) if esatti else None
+    if come:
+        if esatti.get("vicino"):
+            return f"numero vicino, {esatti['vicino']}", out
+        return {"sul punto": "punto", "sul posto": "posto", "sulla cella": "cella",
+                "sulla riga": "riga" if r.get("tipo") == "tabella" else "testo che manca"}.get(come, come), out
+    if scatola and r.get("tipo") in SENZA_TESTO_NEL_PDF:
+        # il testo del PDF non porta questi caratteri: cercato, si troverebbe altrove
+        return RV.ritaglia_la_zona(doc, r, out, scatola), out
     stretto = r if con_proposta else dict(r, prima=nel_md, dopo=per_il_segno(nel_pdf, nel_md, r.get("nota") or ""))
     livelli = [("punto", stretto)] + ([] if con_proposta else [("pezzo", dict(r, prima=nel_md, dopo=nel_pdf))])
     segnato = None
@@ -3589,12 +4253,14 @@ def segno_del_punto(d: "Doc", doc, cache: dict, r: dict) -> tuple[str | None, Pa
             return livello, out
         if come:
             segnato = "posti" if come == "piu' posti" or segnato == "posti" else "zona"
+    if segnato is None and scatola:
+        come = RV.ritaglia_la_zona(doc, r, out, scatola)
+        return "zona del punto" if come == "zona intera" else come, out
     return segnato, out
 
 
-def ritaglio_dei_giudici(d: "Doc", doc, cache: dict, c: dict, reg: dict, out: Path) -> tuple[bool, str, str] | None:
-    """Il ritaglio di una chiusura dei giudici del campione, scritto in out: se si e' scritto, la frase che dice come
-    e' segnato, e il testo da mostrare. Lo fa taratura.ritaglio_della_chiusura, come per la pagina della taratura, che
+def ritaglio_dei_giudici(d: "Doc", doc, cache: dict, c: dict, reg: dict, out: Path) -> tuple[bool, str] | None:
+    """Il ritaglio di una chiusura dei giudici del campione, scritto in out: se si e' scritto, e il testo da mostrare. Lo fa taratura.ritaglio_della_chiusura, come per la pagina della taratura, che
     mostra la stessa cosa: il giallo solo sul posto esatto, scelto dalla scatola del punto e poi dai segni fra le
     lettere quando il testo sta in piu' posti, e ritrovato con la tabella dei simboli del documento dove lo strato
     scrive una lettera per un'altra; il ritaglio largo almeno quanto la colonna, con due righe sopra e due sotto il giallo, perche' di un
@@ -3616,16 +4282,24 @@ def ritaglio_dei_giudici(d: "Doc", doc, cache: dict, c: dict, reg: dict, out: Pa
     blocchi, inizi = T.blocchi_del_md(d.md)
     v = T.voce_della_chiusura(r, blocchi, inizi, scatole, testo=c.get("nel_md") or None)
     with tempfile.TemporaryDirectory() as appoggio:
-        scritto, frase = T.ritaglio_della_chiusura(doc, cache, v, out, Path(appoggio),
-                                                   T.zone_del_documento(d.dir, d.nome or "", {}), margine=3.3,
-                                                   simboli=T.simboli_del_documento(d.dir, d.nome or "", {}))
-    return scritto, frase, v["mostra"]
+        scritto, _ = T.ritaglio_della_chiusura(doc, cache, v, out, Path(appoggio),
+                                               T.zone_del_documento(d.dir, d.nome or "", {}), margine=3.3,
+                                               simboli=T.simboli_del_documento(d.dir, d.nome or "", {}))
+    return scritto, v["mostra"]
 
 
-def frase_del_segno(segnato: str | None, r: dict, ritaglio: str | None) -> str:
-    """Che cosa il ritaglio di un punto mostra e dove guardare, per il livello del segno; senza un livello, che cosa
-    la voce mostra davvero: il ritaglio del file del controllo, scritto da prepara, o nessun ritaglio. Quando la riga
-    rossa non c'e', la frase nomina la parola da guardare."""
+def frase_del_numero(segno: dict | None) -> str:
+    """Quale numero il ritaglio segna, in un punto sui numeri che il .md non porta: uno di quelli, o, se il PDF non ne porta
+    nessuno, il piu' vicino della serie, perche' chi guarda non lo prenda per quello che manca."""
+    if segno and segno.get("vicino"):
+        return (f"Il numero che manca il programma non lo trova nemmeno nel testo del PDF: nel ritaglio il giallo segna il "
+                f"numero {segno['vicino']}, il più vicino della serie.")
+    return f"Nel ritaglio la riga rossa sta sotto il numero {segno['numero']} del PDF." if segno and segno.get("numero") else ""
+
+
+def frase_del_segno(segnato: str, r: dict) -> str:
+    """Che cosa il ritaglio di un punto mostra e dove guardare, per il livello del segno (segno_del_punto): sta nel file del
+    controllo, sotto il ritaglio. Quando la riga rossa non c'e', la frase nomina la parola da guardare."""
     nel_pdf, nel_md = differenza(r)
     if r.get("prima") and r.get("dopo"):
         mia, altra = parole_che_cambiano(r["prima"], r["dopo"])
@@ -3633,47 +4307,101 @@ def frase_del_segno(segnato: str | None, r: dict, ritaglio: str | None) -> str:
     else:
         mia, altra = parole_che_cambiano(nel_md, nel_pdf)
         parola = f"«{mia or nel_md}»" + (f" (nel PDF «{altra}»)" if altra else "")
-    if segnato == "sopra":
-        return "Il ritaglio è la metà di sopra della pagina: guarda se il testo è una testata, che nel .md non va."
-    if segnato == "sotto":
-        return "Il ritaglio è la metà di sotto della pagina: guarda se il testo è un piè di pagina, che nel .md non va."
-    if segnato == "pagina":
-        return "Il ritaglio è la pagina intera: guarda dove sta il testo, se in testa o in fondo alla pagina."
+    if segnato == "in dubbio":
+        return ("Nel ritaglio il giallo segna il tratto da leggere; la riga rossa non c'è, perché il carattere in più del PDF vi "
+                "compare più volte e il programma non sa quale sia: contali.")
+    if segnato.startswith("numero vicino"):
+        return frase_del_numero({"vicino": segnato.partition(", ")[2]})
+    if segnato == "cornice":
+        return "Nel ritaglio il disegno sta nella cornice rossa."
+    if segnato == "testo che manca":
+        return "Nel ritaglio il giallo segna il testo che il .md non porta: guarda se è una testata o un piè di pagina."
+    if segnato == "cella":
+        return ("Nel ritaglio il giallo segna la riga della tabella, e la riga rossa sta sotto ciò che non torna: la cella, o il "
+                "solo carattere.")
+    if segnato == "riga":
+        return "Nel ritaglio il giallo segna la riga della tabella che non torna."
+    if segnato == "di traverso":
+        return "Nel ritaglio, girato perché si legga, il giallo segna le parole che portano il punto, scritte di traverso."
+    if segnato == "zona intera":
+        return "Nel ritaglio il giallo segna la zona del punto: lì il PDF non ha testo scritto da confrontare."
+    if segnato == "zona del punto":
+        return ("Nel ritaglio il giallo segna la zona del punto; la riga rossa non c'è, perché il programma non ha ritrovato "
+                "il punto dentro la zona.")
+    if segnato == "zona senza giallo":
+        return "Il ritaglio è la zona intera del punto, senza il giallo."
     if segnato == "punto":
         return "Nel ritaglio il giallo segna il tratto da leggere, e la riga rossa sta sotto il punto."
     if segnato == "pezzo":
         return ("Nel ritaglio il giallo segna il tratto da leggere, e la riga rossa sta sotto il pezzo che contiene il "
                 "punto.")
-    if segnato == "zona":
-        return (f"Nel ritaglio il giallo segna il tratto da leggere; la riga rossa non c'è, perché il programma non ha "
-                f"potuto segnare il punto: guarda {parola}.")
+    if segnato == "posto":
+        return ("Nel ritaglio il giallo segna il posto da leggere; la riga rossa non c'è, perché lì il PDF non ha il segno "
+                "che il .md porta.")
     if segnato == "posti":
         return (f"Nel ritaglio il giallo segna il tratto da leggere; la riga rossa non c'è, perché {parola} compare "
                 f"più volte nel tratto e il programma non sa quale sia il punto: guarda quella della riga del .md.")
-    if ritaglio and Path(ritaglio).is_file():
-        return (f"Il programma non ha potuto segnare il punto: il ritaglio è quello del file del controllo, scritto da "
-                f"prepara. Cerca {parola} nella zona mostrata.")
-    return (f"Il programma non ha potuto segnare il punto, e il ritaglio non c'è: cerca {parola} a pagina "
-            f"{r.get('pagina') or '?'} del PDF.")
+    return (f"Nel ritaglio il giallo segna il tratto da leggere; la riga rossa non c'è, perché il programma non ha "
+            f"potuto segnare il punto: guarda {parola}.")
 
 
-def voci_da_chiedere(d: "Doc") -> list[dict]:
+def ritaglio_del_campione(d: "Doc", doc, cache: dict, c: dict, reg: dict) -> tuple[str, str | None]:
+    """Il ritaglio di una voce del campione, e di una chiusura dei giudici il testo da mostrare (ritaglio_dei_giudici). E' la zona della pagina che porta la frase, cercata sulle sue lettere, come la zona di un punto, con la frase
+    in giallo e senza la riga rossa. Se la frase non si ritrova su una pagina sola - una frase di un paragrafo che va da
+    una pagina all'altra - il ritaglio e' quello della verifica, campione-ritagli/<id>.png, come nel file scritto da
+    prepara: di un paragrafo a cavallo ha i due pezzi, con la frase in giallo dove si ritrova. Solo se quello manca, la
+    pagina intera."""
+    import revisione as RV
+    della_verifica = d.raw / f"campione-ritagli{d.suf}" / f"{c['id']}.png"
+    out = d.raw / f"campione-ritagli{d.suf}" / f"{c['id']}-zona.png"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    # una chiusura dei giudici e' un pezzo di poche parole: cercato da solo nella pagina cade su un'altra occorrenza. Il
+    # suo ritaglio e' quello che la taratura fa per la stessa cosa
+    if c.get("tipo") == TIPO_GIUDICI:
+        dei_giudici = ritaglio_dei_giudici(d, doc, cache, c, reg, out)
+        if dei_giudici and dei_giudici[0]:
+            return str(out), dei_giudici[1]
+    # una formula non si cerca: di lei restano poche lettere e cifre, le stesse di una formula vicina sulle stesse
+    # grandezze, e la zona cadrebbe sull'altra. Il suo ritaglio e' quello della verifica, la zona su cui la formula e' stata
+    # confrontata, come nel file scritto da prepara. La frase si cerca nella sua pagina, poi in quella dopo e in quella
+    # prima: una frase che va a capo da una pagina all'altra il campione la segna sulla pagina dove comincia
+    p0 = int(c["pagina"])
+    for p in () if c.get("tipo") == "formula" else (p0, p0 + 1, p0 - 1):
+        if 1 <= p <= len(doc) and RV.ritaglia(doc, cache, {"pagina": str(p), "pdf": "", "prima": "", "md": frase_visibile(c),
+                                                            "dopo": ""}, out):
+            return str(out), None
+    if della_verifica.is_file():
+        return str(della_verifica), None
+    doc[p0 - 1].render(scale=RV.SCALA_RITAGLIO).to_pil().convert("RGB").save(out)
+    return str(out), None
+
+
+def voci_da_chiedere(d: "Doc", ritagli_di: set[str] | None = None) -> list[dict]:
     """Le voci del file del controllo che non hanno ancora una risposta, nell'ordine del file, con cio' che serve a
-    chiederle: il codice, la parte, il ritaglio da mostrare prima della finestra, e la finestra gia' composta."""
+    chiederle: il codice, il ritaglio da mandare prima del messaggio, e cio' che il messaggio mostra della voce. Con
+    ritagli_di si disegnano i ritagli delle sole voci con quei codici: le altre portano quello del file del controllo."""
     _, testo = leggi_testo(d.file)
     # un file del controllo scritto prima puo' portare in A un punto che ora ha una correzione dei giudici: quel punto
-    # si chiede nella parte D della pagina, e qui non si chiede
+    # si chiede nella parte D del controllo, e qui non si chiede
     in_d = {f"p:{i}" for i in punti_della_revisione(d)}
+    if riletto_dall_assistente(d):
+        import rilettura
+        in_d |= rilettura.punti_delle_proposte(d)
     blocchi = [b for b in blocchi_del_file(testo) if codice_del_blocco(b) not in in_d]
     reg = {r["id"]: r for r in registro_del(d.f("registro")).righe}
     # dopo un «no» senza simbolo la domanda e' senza proposta, come nel file del controllo
     sim = {chiave_simbolo(r): riga_senza_proposta(r) if simbolo_del_capitolo(r, d.nome or "-") == "" else r
            for r in (leggi_csv(d.simboli)[1] if d.simboli.exists() else [])}
     cam = {r["id"]: r for r in (leggi_csv(d.f("campione"))[1] if d.f("campione").exists() else [])}
+    # che cosa ha detto dei punti l'assistente che ha riletto il testo sulla pagina (rilettura.py)
+    giudizi = {}
+    if riletto_dall_assistente(d):
+        import rilettura
+        giudizi = rilettura.dei_punti(d)
     doc, cache, voci = None, {}, []
     totale = sum(1 for b in blocchi if re.search(r"\[[psc]:[^\]]+\]", b.split("\n", 1)[0]))
     # un ritaglio che non si rifa' si dice, con la voce e l'errore, sull'uscita degli errori: l'uscita normale di
-    # domande e' il JSON delle voci. Le librerie che mancano si dicono una volta sola
+    # messaggio e' il suo JSON. Le librerie che mancano si dicono una volta sola
     senza_librerie = []
 
     def avvisa(voce: str, e: Exception):
@@ -3686,9 +4414,13 @@ def voci_da_chiedere(d: "Doc") -> list[dict]:
         print(f"AVVISO - {voce}: il ritaglio con i segni non si e' fatto ({type(e).__name__}: {e}); la voce mostra il "
               f"ritaglio del file del controllo, se c'e'", file=sys.stderr, flush=True)
 
+    if ritagli_di != set() and not d.pdf.is_file():
+        print(f"AVVISO - non c'e' il PDF {d.pdf}: i ritagli non si rifanno con i segni, e ogni voce mostra il ritaglio del file "
+              f"del controllo, se c'e'", file=sys.stderr, flush=True)
     # i ritagli dei caratteri del PDF si rifanno tutti insieme, con una sola lettura delle pagine
     in_attesa = [m.group(1) for b in blocchi for m in [re.search(r"\[s:([^\]]+)\]", b.split("\n", 1)[0])]
-                 if m and m.group(1) in sim and not risposta_del_blocco(b)]
+                 if m and m.group(1) in sim and not risposta_del_blocco(b)
+                 and (ritagli_di is None or f"s:{m.group(1)}" in ritagli_di)]
     rifatti: dict[str, tuple[int, str]] = {}
     if in_attesa and d.pdf.exists():
         try:
@@ -3701,312 +4433,162 @@ def voci_da_chiedere(d: "Doc") -> list[dict]:
         if not m or risposta_del_blocco(blocco):
             continue
         parte, chiave = m.group(1), m.group(2)
+        si_disegna = ritagli_di is None or f"{parte}:{chiave}" in ritagli_di
         nome = testa.split(" — ")[0].strip()
         immagini = re.findall(r"!\[[^\]]*\]\(([^)]+)\)", blocco)
-        ritaglio = str(LAVORO / immagini[0]) if immagini else None
+        ritaglio = str(d.dir.parent / immagini[0]) if immagini else None
         posto = f"{nome}, {len(voci) + 1} delle {totale} voci"
-        chiedi = "Scrivi il testo che vedi sulla pagina."
-        # cio' che la pagina del controllo mostra della voce: il testo del .md, la proposta se c'e', la domanda corta
-        # e il posto; la pagina dice «È corretto» alla stessa domanda della finestra
+        # cio' che il messaggio del controllo mostra della voce: il testo del .md, la proposta se c'e', e il posto
         trovato = re.search(r"!\[pagina (\d+)\]", blocco)
-        pag, riga_md, mostra, proposta, breve, nota_posto = (trovato.group(1) if trovato else ""), None, "", None, "", ""
-        intorno, in_formula, dove, simbolo, d0 = None, False, "", "", ""
+        pag, riga_md, mostra, proposta, nota_posto = (trovato.group(1) if trovato else ""), None, "", None, ""
+        in_formula, simbolo, porta = False, "", ""
         gia_detto: list[str] = []
         # la voce come la chat la disegna: il tratto del .md e, se c'e', quello con la proposta (da_disegnare)
         chat_md: list[str] = []
         chat_proposta: list[str] = []
-        latex = latex_proposta = md_parole = proposta_parole = intorno_parole = attorno = None
+        latex = latex_proposta = None
         if parte == "p" and chiave in reg:
             r = reg[chiave]
-            nel_pdf, nel_md = differenza(r)
             con_proposta = bool(r.get("prima") and r.get("dopo"))
             pag, riga_md = r.get("pagina") or pag, (riga_del_md(d, r) or (None,))[0]
-            mostra, proposta = (r["prima"], r["dopo"]) if con_proposta else (nel_md, None)
-            # la riga come la legge leggi, e il pezzo che rispondi mette nella correzione: l'anteprima della pagina
-            riga_intera = (riga_del_md(d, r) or (0, ""))[1] or r.get("md") or ""
-            intorno = intorno_del_pezzo(riga_intera, mostra)
-            # dove sta il pezzo dice in che forma leggi scrive gli apici e i pedici a parole: l'anteprima la rifa'
-            in_formula = pezzo_in_formula(riga_intera, mostra, r.get("tipo") or "")
+            suoi = caratteri_del_punto(d, r)
+            if suoi and suoi.get("altrove"):
+                pag = str(suoi["pagina"])   # la pagina che il ritaglio mostra
+            mostra, proposta = (r["prima"], r["dopo"]) if con_proposta else (differenza(r)[1], None)
+            in_formula = pezzo_in_formula((riga_del_md(d, r) or (0, ""))[1] or r.get("md") or "", mostra, tipo_della_riga(r))
             pezzo_chat = pezzo_del_punto(d, r)
-            chat_md = da_disegnare(tratto_leggibile(riga_del_pezzo(d, r, pezzo_chat), pezzo_chat, r.get("tipo") or "",
+            chat_md = da_disegnare(tratto_leggibile(riga_del_pezzo(d, r, pezzo_chat), pezzo_chat, tipo_della_riga(r),
                                                     anche_senza_formule=True))
+            suo = carattere_nel_md(d, segno_scritto(d, r)) if not con_proposta else None
+            if suo or cella_nel_md(d, r) and not con_proposta:
+                # il messaggio mostra il pezzo che la risposta sostituisce
+                mostra = pezzo_chat
+                in_formula = pezzo_in_formula(riga_del_pezzo(d, r, pezzo_chat), mostra, tipo_della_riga(r))
+            if suo:
+                # la verifica sa quale carattere del .md e': il tratto segna quello, e non un altro uguale della stessa riga
+                riga_md, riga_c, k = suo
+                chat_md = da_disegnare(tratto_leggibile(riga_c, riga_c, r.get("tipo") or "", anche_senza_formule=True,
+                                                        segno=(k, k + 1))) or chat_md
+            cella = cella_nel_md(d, r) if not con_proposta else None
+            if cella:
+                riga_md, riga_c, k0, k1 = cella
+                chat_md = da_disegnare(tratto_leggibile(riga_c, riga_c, r.get("tipo") or "", anche_senza_formule=True,
+                                                        segno=(k0, k1))) or chat_md
+            della_tabella = tabella_da_disegnare(d, r) if not con_proposta else (None, [])
+            if della_tabella[1]:
+                riga_md, chat_md = della_tabella
+            if not chat_md and not con_proposta:
+                chat_md = formule_del_punto(d, r)
             riga_p = riga_del_pezzo(d, r, r["prima"]) if con_proposta else ""
             if con_proposta and riga_p.count(r["prima"]) == 1:
                 # con una proposta, il .md e la proposta segnano le sole cose che cambiano
                 k = riga_p.index(r["prima"])
                 (p0, p1), (q0, q1) = cio_che_cambia(r["prima"], r["dopo"])
-                chat_md = da_disegnare(tratto_leggibile(riga_p, r["prima"], r.get("tipo") or "",
+                chat_md = da_disegnare(tratto_leggibile(riga_p, r["prima"], tipo_della_riga(r),
                                                         anche_senza_formule=True, segno=(k + p0, k + p1)))
                 chat_proposta = da_disegnare(tratto_leggibile(riga_p.replace(r["prima"], r["dopo"], 1), r["dopo"],
-                                                              r.get("tipo") or "", anche_senza_formule=True,
+                                                              tipo_della_riga(r), anche_senza_formule=True,
                                                               segno=(k + q0, k + q1)))
-            # la formula che la pagina disegna sopra il testo: il pezzo del .md, e il dopo della proposta; in una voce
+            # la formula che il controllo disegna sopra il testo: il pezzo del .md, e il dopo della proposta; in una voce
             # di formula senza proposta il pezzo mostrato e' ridotto ai caratteri che si vedono, e si disegna la
             # formula intera che la verifica ha scritto nel registro
             if in_formula:
                 senza = (r.get("md") or "") if r.get("tipo") == "formula" else mostra
                 latex = latex_da_disegnare(r["prima"] if con_proposta else senza)
                 latex_proposta = latex_da_disegnare(r["dopo"]) if con_proposta else None
-                # sotto il disegno il testo a parole, e per l'anteprima il tratto della riga a parole attorno al pezzo
-                # e il LaTeX attorno al pezzo nella sua formula; md, proposta e intorno restano nella forma del .md,
-                # con cui le risposte compongono la correzione. In una voce di formula senza proposta il pezzo
-                # mostrato e' gia' ridotto ai caratteri che si vedono, e resta com'e'
-                if latex and (con_proposta or r.get("tipo") != "formula"):
-                    md_parole = a_parole(mostra)
-                    proposta_parole = a_parole(proposta) if con_proposta else None
-                    if md_parole is not None:
-                        intorno_parole = intorno_del_pezzo(a_parole(riga_intera) or "", md_parole)
-                    attorno = formula_attorno(riga_intera, mostra, r.get("tipo") or "")
-            breve = "La correzione proposta è giusta?" if con_proposta else "Il .md è corretto?"
-            chiedi = f"Scrivi il testo che vedi al posto di «{r['prima'] if con_proposta else nel_md}»."
             # le descrizioni che la persona ha gia' dato a questo punto: la voce le mostra, la piu' recente prima
             gia_detto = [f"Già detto: {x}." if not x.endswith((".", "!", "?")) else f"Già detto: {x}"
                          for x in persona.descrizioni_del_commento(r.get("commento") or "")]
-            # i segni nel ritaglio, in tre livelli (segno_del_punto); la frase dice quale, o che cosa si mostra al suo
-            # posto
-            segnato = None
-            if r.get("pagina") and d.pdf.exists():
+            # i segni nel ritaglio, in tre livelli (segno_del_punto)
+            if si_disegna and r.get("pagina") and d.pdf.exists():
                 try:
                     import pypdfium2 as pdfium
                     doc = doc or pdfium.PdfDocument(str(d.pdf))
-                    if NON_PRESENTE in (r.get("md") or "") and not con_proposta:
+                    if manca_un_testo(r) and not con_proposta:
                         segnato, out = mezza_pagina(d, doc, r)
                     else:
                         segnato, out = segno_del_punto(d, doc, cache, r)
                     if segnato:
                         ritaglio = str(out)
-                except Exception as e:  # noqa: BLE001 - si dice con l'avviso, e la frase dice il ritaglio mostrato
+                except Exception as e:  # noqa: BLE001 - si dice con l'avviso, e la voce mostra il ritaglio del file
                     avvisa(nome, e)
-            dove = frase_del_segno(segnato, r, ritaglio)
             solo = re.findall(r"solo nel (PDF|\.md): '([^']*)'", r.get("nota") or "")
             simbolo = (" Il punto: " + ", ".join(f"nel {chi_} «{c}»" for chi_, c in solo if c.strip()) + ".") if solo else ""
-            if con_proposta:
-                domanda = (f"Nel .md: «{r['prima']}». Correzione proposta: «{r['dopo']}».{simbolo} {dove} "
-                           f"La correzione è giusta?")
-                si = "Approvo la correzione proposta: entra nel .md."
-            else:
-                domanda = f"Nel .md: «{nel_md}».{simbolo} {dove} Il .md è corretto?"
-                si = "Il .md è giusto com'è."
             if NON_PRESENTE in (r.get("md") or "") and not con_proposta:
-                # «È corretto» vuol dire qui che il .md fa bene a non portare quel testo: la domanda lo dice, e il campo
-                # del testo chiede che cosa deve entrare
-                testo_pdf = re.sub(r"[□\s]+", " ", r.get("pdf") or "").strip()
-                breve = (f"Il testo del PDF «{testo_pdf}» manca nel .md. È una testata, un piè di pagina o un numero "
-                         f"di pagina, che nel .md non vanno?")
-                domanda = f"{breve} {dove}"
-                si = "Sì: il .md fa bene a non portarlo."
-                chiedi, mostra = "Scrivi il testo che deve stare nel .md.", NON_PRESENTE
+                mostra = NON_PRESENTE
         elif parte == "s" and chiave in sim:
-            # (la maiuscola alla sola prima lettera: capitalize() renderebbe minuscolo anche il simbolo, «Δ» in «δ»)
-            d0 = domanda_simbolo(sim[chiave])
             if chiave in rifatti:
                 ritaglio = str(d.raw / f"simboli-ritagli{d.suf}" / Path(rifatti[chiave][1]).name)
-                dove = "Nel ritaglio il giallo segna la parola, e la riga rossa sta sotto il carattere."
-            elif ritaglio and Path(ritaglio).is_file():
-                dove = ("Il programma non ha rifatto il ritaglio: è quello del file del controllo, scritto da prepara, "
-                        "con il carattere segnato in rosso.")
-            else:
-                dove = "Il ritaglio non c'è: il carattere si cerca nel PDF."
-            domanda, si = d0[:1].upper() + d0[1:] + " " + dove, "Il simbolo è quello."
-            chiedi = "Scrivi il simbolo che vedi."
-            mostra, breve = sim[chiave].get("vale") or "", d0[:1].upper() + d0[1:]
+            nel_md = simbolo_nel_md(d, sim[chiave])
+            if nel_md:
+                riga_s, k0, k1 = nel_md
+                porta = riga_s[k0:k1] if riga_s[k0:k1] != sim[chiave].get("vale") else ""
+                a0, a1 = max(0, k0 - 25), min(len(riga_s), k1 + 25)
+                chat_md = da_disegnare(tratto_leggibile(riga_s, riga_s[a0:a1], "", anche_senza_formule=True, segno=(k0, k1)))
+            mostra = sim[chiave].get("vale") or ""
             # in un libro un simbolo confermato torna con un esempio in ogni altro capitolo, dove puo' valere un altro
             nota_posto = (f"{sim[chiave].get('occorrenze') or '?'} volte nel documento · "
                           + ("la risposta vale per questo capitolo; negli altri il carattere torna con un esempio"
                              if d.nome else "la risposta vale per tutto il documento"))
         elif parte == "c" and chiave in cam:
             c = cam[chiave]
-            # il ritaglio del campione e' la zona della pagina che porta la frase, cercata sulle sue lettere, come la
-            # zona di un punto, con la frase in giallo e senza la riga rossa. Se la frase non si ritrova su una pagina
-            # sola - una frase di un paragrafo che va da una pagina all'altra - il ritaglio e' quello della verifica,
-            # campione-ritagli/<id>.png, come nel file scritto da prepara: di un paragrafo a cavallo ha i due pezzi,
-            # con la frase in giallo dove si ritrova. Solo se quello manca, la pagina intera, e la domanda lo dice
-            trovata, dei_giudici = None, None
-            della_verifica = d.raw / f"campione-ritagli{d.suf}" / f"{chiave}.png"
-            if c.get("pagina") and d.pdf.exists():
+            dei_giudici = None
+            if si_disegna and c.get("pagina") and d.pdf.exists():
                 try:
                     import pypdfium2 as pdfium
-                    import revisione as RV
                     doc = doc or pdfium.PdfDocument(str(d.pdf))
-                    out = d.raw / f"campione-ritagli{d.suf}" / f"{chiave}-zona.png"
-                    out.parent.mkdir(parents=True, exist_ok=True)
-                    # una chiusura dei giudici e' un pezzo di poche parole: cercato da solo nella pagina cade su
-                    # un'altra occorrenza. Il suo ritaglio e' quello che la taratura fa per la stessa cosa
-                    if c.get("tipo") == TIPO_GIUDICI:
-                        dei_giudici = ritaglio_dei_giudici(d, doc, cache, c, reg, out)
-                    if dei_giudici and dei_giudici[0]:
-                        ritaglio = str(out)
-                    else:
-                        dei_giudici = None
-                        # una formula non si cerca: di lei restano poche lettere e cifre, le stesse di una formula
-                        # vicina sulle stesse grandezze, e la zona cadrebbe sull'altra. Il suo ritaglio e' quello della
-                        # verifica, la zona su cui la formula e' stata confrontata, come nel file scritto da prepara.
-                        # La frase si cerca nella sua pagina, poi in quella dopo e in quella prima: una frase che va a
-                        # capo da una pagina all'altra il campione la segna sulla pagina dove comincia
-                        p0 = int(c["pagina"])
-                        for p in () if c.get("tipo") == "formula" else (p0, p0 + 1, p0 - 1):
-                            if 1 <= p <= len(doc) and RV.ritaglia(doc, cache, {"pagina": str(p), "pdf": "", "prima": "",
-                                                                                "md": frase_visibile(c), "dopo": ""},
-                                                                  out):
-                                trovata, ritaglio = True, str(out)
-                                break
-                        else:
-                            if della_verifica.is_file():
-                                trovata, ritaglio = "verifica", str(della_verifica)
-                            else:
-                                doc[int(c["pagina"]) - 1].render(scale=RV.SCALA_RITAGLIO).to_pil().convert("RGB").save(out)
-                                trovata, ritaglio = False, str(out)
-                except Exception as e:  # noqa: BLE001 - si dice con l'avviso, e la frase dice il ritaglio mostrato
+                    ritaglio, dei_giudici = ritaglio_del_campione(d, doc, cache, c, reg)
+                except Exception as e:  # noqa: BLE001 - si dice con l'avviso, e la voce mostra il ritaglio del file
                     avvisa(nome, e)
-            nel_md_c = frase_mostrata({**c, "nel_md": dei_giudici[2]}) if dei_giudici else frase_mostrata(c)
-            if dei_giudici:
-                dove = dei_giudici[1]
-            elif c.get("tipo") == "formula" and trovata == "verifica":
-                dove = "Il ritaglio è la zona della formula, quella su cui la verifica l'ha confrontata, senza segni."
-            elif c.get("tipo") == "formula" and trovata is False:
-                dove = ("Il ritaglio della formula non c'è: è la pagina intera, senza segni. Cerca la formula nella "
-                        "pagina.")
-            elif trovata == "verifica":
-                dove = ("Il programma non ha ritrovato la frase in una pagina sola: il ritaglio è quello della verifica. "
-                        "Un paragrafo che va da una pagina all'altra ha due pezzi, separati da una riga tratteggiata, "
-                        "con la frase in giallo dove si ritrova; altrimenti cerca la frase nella zona mostrata.")
-            elif trovata:
-                dove = "Nel ritaglio il giallo segna la frase."
-            elif trovata is False:
-                dove = "Il programma non ha ritrovato la frase nella pagina: il ritaglio è la pagina intera, senza segni."
-            elif ritaglio and Path(ritaglio).is_file():
-                dove = ("Il programma non ha potuto rifare il ritaglio: è quello del file del controllo, scritto da "
-                        "prepara. Cerca la frase nella zona mostrata.")
-            else:
-                dove = f"Il ritaglio non c'è: cerca la frase a pagina {c.get('pagina') or '?'} del PDF."
-            domanda = f"Nel .md: «{nel_md_c}». {dove} È come nel ritaglio?"
-            si = "Il .md dice ciò che il ritaglio mostra."
-            pag, mostra, breve = c.get("pagina") or pag, nel_md_c, "È come nel ritaglio?"
+            pag, mostra = c.get("pagina") or pag, frase_mostrata({**c, "nel_md": dei_giudici} if dei_giudici else c)
+            # una voce che torna porta cio' che la persona ne aveva detto: senza, un «sì» distratto direbbe giusto l'errore che ci aveva trovato
+            detto = re.sub(r".*risposta di prima: (?:descritto: |sbagliato: )?", "", c["commento"], flags=re.S) if persona.aspetta_di_nuovo(c) else ""
+            gia_detto = [f"Già detto: {detto}"] if detto and not e_ok(detto) and detto != "errore" else []
             # una formula del campione si disegna sopra la sua lettura a parole
             if c.get("tipo") == "formula":
                 latex = latex_da_disegnare(c.get("nel_md", ""))
             # nel campione la domanda e' «e' uguale?»: non c'e' un punto da segnare, e la frase si mostra senza rosso
-            chat_md = [latex] if latex else da_disegnare(tratto_leggibile(c.get("nel_md") or "", c.get("nel_md") or "",
-                                                                          "", anche_senza_formule=True, segno=(0, 0)))
-            riga_md = int(c["riga"]) if (c.get("riga") or "").isdigit() else None
-        else:
-            domanda, si = "Questa voce non ha più la sua riga: il .md è corretto?", "È giusto com'è."
-            breve = "Questa voce non ha più la sua riga: il .md è corretto?"
-        senza_proposta = parte == "s" and chiave in sim and not sim[chiave].get("vale")
-        if senza_proposta:
-            breve = d0[:1].upper() + d0[1:] + " Il PDF non dice quale sia."
+            chat_md = campione_da_disegnare(d, c)
+            riga_md = riga_del_campione(d, c)
+        # che cosa le letture dicono di un carattere del PDF che non ha ancora un valore
+        letture = letture_a_parole(sim[chiave]) if parte == "s" and chiave in sim and not sim[chiave].get("vale") else ""
         dove_pag = ", ".join(x for x in [f"p. {pag}" if pag else "", f"riga {riga_md} del .md" if riga_md else ""] if x)
         per_la_pagina = {
-            # una voce del campione che viene dai giudici lo dice: la persona sa che guarda un punto che nessuno ha visto
-            "parte": ("C · campione · chiusura dei giudici" if parte == "c" and chiave in cam
-                      and cam[chiave].get("tipo") == TIPO_GIUDICI
-                      else {"p": "A · punto aperto", "s": "B · carattere del PDF", "c": "C · campione"}[parte]),
-            "md": mostra, "proposta": proposta, "domanda": breve, "intorno": intorno,
-            # la riga sopra il campo del testo: in una voce di formula dice il pezzo a parole, come la pagina lo mostra
-            "chiedi": f"Scrivi il testo che vedi al posto di «{md_parole}»." if md_parole else chiedi,
-            "in_formula": in_formula,
-            # sotto il ritaglio: come e' segnato e dove guardare, e i caratteri del punto
-            "dove": dove, "simbolo": simbolo.strip(),
+            "md": mostra, "proposta": proposta, "in_formula": in_formula,
+            # i caratteri del punto, come la nota li dice
+            "simbolo": simbolo.strip(),
             "posto": " · ".join(x for x in [dove_pag, nota_posto] if x),
-            "ha_corretto": not senza_proposta,
-            # che cosa succede con «descrivo il problema», che cambia da una parte all'altra
-            "descrivo_dice": DESCRIVO_DICE[parte],
             # le descrizioni gia' date al punto, fra gli avvisi della voce
             **({"avvisi": gia_detto} if gia_detto else {}),
-            # nelle sole voci di formula, il LaTeX che la pagina disegna sopra il testo e sopra la proposta
+            # nelle sole voci di formula, il LaTeX che il messaggio disegna del testo e della proposta
             **({"latex": latex} if latex else {}),
-            **({"latex_proposta": latex_proposta} if latex_proposta and proposta else {}),
-            # e il testo a parole, con cio' che l'anteprima usa per mostrare la formula che verra'
-            **({"md_parole": md_parole, "intorno_parole": intorno_parole} if md_parole is not None else {}),
-            **({"proposta_parole": proposta_parole} if proposta_parole is not None else {}),
-            **({"formula_attorno": attorno} if attorno else {})}
-        if senza_proposta:
-            domanda = d0[:1].upper() + d0[1:] + " Il PDF non dice quale sia. " + dove
-            voci.append({
-                "voce": nome, "codice": f"{parte}:{chiave}", "posto": posto, "ritaglio": ritaglio,
-                "per_la_pagina": per_la_pagina,
-                "finestra": {"header": nome[:12], "question": domanda, "multiSelect": False, "options": [
-                    {"label": "Scrivo il simbolo che vedo", "description": "Poi scrivi il simbolo, o le lettere, che vedi."},
-                    {"label": "Non è un carattere del testo", "description": "Per esempio un segno grafico: resta come commento."}]},
-                "risposte": {
-                    "Scrivo il simbolo che vedo": ["rispondi", str(d.pdf), "--codice", f"{parte}:{chiave}", "--esito",
-                                                   "sbagliato", "--testo", "<il simbolo che la persona vede>"],
-                    "Non è un carattere del testo": ["rispondi", str(d.pdf), "--codice", f"{parte}:{chiave}", "--esito",
-                                                     "commento", "--testo", "non è un carattere del testo"],
-                    "altro": ["rispondi", str(d.pdf), "--codice", f"{parte}:{chiave}", "--esito", "commento",
-                              "--testo", "<le parole della persona>"]}})
-            continue
+            **({"letture": letture} if letture else {}),
+            # il carattere che il .md porta li', quando non e' quello che le letture dicono
+            **({"porta": porta} if porta else {}),
+            **({"latex_proposta": latex_proposta} if latex_proposta and proposta else {})}
         voci.append({
             "voce": nome, "codice": f"{parte}:{chiave}", "posto": posto, "ritaglio": ritaglio,
             "per_la_pagina": per_la_pagina,
             # per la chat: le righe da disegnare, ognuna fra «$$», del .md e della proposta; la nota del registro; il
             # tipo, che dice se la voce si chiede in gruppo
             "da_disegnare": chat_md, "proposta_da_disegnare": chat_proposta,
+            "giudizio": giudizi.get(chiave) if parte == "p" else None,
             "tipo": ((reg[chiave].get("tipo") if parte == "p" and chiave in reg else
                       cam[chiave].get("tipo") if parte == "c" and chiave in cam else "") or ""),
-            "nota": (reg[chiave].get("nota") or "") if parte == "p" and chiave in reg else "",
-            "finestra": {"header": nome[:12], "question": " ".join([domanda, *gia_detto]), "multiSelect": False,
-                         "options": [
-                {"label": CORRETTO, "description": si},
-                {"label": SBAGLIATO, "description": "Poi scrivi nella chat il testo che vedi sulla pagina."},
-                {"label": DESCRIVO, "description": "Poi scrivi nella chat che cosa non va. " + DESCRIVO_DICE[parte]},
-                {"label": MESSAGGIO, "description": "Poi scrivi nella chat il messaggio; la voce ti viene riproposta."}]},
-            # dopo «È sbagliato, riscrivo» la sessione scrive alla persona la riga «chiedi», e il testo che la persona
-            # scrive nella chat va in --testo; dopo «descrivo il problema» la riga «chiedi_dopo_descrivo», e le parole
-            # della persona vanno in --testo; dopo «Messaggio per la chat» la sessione risponde e ripropone la voce,
-            # senza registrare
-            "chiedi_dopo_sbagliato": chiedi,
-            "chiedi_dopo_descrivo": CHIEDI_DESCRIZIONE,
-            "risposte": {
-                CORRETTO: ["rispondi", str(d.pdf), "--codice", f"{parte}:{chiave}", "--esito", "corretto"],
-                SBAGLIATO: ["rispondi", str(d.pdf), "--codice", f"{parte}:{chiave}", "--esito", "sbagliato",
-                            "--testo", "<il testo che la persona scrive nella chat>"],
-                DESCRIVO: ["rispondi", str(d.pdf), "--codice", f"{parte}:{chiave}", "--esito", "descritto",
-                           "--testo", "<le parole con cui la persona descrive il problema>"],
-                MESSAGGIO: None,
-                "altro": ["rispondi", str(d.pdf), "--codice", f"{parte}:{chiave}", "--esito", "sbagliato",
-                          "--testo", "<il testo scritto nel campo Altro>"]}})
+            "nota": (reg[chiave].get("nota") or "") if parte == "p" and chiave in reg else ""})
     return voci
-
-
-# come la sessione porta le voci alla persona, in chat: cio' che va in chat lo scrive il programma, e la sessione lo
-# incolla; la persona non legge il LaTeX, e niente entra nel .md che lei non abbia visto disegnato e approvato
-COME_SI_CHIEDE = (
-    "Il controllo si fa in chat, un messaggio per volta, e ogni messaggio lo scrive il programma. 1. controllo.py "
-    "messaggio <pdf>: si mandano alla persona i file di «ritagli», nell'ordine, da vedere nella conversazione, e poi si "
-    "incolla «messaggio» com'e', senza cambiare, togliere o aggiungere niente. 2. Le parole della persona, com'erano, "
-    "vanno a controllo.py risposta <pdf> --impronta <impronta del messaggio> --testo \"<parole>\", che registra da se' "
-    "i «sì»; se risposta porta «conferma», se ne incolla «messaggio» com'e', e le parole della persona a quel messaggio "
-    "vanno a risposta con la sua impronta; se risposta porta «ragione», le voci a cui un «sì» da solo non basta, se ne "
-    "incolla «messaggio» com'e', e le parole della persona a quel messaggio vanno a risposta con la sua impronta. "
-    "3. Ogni voce di «alla_sessione» porta le parole della persona: la sessione ne scrive il testo nuovo del "
-    "pezzo nella forma del .md, LaTeX compreso, in un file con il suo strumento di scrittura, e lancia controllo.py "
-    "anteprima <pdf> --codice <codice> --file <quel file>; incolla «messaggio» dell'anteprima com'e'; al «sì» della "
-    "persona lancia il comando di «risposta» dell'anteprima, che registra il testo dall'impronta senza riscriverlo. Se "
-    "la persona dice di no, si torna al passo 3 con le sue parole nuove; se le sue parole non dicono una correzione, si "
-    "registra con --esito descritto e le sue parole. Le voci di «da_richiedere» non hanno avuto una risposta: non si "
-    "fa niente, e tornano con il messaggio dopo. 4. Si torna al passo 1, finche' messaggio dice che il controllo e' "
-    "finito. Non si scrive alla persona LaTeX o una formula fuori dai messaggi del programma; non si risponde al posto "
-    "della persona; la sessione non legge il .md intero e non tocca un file a mano.")
-
-
-def domande_controllo(d: "Doc") -> int:
-    # cio' che serve alla sola pagina del controllo non entra nella finestra
-    voci = [{k: v for k, v in voce.items() if k != "per_la_pagina"} for voce in voci_da_chiedere(d)]
-    print(json.dumps({"file": str(d.file), "da_chiedere": len(voci), "come_si_chiede": COME_SI_CHIEDE,
-                      "voci": voci}, ensure_ascii=False, indent=1))
-    return 0
 
 
 def rispondi_controllo(d: "Doc", codice: str, esito: str, testo: str | None, sostituisci: bool) -> int:
     """Scrive nel file del controllo la risposta della persona alla voce: «ok» per «È corretto», il suo testo per «È
     sbagliato» - fra apici inversi se e' un carattere del PDF, come leggi lo riconosce -, «descritto: » con le sue
-    parole per «È sbagliato, descrivo il problema», e «commento: » con le sue parole per il campo libero. Non scrive su
-    una voce che ha gia' una risposta, salvo con --sostituisci."""
+    parole per «È sbagliato, descrivo il problema», e «commento: » con le sue parole per il campo libero. «giusto» e' il
+    «sì» a un messaggio che non ha mostrato la proposta del registro: chiude il punto con il .md com'e' (MD_COM_E). Non
+    scrive su una voce che ha gia' una risposta, salvo con --sostituisci."""
     if esito == "ritira":
         # la persona cambia idea prima che leggi registri: la voce torna senza risposta, e si richiede
         sostituisci = True
-    elif esito != "corretto" and not (testo or "").strip():
+    elif esito not in ("corretto", "giusto") and not (testo or "").strip():
         print(f"CONTROLLO - {codice}: «{esito}» porta le parole della persona, --testo \"...\". Niente scritto")
         return 1
     if esito == "sbagliato" and codice.startswith("p:"):
@@ -4034,6 +4616,8 @@ def rispondi_controllo(d: "Doc", codice: str, esito: str, testo: str | None, sos
             scritta = ""
         elif esito == "corretto":
             scritta = "ok"
+        elif esito == "giusto":
+            scritta = MD_COM_E
         elif esito == "commento":
             scritta = f"{COMMENTO} {testo}"
         elif esito == "descritto":
@@ -4061,7 +4645,7 @@ def rispondi_controllo(d: "Doc", codice: str, esito: str, testo: str | None, sos
         if nuovo == t or d.file.read_bytes() != letti:
             print(f"CONTROLLO - {d.file.name} e' cambiato mentre il programma lavorava: niente scritto, si rilancia")
             return 1
-        tmp = d.file.with_name(d.file.name + ".tmp")
+        tmp = persona.accanto(d.file)
         tmp.write_text(nuovo, encoding="utf-8", newline="\n")
 
         def ancora_com_e_letto():
@@ -4098,28 +4682,15 @@ def voci_senza_risposta(d: "Doc", in_d: set[str] | None = None) -> list[str]:
             if c and c not in fuori and not risposta_del_blocco(b)]
 
 
-# La pagina del controllo: un file HTML che la sessione pubblica come artifact, una voce per schermata, con le due
-# risposte, il campo di una riga per il testo che la persona vede e la nota facoltativa. Le risposte restano nella base
-# dati dell'artifact; la sessione le legge e le passa a rispondi-pagina, che le scrive nel file del controllo con la
-# logica di rispondi. La nota non ha una forma nel file del controllo: dopo **Risposta:** leggi prende ogni riga fino
-# alla voce dopo come risposta, e una nota li' diventerebbe parte della correzione.
+# Il modello della pagina a schermate con i bottoni: lo usa taratura.py, per la sua pagina. Il controllo della persona si
+# fa in chat, e non lo usa
 MODELLO_PAGINA = QUI / "pagina_controllo.html"
 SEGNAPOSTO_VOCI = "/*VOCI DEL CONTROLLO*/"
 # il tipo che verifica.py scrive nel campione per una chiusura dei giudici (Verifica.TIPO_GIUDICI): qui senza caricare
-# la verifica, che la pagina non chiede
+# la verifica
 TIPO_GIUDICI = "chiusura dei giudici"
 # un artifact pubblicato regge 16 MB: il margine resta a chi lo pubblica
 MASSIMO_PAGINA = 15 * 1024 * 1024
-# che cosa fa la sessione con la pagina scritta: pagina lo stampa, e la sessione non deve indovinarlo
-COME_SI_PUBBLICA = ("Si pubblica il file come artifact con capabilities: {{db: {{}}, comments: {{}}}} e lo si apre alla "
-                    "persona; non si risponde al posto suo. Quando arriva il commento «CONTROLLO FINITO», o la persona "
-                    "scrive «fatto» in chat, si legge la raccolta «risposte» della base dati dell'artifact, la si scrive "
-                    "in un file JSON come lista di {{codice, esito, testo, nota}} - la nota, facoltativa, com'e' nel "
-                    "documento, anche vuota -, e si lancia controllo.py rispondi-pagina {pdf}{nome} --file <quel file> "
-                    "--chi <nome>: le risposte della parte D, le correzioni da confermare, entrano subito nel registro a "
-                    "nome della persona, come con revisione.py rispondi, e senza --chi si rifiutano. "
-                    "Le note della persona rispondi-pagina le stampa: si leggono, e non sono correzioni. Poi leggi, come "
-                    "sempre: controllo.py leggi {pdf}{nome} --chi <nome>.")
 IMMAGINI = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
 
 
@@ -4142,22 +4713,23 @@ def immagine_incorporata(ritaglio: str | None) -> str | None:
     return f"data:{tipo};base64," + base64.b64encode(f.read_bytes()).decode("ascii")
 
 
-def pagina_controllo(d: "Doc") -> int:
-    # le correzioni dei giudici: revisione.py prepara scrive l'elenco e i ritagli, e le voci senza risposta vanno
-    # nella parte D, dopo i punti aperti. Se prepara o le voci si fermano, la pagina non si scrive: senza, A non saprebbe
-    # quali punti lasciare alla parte D
+def voci_della_parte_d(d: "Doc") -> list[dict] | None:
+    """Le correzioni proposte dai giudici che aspettano una risposta, come
+    voci del controllo in chat: il codice «r:<id>:<impronta>», il prima e il dopo nella forma che si legge e le scritte
+    sopra i due testi, come revisione.py li dice, e il LaTeX da disegnare dove il pezzo e' una formula intera. Le voci
+    le prepara revisione.py prepara, che controllo.py prepara lancia; se non si leggono, None, e un AVVISO lo dice:
+    chi chiama non dice il controllo finito."""
+    if not punti_della_revisione(d):
+        return []
     import revisione as RV
-    if RV.prepara_per_la_pagina(d) != 0:
-        print("CONTROLLO - le correzioni da confermare, della parte D, non si preparano: niente scritto")
-        return 1
-    voci_d = RV.voci_della_pagina(d)
-    if voci_d is None:
-        print("CONTROLLO - le correzioni da confermare, della parte D, non si leggono: niente scritto")
-        return 1
-    # una voce D che e' una formula porta il prima e il dopo a parole: la pagina li disegna dal LaTeX del .md, che sta
-    # nell'elenco di prepara; il dopo si disegna solo se anche lui e' una formula intera
-    elenco = {RV.codice_della_voce(e): e for e in (RV.leggi_elenco(d) or ([], None))[0]}
-    for v in voci_d:
+    with contextlib.redirect_stdout(io.StringIO()):
+        voci = RV.voci_della_pagina(d)
+        letto = RV.leggi_elenco(d) if voci is not None else None
+    if voci is None:
+        print("AVVISO - le correzioni proposte dai giudici non si leggono", file=sys.stderr, flush=True)
+        return None
+    elenco = {RV.codice_della_voce(e): e for e in (letto or ([], None))[0]}
+    for v in voci:
         e = elenco.get(v["codice"])
         if not (e and v.get("in_formula")):
             continue
@@ -4167,137 +4739,71 @@ def pagina_controllo(d: "Doc") -> int:
             v["latex"] = latex
         if latex_proposta:
             v["latex_proposta"] = latex_proposta
-    voci = voci_da_chiedere(d)
-    nella_pagina = [dict(v["per_la_pagina"], codice=v["codice"], id=id_del_documento(v["codice"]), voce=v["voce"],
-                         immagine=immagine_incorporata(v["ritaglio"])) for v in voci]
-    dopo_a = next((k for k, v in enumerate(voci) if not v["codice"].startswith("p:")), len(voci))
-    nella_pagina[dopo_a:dopo_a] = [
-        dict({k: x for k, x in v.items() if k != "ritaglio"}, id=id_del_documento(v["codice"]),
-             immagine=immagine_incorporata(v["ritaglio"])) for v in voci_d]
-    # le tabelle con cui livelli_nel_md scrive nel testo gli apici e i pedici a parole: l'anteprima usa le stesse
-    dati = {"documento": d.dir.name + (f" / {d.nome}" if d.nome else ""), "nel_testo": NEL_TESTO, "voci": nella_pagina}
-    # dentro <script> un «</script>» del testo chiuderebbe il blocco: ogni «<» si scrive come escape di JSON. E cosi' il
-    # carattere di sostituzione, che un .md porta dove il convertitore ha scritto un carattere rotto: chi pubblica la
-    # pagina rifiuta un file che lo contiene, e scritto come escape i dati che la pagina legge restano gli stessi
-    blocco = json.dumps(dati, ensure_ascii=False).replace("<", "\\u003c").replace(chr(0xFFFD), "\\ufffd")
-    modello = MODELLO_PAGINA.read_text(encoding="utf-8")
-    if modello.count(SEGNAPOSTO_VOCI) != 1:
-        print(f"CONTROLLO - {MODELLO_PAGINA.name} non porta una volta sola il segnaposto {SEGNAPOSTO_VOCI}")
-        return 1
-    pagina = modello.replace(SEGNAPOSTO_VOCI, blocco)
-    dimensione = len(pagina.encode("utf-8"))
-    out = d.raw / f"pagina-controllo{d.suf}.html"
-    if dimensione > MASSIMO_PAGINA:
-        print(f"CONTROLLO - la pagina sarebbe di {dimensione / 1048576:.1f} MB, oltre i 15 MB che si pubblicano: "
-              f"niente scritto in {out}")
-        return 1
-    tmp = out.with_name(out.name + ".tmp")
-    tmp.write_bytes(pagina.encode("utf-8"))
-    perche = sostituisci_con_attese(tmp, out)
-    if perche:
-        print(f"CONTROLLO - {perche}")
-        return 1
-    print(f"{out}\nvoci: {len(nella_pagina)}" + (f", di cui {len(voci_d)} nella parte D" if voci_d else "")
-          + f"\ndimensione: {dimensione / 1048576:.2f} MB ({dimensione} byte)")
-    print("come si usa: " + COME_SI_PUBBLICA.format(pdf=d.pdf, nome=f" --nome {d.nome}" if d.nome else ""))
-    return 0
+    return voci
 
 
-def rispondi_pagina(d: "Doc", file: Path, chi: str | None = None) -> int:
-    """Scrive nel file del controllo le risposte lette dalla base dati della pagina, ognuna con la logica di rispondi.
-    Una risposta malformata non ferma le altre; una voce che ha gia' una risposta nel file non si riscrive e non e'
-    un errore, perche' la base dati della pagina tiene anche le risposte gia' portate. Il testo della correzione e' il
-    solo «testo», su una riga; la nota della persona non va a rispondi, e si stampa accanto al codice. Le risposte della
-    parte D, con il codice «r:…», vanno a revisione.py, che le registra con la logica del suo rispondi, a nome di chi;
-    una risposta di A a un punto che ha una correzione dei giudici, da una pagina scritta prima, si rifiuta."""
-    try:
-        risposte = json.loads(file.read_text(encoding="utf-8-sig"))
-    except (OSError, ValueError) as e:
-        print(f"CONTROLLO - {file} non si legge come JSON: {e}")
-        return 1
-    if not isinstance(risposte, list):
-        print(f"CONTROLLO - {file} deve portare una lista di risposte {{codice, esito, testo, nota}}")
-        return 1
-    _, t = leggi_testo(d.file)
-    nel_file = {m.group(1) for b in blocchi_del_file(t) for m in [re.search(r"\[([psc]:[^\]]+)\]", b.split("\n", 1)[0])]
-                if m}
+# la riga con cui la testa del file del controllo conta le voci della parte D di questo giro: prepara la scrive
+VOCI_D_NELLA_TESTA = re.compile(r"^Altri (\d+) punti hanno una correzione da confermare", re.M)
+
+
+def voci_d_del_giro(testo_file: str) -> int:
+    """Quante voci della parte D ha questo giro del controllo, come la testa del file del controllo le conta: la
+    testata del messaggio conta le voci e quante sono fatte, e una voce D che ha avuto la sua risposta resta fra le
+    fatte."""
+    m = VOCI_D_NELLA_TESTA.search(testo_file)
+    return int(m.group(1)) if m else 0
+
+
+def registra_parte_d(d: "Doc", chi: str | None, codice: str, esito: str, testo: str) -> tuple[bool, str]:
+    """La risposta della persona a una correzione proposta, con la logica di revisione.py rispondi, a nome di chi: entra
+    subito nel registro. «corretto» e' il suo «sì», che approva la correzione che ha visto disegnata; «descritto» e' una
+    sbagliata con le sue parole, e il punto torna fra i punti aperti, con la descrizione. Rende se e' registrata, e che
+    cosa dice revisione.py."""
+    chi = " ".join((chi or "").split())
+    if not chi:
+        return False, ("serve --chi: la risposta a una correzione proposta entra subito nel registro a nome della "
+                       "persona. Niente registrato")
     import revisione as RV
-    in_d = punti_della_revisione(d)
-    registrate, gia, rifiutate, note, per_revisione = [], [], [], [], []
-    for n, r in enumerate(risposte, 1):
-        if not isinstance(r, dict):
-            rifiutate.append((f"risposta {n}", "non e' un oggetto {codice, esito, testo, nota}"))
-            continue
-        codice, esito_, testo, nota = str(r.get("codice") or ""), r.get("esito"), r.get("testo"), r.get("nota")
-        testo = testo if isinstance(testo, str) else ""
-        if isinstance(nota, str) and nota.strip():
-            # la nota si dice qualunque cosa accada alla risposta: e' la persona che spiega, e non si perde
-            note.append((codice or f"risposta {n}", nota.strip()))
-        if nota is not None and not isinstance(nota, str):
-            rifiutate.append((codice or f"risposta {n}", "la nota non e' un testo"))
-        elif esito_ != "corretto" and len(testo.strip().splitlines()) > 1:
-            # il campo del testo e' di una riga: un a capo dice che nel testo e' entrata una spiegazione
-            rifiutate.append((codice or f"risposta {n}", "il testo della correzione è su una riga sola: la spiegazione "
-                                                         "va nella nota"))
-        elif esito_ not in ("corretto", "sbagliato", "descritto", "commento"):
-            rifiutate.append((codice or f"risposta {n}", f"esito sconosciuto «{esito_}»"))
-        elif esito_ != "corretto" and not testo.strip():
-            rifiutate.append((codice, f"«{esito_}» senza il testo"))
-        elif codice.startswith("r:"):
-            per_revisione.append({"codice": codice, "esito": esito_, "testo": testo,
-                                  "nota": nota if isinstance(nota, str) else ""})
-        elif codice.startswith("p:") and codice[2:] in in_d:
-            rifiutate.append((codice, "il punto ha una correzione da confermare: si risponde alla sua voce della parte D, "
-                                      "nella pagina scritta ora"))
-        elif codice not in nel_file:
-            rifiutate.append((codice or f"risposta {n}", "nel file del controllo non c'e' questa voce"))
-        elif codice not in voci_senza_risposta(d, in_d):
-            gia.append(codice)
-        elif esito_ == "corretto" and not (isinstance(nota, str) and nota.strip()) and lettere_della_voce(d, codice):
-            rifiutate.append((codice, SENZA_RAGIONE + ": scrivila nella nota"))
-        elif (esito_ == "sbagliato" and codice.startswith("p:")
-              and (a_ := anteprima_di(d, codice, testo)).get("non_si_disegna")):
-            # come in rispondi: una correzione che il programma non sa disegnare la persona non l'ha vista disegnata,
-            # e non si registra a suo nome
-            rifiutate.append((codice, f"{a_['perche']}: la correzione non si registra; si scrive come la vuole "
-                                      f"nella nota, e torna alla sessione"))
-        else:
-            uscita = io.StringIO()
-            with contextlib.redirect_stdout(uscita):
-                rc = rispondi_controllo(d, codice, esito_, testo if esito_ != "corretto" else None, False)
-            if rc == 0:
-                registrate.append(codice)
-            else:
-                rifiutate.append((codice, uscita.getvalue().strip().removeprefix(f"CONTROLLO - {codice}: ")))
-    # le risposte della parte D: revisione.py le registra con il suo rispondi, e dice che cosa ha scritto
-    dette_d, gia_d = [], []
-    if per_revisione:
-        dette_d, gia_d, rifiutate_d, _ = RV.rispondi_dalla_pagina(d, chi or "", per_revisione)
-        registrate += [c for c, _ in dette_d]
-        rifiutate += rifiutate_d
-    restano = voci_senza_risposta(d, in_d) + (RV.senza_risposta_nella_pagina(d) or [])
-    print(f"CONTROLLO - registrate: {len(registrate)}" + (f" ({', '.join(registrate)})" if registrate else ""))
-    for codice, detto in dette_d:
-        print(f"  {codice}: {detto}")
+    with contextlib.redirect_stdout(io.StringIO()):
+        dette, gia, rifiutate, _ = RV.rispondi_dalla_pagina(d, chi, [{"codice": codice, "esito": esito, "testo": testo,
+                                                                     "nota": ""}])
+    if dette:
+        return True, dette[0][1]
     if gia:
-        print(f"CONTROLLO - gia' con una risposta nel file, non riscritte: {len(gia)} ({', '.join(gia)})")
-    if gia_d:
-        print(f"CONTROLLO - gia' con una risposta di revisione.py, non riscritte: {len(gia_d)} ({', '.join(gia_d)})")
-    print(f"CONTROLLO - rifiutate: {len(rifiutate)}")
-    for codice, perche in rifiutate:
-        print(f"  {codice}: {perche}")
-    print(f"CONTROLLO - restano {len(restano)} voci senza risposta" + (f": {', '.join(restano)}" if restano else ""))
-    if note:
-        print(f"CONTROLLO - note della persona, che non entrano ne' nel .md ne' nel file del controllo: {len(note)}")
-        for codice, nota in note:
-            print(f"  {codice}: " + "\n      ".join(nota.splitlines()))
-    return 1 if rifiutate else 0
+        return False, "la voce ha gia' una risposta: niente scritto"
+    return False, rifiuto_in_chat(rifiutate[0][1] if rifiutate else "")
+
+
+# gli inviti di revisione.py a rifare le voci, che a meta' del controllo in chat non valgono: il file del controllo porta
+# le risposte gia' date, e la sessione non lo rifa'
+INVITI_A_RIFARE = re.compile(r":?\s*rilancia prepara\.?|\s*Le risposte gia' date restano\.|"
+                             r"\s*Le voci si rifanno con controllo\.py prepara[^.]*\.|"
+                             r",?\s*e le voci si\s+rifanno con controllo\.py prepara|\s*Niente registrato\.?")
+
+
+def rifiuto_in_chat(motivo: str) -> str:
+    """Il rifiuto di revisione.py come lo legge chi fa il controllo in chat: la ragione, senza gli inviti a rifare le
+    voci, e che cosa fare, come dice VerbatiMD/CLAUDE.md al passo 1: dirlo alla persona, e lasciare il file del controllo
+    com'e'."""
+    ragione = INVITI_A_RIFARE.sub("", motivo or "").strip(" .:")
+    return (f"il controllo in chat non puo' registrare questa voce" + (f" ({ragione})" if ragione else "")
+            + ": va detto alla persona, e il file del controllo, con le risposte gia' date, resta com'e'. Niente registrato")
+
+
+def testo_dal_file(f: Path) -> str:
+    """Il testo che la sessione ha scritto in un file: com'e', a capo compresi, senza la sola fine riga in coda, che un
+    editor aggiunge."""
+    t = f.read_text(encoding="utf-8-sig")
+    if t.endswith("\n"):
+        t = t[:-1]
+        if t.endswith("\r"):
+            t = t[:-1]
+    return t
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("azione", choices=["prepara", "leggi", "domande", "rispondi", "anteprima", "messaggio", "risposta",
-                                       "pagina", "rispondi-pagina", "correggi",
+    ap.add_argument("azione", choices=["prepara", "leggi", "rispondi", "messaggio", "risposta", "correggi",
                                        "campione-libro", "leggi-campione-libro"])
     ap.add_argument("pdf", type=Path, help="il PDF (per campione-libro: la cartella del libro)")
     ap.add_argument("--nome")
@@ -4306,14 +4812,12 @@ def main():
     ap.add_argument("--esito", choices=["corretto", "sbagliato", "descritto", "commento", "ritira"])
     ap.add_argument("--testo")
     ap.add_argument("--sostituisci", action="store_true")
-    ap.add_argument("--anteprima", help="per rispondi: l'impronta dell'anteprima mostrata, il cui testo si registra")
     ap.add_argument("--impronta", help="per risposta: l'impronta del messaggio a cui la persona ha risposto")
-    ap.add_argument("--file", type=Path, help="per rispondi-pagina: il JSON delle risposte lette dalla pagina")
-    ap.add_argument("--prima", help="per correggi: il testo del .md com'e', da cambiare")
-    ap.add_argument("--dopo", help="per correggi: il testo che prende il suo posto, anche vuoto")
-    ap.add_argument("--prima-file", type=Path, help="per correggi: il prima in un file, con le barre rovesciate intatte")
-    ap.add_argument("--dopo-file", type=Path, help="per correggi: il dopo in un file")
+    ap.add_argument("--file", type=Path, help="per risposta e rispondi: il testo, al posto di --testo")
     ap.add_argument("--conferma", help="per correggi: l'impronta dell'anteprima che la persona ha approvato")
+    ap.add_argument("--senza-ritagli", action="store_true", help="per prepara, a meta' del controllo in chat: ogni voce "
+                                                                 "tiene il ritaglio che ha, e messaggio disegna il suo")
+    ap.add_argument("--libera", help="per correggi con --codice c:…: la correzione libera, libera-…, che sistema la voce")
     a = ap.parse_args()
     # lanciato da un altro programma l'uscita va in un tubo, che su Windows non e' UTF-8: senza, la
     # stampa di una risposta con un simbolo si ferma a meta' dell'elenco da guardare
@@ -4328,77 +4832,66 @@ def main():
         leggi_campione_libro(a.pdf.resolve(), a.chi.strip())
         return
     d = Doc(a.pdf.resolve(), a.nome)
-    if a.azione in ("domande", "pagina") and not d.pdf.is_file():
-        # senza il PDF i ritagli non si rifanno, e ogni voce mostrerebbe in silenzio quello del file del controllo
-        sys.exit(f"non c'e' il PDF {d.pdf}: domande e pagina rifanno i ritagli dal PDF, e vogliono il percorso del PDF "
-                 f"del documento")
+    if a.azione in ("risposta", "rispondi") and a.file is not None:
+        # le parole della persona in un file, com'erano: sulla riga di comando un a capo o una virgoletta si perdono
+        if a.testo is not None:
+            sys.exit("--testo o --file, non tutti e due: il testo e' uno")
+        try:
+            a.testo = testo_dal_file(a.file)
+        except (OSError, UnicodeDecodeError) as e:
+            sys.exit(f"il file {a.file} non si legge ({type(e).__name__}): niente scritto")
     if not d.f("registro").exists():
         # un libro ha un registro per sezione, registro-<sezione>.csv: senza --nome non ce n'e' uno solo
         sys.exit(f"non c'e' {d.f('registro')}: verifica.py non ha ancora girato su questo documento, "
                  f"o e' un libro e serve --nome <sezione>")
     if a.azione == "prepara":
-        prepara(d)
+        prepara(d, not a.senza_ritagli)
     elif a.azione == "correggi":
-        # la correzione libera si scrive a nome della persona, e solo con la sua conferma all'anteprima
+        # cio' che correggi cambia si scrive a nome della persona, e solo con la sua conferma all'anteprima
         if not (a.chi or "").strip():
             sys.exit("serve --chi: il nome della persona che approva la correzione")
         if a.conferma:
             sys.exit(conferma_correzione(d, a.chi.strip(), a.conferma))
-
-        def testo_di(file, testo):
-            # dal file si toglie la sola fine riga in coda, che un editor aggiunge: gli spazi sono parte del testo
-            if not file:
-                return testo
-            t = file.read_text(encoding="utf-8-sig")
-            return t[:-1] if t.endswith("\n") else t
-        sys.exit(correggi_controllo(d, a.chi.strip(), testo_di(a.prima_file, a.prima), testo_di(a.dopo_file, a.dopo),
-                                    a.codice, a.esito, (a.testo or "").strip()))
-    elif a.azione == "anteprima":
-        # il testo nuovo si passa meglio in un file, scritto dalla sessione: sulla riga di comando le barre rovesciate
-        # del LaTeX si perdono
-        testo = a.file.read_text(encoding="utf-8").strip() if a.file else a.testo
-        if not (a.codice and testo is not None):
-            sys.exit("serve --codice p:… e --file <testo nuovo> (o --testo): il testo che sostituirebbe il pezzo del .md")
-        sys.exit(anteprima_controllo(d, a.codice, testo))
+        sys.exit(correggi_controllo(d, a.chi.strip(), a.codice, a.esito, (a.testo or "").strip(), a.libera))
     elif a.azione == "messaggio":
         if not d.file.exists():
             sys.exit(f"non c'e' {d.file}: il file del controllo si scrive con prepara")
         sys.exit(messaggio_controllo(d))
     elif a.azione == "risposta":
         if not (a.impronta and a.testo is not None):
-            sys.exit("serve --impronta <del messaggio> e --testo \"<le parole della persona, com'erano>\"")
-        sys.exit(risposta_controllo(d, a.impronta, a.testo))
-    elif a.azione in ("domande", "rispondi", "pagina", "rispondi-pagina"):
+            sys.exit("serve --impronta <del messaggio> e --file <file con le parole della persona, com'erano> (o --testo)")
+        sys.exit(risposta_controllo(d, a.impronta, a.testo, a.chi))
+    elif a.azione == "rispondi":
         if not d.file.exists():
             sys.exit(f"non c'e' {d.file}: il file del controllo si scrive con prepara")
-        if a.azione == "domande":
-            sys.exit(domande_controllo(d))
-        if a.azione == "pagina":
-            sys.exit(pagina_controllo(d))
-        if a.azione == "rispondi-pagina":
-            if not a.file:
-                sys.exit("serve --file: il JSON delle risposte lette dalla pagina")
-            sys.exit(rispondi_pagina(d, a.file.resolve(), a.chi))
         if not (a.codice and a.esito):
             sys.exit("serve --codice (per esempio p:3af0a5c3) e --esito corretto|sbagliato|descritto|commento")
-        if a.anteprima:
-            # il testo che la persona ha visto disegnato, preso dall'anteprima e non riscritto
-            testo, perche = testo_dell_anteprima(d, a.codice, a.anteprima)
-            if testo is None:
-                sys.exit(f"CONTROLLO - {a.codice}: {perche}. Niente scritto")
-            sys.exit(rispondi_controllo(d, a.codice, "sbagliato", testo, a.sostituisci))
+        if a.codice.startswith("r:"):
+            # una correzione proposta: il «sì» della persona arriva da risposta, al messaggio che gliel'ha mostrata
+            # disegnata; qui le sue parole, quando dicono che la correzione e' sbagliata
+            if a.esito != "descritto":
+                sys.exit(f"CONTROLLO - {a.codice}: a una correzione proposta il «sì» si dice al messaggio, con risposta; "
+                         f"qui le parole della persona si registrano con --esito descritto. Niente scritto")
+            if not (a.testo or "").strip():
+                sys.exit(f"CONTROLLO - {a.codice}: «descritto» porta le parole della persona, --file. Niente scritto")
+            ok, detto = registra_parte_d(d, a.chi, a.codice, "descritto", a.testo)
+            print(f"CONTROLLO - {a.codice}: {detto}")
+            sys.exit(0 if ok else 1)
         if a.esito == "sbagliato" and a.codice.startswith("p:") and (a.testo or "").strip():
             # il testo scritto a mano passa dall'anteprima, come la via messaggio: una correzione che il programma non
             # sa disegnare la persona non la vede, e non si registra a suo nome
             a_ = anteprima_di(d, a.codice, a.testo)
             if a_.get("non_si_disegna"):
-                sys.exit(f"CONTROLLO - {a.codice}: {a_['perche']}. Niente scritto: le parole della persona tornano a "
-                         f"controllo.py anteprima, o si registrano con --esito descritto")
+                sys.exit(f"CONTROLLO - {a.codice}: {a_['perche']}. Niente scritto: il testo si corregge nella copia del "
+                         f".md, con riscrivi.py, o le parole della persona si registrano con --esito descritto")
         if a.esito == "corretto" and lettere_della_voce(d, a.codice):
             if not (a.testo or "").strip():
                 sys.exit(f"CONTROLLO - {a.codice}: {SENZA_RAGIONE}, --testo \"...\". Niente scritto")
             print(f"CONTROLLO - {a.codice}: la ragione della persona: {a.testo.strip()}")
-        sys.exit(rispondi_controllo(d, a.codice, a.esito, a.testo, a.sostituisci))
+        rc = rispondi_controllo(d, a.codice, a.esito, a.testo, a.sostituisci)
+        if rc == 0 and a.esito in ("corretto", "giusto", "sbagliato"):
+            segna_la_risposta(d, None, a.testo or "", [a.codice], a.chi)
+        sys.exit(rc)
     else:
         if not d.file.exists():
             # nomi.py rinomina la cartella, non il file del controllo, che porta il nome di quando e' stato scritto

@@ -1,0 +1,6 @@
+# La configurazione di MinerU con cui VerbatiMD e' provato: si copia in mineru\home\config.yaml prima di scaricare i modelli.
+# Senza, MinerU sceglie il motore secondo cio' che trova sul computer, e la lettura puo' cambiare.
+model:
+  source: huggingface
+  vlm:
+    engine: llama-cpp

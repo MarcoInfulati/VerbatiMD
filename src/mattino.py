@@ -14,6 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from luoghi import LAVORO  # noqa: E402
+import notte  # noqa: E402
 import persona  # noqa: E402
 
 
@@ -131,6 +132,29 @@ def misure_giudici(cartelle: list[Path]) -> list[str]:
     return out
 
 
+def errori_del_campione(cmp: dict, dove: str) -> list[str]:
+    """La riga degli errori trovati nel campione e non ancora corretti, con chi ha guardato le voci. Un errore non corretto tiene il
+    documento non verificato anche senza punti aperti; quelli corretti la verifica li conta a parte."""
+    da_correggere = cmp.get("errori", 0) + cmp.get("giudici_errori", 0)
+    if not da_correggere:
+        return []
+    rivisti = cmp.get("rivisti", 0) + cmp.get("giudici_rivisti", 0)
+    assistente = cmp.get("dall_assistente", 0) + cmp.get("giudici_dall_assistente", 0)
+    chi = f"in {rivisti} voci riviste{persona.chi_ha_guardato(rivisti, assistente)}" if assistente else "dalla persona"
+    quali = [*(cmp.get("errori_id") or []), *(cmp.get("giudici_errori_id") or [])]
+    return [f"- **campione** — {da_correggere} errori trovati {chi} e non ancora corretti nel .md: il documento non si dichiara verificato "
+            f"finché la correzione non entra. Le voci sono in `{dove}`" + (": " + ", ".join(f"`{x}`" for x in quali) if quali else "") + "."]
+
+
+def cio_che_resta_della_rilettura(st: dict) -> list[str]:
+    """Le righe di cio' che la rilettura lascia da fare: senza, un documento senza punti aperti che aspetta la persona, o i lettori,
+    sembrerebbe finito."""
+    da_approvare, da_leggere = notte.resta_della_rilettura(st)
+    return ([f"- **rilettura** — {da_approvare} correzioni già scritte, da approvare nel controllo in chat."] if da_approvare else []) + (
+        [f"- **rilettura** — {da_leggere} paragrafi su {st['rilettura']['paragrafi']} non hanno ancora le due letture sulle pagine, "
+         f"e fino ad allora il documento non è verificato: `go.py avanti` chiede quelle che mancano, o dice che cosa fare se un lettore non risponde."] if da_leggere else [])
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     import argparse
@@ -150,8 +174,8 @@ def main():
     dove = []
     illeggibili = []   # documenti il cui stato non si legge: i loro punti non compaiono, e il file lo deve dire
     file_illeggibili = []   # elenchi di sezioni che non si leggono: le loro sezioni non sono contate, e il file lo dice
-    tab = ["| Documento | Punti aperti | Chiusi dai giudici | Simboli da confermare | Campione rivisto |",
-           "|---|---|---|---|---|"]
+    tab = ["| Documento | Punti aperti | Chiusi dai giudici | Simboli da confermare | Campione rivisto | Paragrafi riletti |",
+           "|---|---|---|---|---|---|"]
     for cart, nome, f in documenti(lavoro):
         # un documento con lo stato rotto non deve togliere il file del mattino agli altri documenti; la riga della
         # tabella e la sezione del documento si scrivono a lavoro finito, cosi' un errore a meta' lascia una riga
@@ -170,38 +194,25 @@ def main():
             giudici_chiusi = sum(1 for p in dati["punti"] if reg.get(p["id"], {}).get("chi") == "giudici 3/3"
                                  and esito_valido(reg.get(p["id"], {})))
             etich = cart.name + (f" / {nome}" if nome else "")
-            cmp = st.get("campione", {})
-            # lo stato come la notte lo vuole (la sua forma_dello_stato): un conteggio scritto come testo o con i decimali
-            # e' uno stato rotto, e il documento va fra gli illeggibili invece di mostrare un numero falso
-            if not isinstance(st, dict) or not isinstance(st.get("riga", ""), str) or not isinstance(cmp, dict) or not all(
-                    isinstance(cmp.get(k, 0), int) and not isinstance(cmp.get(k, 0), bool) and cmp.get(k, 0) >= 0
-                    for k in ("rivisti", "errori", "estratti", "corretti", "giudici_rivisti", "giudici_errori",
-                              "giudici_estratti", "giudici_corretti")) \
-                    or cmp.get("errori", 0) + cmp.get("corretti", 0) > cmp.get("rivisti", 0) \
-                    or cmp.get("giudici_errori", 0) + cmp.get("giudici_corretti", 0) > cmp.get("giudici_rivisti", 0):
+            # un conteggio scritto come testo o con i decimali e' uno stato rotto, e il documento va fra gli illeggibili invece
+            # di mostrare un numero falso
+            if not notte.forma_dello_stato(st):
                 raise ValueError("stato della verifica fuori forma")
+            cmp, ril = st.get("campione", {}), st.get("rilettura", {})
             # le chiusure dei giudici del campione, quando ci sono, si contano a parte
             riga = (f"| {etich} | {len(aperti)} | {giudici_chiusi} | {st.get('simboli_da_confermare', '—')} | "
                        f"{cmp.get('rivisti', 0)} di {cmp.get('estratti', 0)}"
                        + (f" · giudici {cmp.get('giudici_rivisti', 0)} di {cmp['giudici_estratti']}"
-                          if cmp.get("giudici_estratti") else "") + " |")
-            # un errore trovato nel campione e non corretto da una regola generale tiene il documento non verificato
-            # anche senza punti aperti: e' dove guardare, perche' una regola nuova deve correggerlo
-            errati = [*(cmp.get("errori_id") or []), *(cmp.get("giudici_errori_id") or [])]
-            # (la verifica conta gli errori corretti a parte: quelli che restano sono tutti aperti)
-            da_correggere = cmp.get("errori", 0) + cmp.get("giudici_errori", 0)
-            campione_errato = []
-            if da_correggere > 0:
-                campione_errato = [f"- **campione** — {da_correggere} errori trovati dalla persona e non ancora corretti "
-                                   f"nel .md: il documento non si dichiara verificato finché la correzione non entra. "
-                                   f"Le voci sono in `{cart.name}/_raw/campione{suff}.csv`"
-                                   + (": " + ", ".join(f"`{x}`" for x in errati) if errati else "") + "."]
+                          if cmp.get("giudici_estratti") else "")
+                       + (f" | {ril.get('letti', 0)} di {ril['paragrafi']} |" if ril.get("paragrafi") else " | — |"))
+            # cio' che tiene il documento non verificato anche senza punti aperti
+            altro = errori_del_campione(cmp, f"{cart.name}/_raw/campione{suff}.csv") + cio_che_resta_della_rilettura(st)
             if not aperti:
                 tab.append(riga)
-                if campione_errato:
+                if altro:
                     dove += [f"### {etich}", "",
                              f"Rapporto completo: [verifica{suff}.md](<{cart.name}/_raw/verifica{suff}.md>)", "",
-                             *campione_errato, ""]
+                             *altro, ""]
                 continue
             gruppi = collections.defaultdict(list)
             for p in aperti:
@@ -210,6 +221,8 @@ def main():
             sezione += [f"### {etich}", "",
                      f"Rapporto completo: [verifica{suff}.md](<{cart.name}/_raw/verifica{suff}.md>) · "
                      f"registro: `{cart.name}/_raw/registro{suff}.csv`", ""]
+            if str(st.get("riga")).startswith("verificato"):
+                sezione += ["Il documento resta verificato: questi punti li ha trovati una verifica successiva, e li guardi solo se vuoi, con `go.py riguarda`.", ""]
             for (tipo, nota), ps in sorted(gruppi.items(), key=lambda kv: -len(kv[1])):
                 # la nota porta le due letture: fuori dal codice una barra rovescia, un «_» o un «*» non si vedrebbero
                 testa = f"**{tipo}** — {len(ps)} punt{'i' if len(ps) > 1 else 'o'}: {codice(ps[0]['nota'])}"
@@ -226,7 +239,7 @@ def main():
                     sezione.append(f"  - `{p['id']}` p. {p['pagina']}: {md}{pr}{rit}")
                 if len(ps) > 12:
                     sezione.append(f"  - … e altri {len(ps) - 12} uguali (nel rapporto)")
-            sezione += campione_errato
+            sezione += altro
             sezione.append("")
             tab.append(riga)
             dove += sezione
@@ -235,7 +248,7 @@ def main():
             # errore il solo nome (una barra verticale o un a capo nel testo spezzerebbero la riga della tabella)
             perche = (" ".join(f"ValueError: {e}".replace("|", "/").split()) if isinstance(e, RegistroFuoriForma)
                       else type(e).__name__)
-            tab.append(f"| {cart.name}{' / ' + nome if nome else ''} | stato illeggibile ({perche}) | | | |")
+            tab.append(f"| {cart.name}{' / ' + nome if nome else ''} | stato illeggibile ({perche}) | | | | |")
             illeggibili.append(cart.name + (f" / {nome}" if nome else ""))
     # un documento mai verificato (nessun verifica.json) ha la sua riga: senza, il file direbbe che tutto e' chiuso
     # e cosi' una sezione di un libro, messa in coda o gia' convertita, senza il suo verifica-<sezione>.json
@@ -266,36 +279,27 @@ def main():
         elif not (c / "_raw" / "verifica.json").exists():
             # un documento senza sezioni si verifica intero, in verifica.json: un verifica-<sezione>.json rimasto non conta
             mai.append(c.name)
-    tab += [f"| {c} | mai verificato | — | — | — |" for c in mai]
+    tab += [f"| {c} | mai verificato | — | — | — | — |" for c in mai]
     out += ["## Stato", ""] + tab + [""]
     if file_illeggibili:
         out += ["## Cartelle che la notte non lavora", "",
                 "La notte non lavora queste cartelle finche' l'elenco non si legge, e qui non sono contate:", ""]
         out += [f"- {x}" for x in file_illeggibili] + [""]
     if dove:
-        # le risposte le registrano i programmi, e l'annullamento di una chiusura un loro comando: a mano, nel
-        # registro, vanno solo i casi che nessuno registra
+        # le risposte le registrano i programmi, e l'annullamento di una chiusura un loro comando: a mano nel registro non
+        # va niente
         out += ["## Dove guardare", "",
-                "Le risposte si danno con i programmi che le registrano, come dice il paragrafo «Come si lavora» del "
-                "rapporto di ogni documento: `controllo.py prepara` mostra i punti con i ritagli e `controllo.py leggi` "
-                "registra le risposte `ok`; le correzioni composte dalle letture dei giudici, e il testo giusto quando "
-                "la loro proposta è sbagliata, si danno con `revisione.py`. Nel registro, con un editor di testo e non "
-                "con un foglio di calcolo, vanno a mano solo `originale`, se l'errore è nel PDF stesso, una correzione "
-                "diversa dalla proposta di un punto che `revisione.py` non mostra, con il tuo nome nella colonna `chi`. "
-                "Una chiusura si annulla con `revisione.py annulla`, come dice la testa di questo file.",
+                "Le risposte si danno nel controllo in chat, come dice il paragrafo «Come si lavora» del rapporto di ogni "
+                "documento: la sessione di Claude Code porta un punto alla volta con il suo ritaglio, corregge il testo come le "
+                "dici, e i programmi registrano. Il registro non si scrive a mano, né con un foglio di calcolo. Una chiusura si "
+                "annulla con `revisione.py annulla`, come dice la testa di questo file; un testo approvato, con "
+                "`riscrivi.py annulla`.",
                 ""] + dove
     else:
         out += ["## Dove guardare", "", "Niente: tutti i punti dei documenti verificati sono chiusi"
                 + (f"; {len(mai)} documenti non sono ancora verificati" if mai else "")
                 + (f"; {len(illeggibili)} documenti non si leggono, e i loro punti non sono qui" if illeggibili else "")
                 + ".", ""]
-    note = lavoro / "_controllo" / "note-della-persona.md"
-    if note.is_file():
-        quante = sum(1 for r in note.read_text(encoding="utf-8").splitlines() if r.startswith("- `"))
-        out += ["## Le note della persona", "",
-                f"Nel controllo la persona ha lasciato {quante} note: [note-della-persona.md](<_controllo/{note.name}>). "
-                "Non sono correzioni: dicono ciò che la pagina ha mostrato male, e le legge chi corregge il programma.",
-                ""]
     if giudici:
         out += ["## Le misure dei giudici", ""] + misure_giudici([Path(x.strip()) for x in giudici.split(",") if x.strip()]) + [""]
     f = lavoro / f"mattino-{oggi}.md"

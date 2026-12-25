@@ -20,9 +20,13 @@ Uso:  python -I prova_persona.py        esce con 1 se una prova non passa
 """
 import csv
 import json
+import os
 import re
+import subprocess
 import sys
 import tempfile
+import threading
+import time
 from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
@@ -223,6 +227,8 @@ with tempfile.TemporaryDirectory() as t:
                                               riga("Z9", esito="ok")], "riga P1: il registro ricalcolato cambia chi"),
         ("svuota un commento", [riga("P1", esito="ok", chi="Bea Rossi", quando="2026-01-02"), riga("Z9", esito="ok")],
          "riga P1: il registro ricalcolato cambia commento"),
+        ("mette un commento al posto di un altro", [riga("P1", esito="ok", chi="Bea Rossi", quando="2026-01-02", commento="la prova di adesso"), riga("Z9", esito="ok")],
+         "riga P1: il registro ricalcolato cambia commento"),
         ("porta due volte una riga", [riga("P1", esito="ok", chi="Bea Rossi", quando="2026-01-02", commento="visto"),
                                        riga("Z9", esito="ok"), riga("Z9", esito="ok")], "due righe con lo stesso identificativo"),
     ):
@@ -237,6 +243,11 @@ with tempfile.TemporaryDirectory() as t:
     esito("il registro ricalcolato si scrive con tutte le colonne, e puo' riempire una firma che il file non aveva",
           f.read_text(encoding="utf-8-sig").splitlines()[0] == TESTATA and leggi(f)["Z9"]["quando"] == "2026-01-05"
           and set(leggi(f)) == {"P1", "Z9", "P2"}, f.read_text(encoding="utf-8-sig"))
+    R = persona.Registro(f)
+    davanti = che_cosa(lambda: R.sostituisci([riga("P1", esito="ok", chi="Bea Rossi", quando="2026-01-02", commento="la prova di adesso · visto"),
+                                               riga("Z9", esito="ok", quando="2026-01-05"), riga("P2", prima="AB", dopo="A/B")], {"P1": False, "P2": False}))
+    esito("davanti a un commento il registro ricalcolato puo' mettere quello di una decisione nuova: quello di prima resta intero",
+          "Perdita" not in davanti and leggi(f)["P1"]["commento"] == "la prova di adesso · visto", davanti)
 
     # ---------------------------------------------------------------- la correzione della persona
     scrivi(f, [riga("P1", prima="AB", dopo="A/B"), riga("P2", prima="AB", dopo="A-B"), riga("P3"),
@@ -937,6 +948,9 @@ with tempfile.TemporaryDirectory() as t:
           and p2["commento"].startswith("annullato da Bea Rossi il 2026-11-27: i giudici hanno letto male (era «ok» di "
                                         "giudici 3/3, 2026-11-21")
           and L["P3"] == {k: aperta[k] for k in CAMPI}, (p2, L["P3"]))
+    esito("la traccia di un annullamento si riconosce intera, anche dopo un altro commento; le stesse parole dette da una persona non lo sono",
+          persona.annullata(p1["commento"]) and persona.annullata("un commento nuovo · " + p2["commento"])
+          and not persona.annullata("la pagina dice «annullato da», il testo «annulato da»") and not persona.annullata(None), (p1, p2))
     com_era = (f.read_bytes(), persona.file_confronto(f).read_bytes())
     rifiuti = {}
     for nome, rid, chi, perche in (("una riga che non c'e'", "P9", "Bea", "x"),
@@ -972,12 +986,141 @@ with tempfile.TemporaryDirectory() as t:
           and leggi(f)["P2"]["commento"] == "il mio perche' · " + annullato
           and persona.commento_nuovo(riga("X"), "nuovo") == "nuovo"
           and persona.commento_nuovo(riga("X", esito="ok", commento="vecchio"), "nuovo") == "nuovo", (perso, leggi(f)["P2"]))
+    # un annullamento riporta fra virgolette il commento di prima, che puo' finire con una descrizione: le virgolette e la tonda che lo
+    # chiudono non sono parole della persona, e quelle sue restano
+    detta = persona.commento_descritto("Ada", "2026-01-01", "manca un segno («,»)")
+    una = f"annullato da Bea il 2026-01-02: ripensata (era «ok» di Ada, 2026-01-02; il commento era «la prova · {detta}»)"
+    due = f"annullato da Bea il 2026-01-03: ripensata (era «ok» di Ada, 2026-01-03; il commento era «la prova di dopo · {una}»)"
+    esito("una descrizione si legge con le sole parole della persona anche dentro la storia di uno o piu' annullamenti",
+          [persona.descrizioni_del_commento(x) for x in (detta, una, due)] == [[detta]] * 3, [persona.descrizioni_del_commento(x) for x in (una, due)])
     scrivi(f, [dei_giudici, aperta])
     f.write_bytes(f.read_bytes().replace(b"P3;;testo;1;1;;il testo;;;c1osed;closed;;;;;", b"P3;;testo"))
     corto = f.read_bytes()
     corta = che_cosa(lambda: persona.Registro(f).annulla("P2", "Bea", "x", "2026-11-27"))
     esito("un registro con una riga corta non si scrive nemmeno per annullare", corta.startswith("FuoriForma")
           and "meno campi" in corta and f.read_bytes() == corto, corta)
+
+# tre programmi scrivono insieme lo stesso registro, ognuno la riga sua: chi si sente dire che e' cambiato rilegge, e nessuna decisione data per scritta si perde
+UNO_ = r"""
+import sys, time; sys.path.insert(0, sys.argv[1]); import persona
+from pathlib import Path
+f, sua, ultima, storti = Path(sys.argv[2]), sys.argv[3], "", []
+(f.parent / f"pronto-{sua}").write_text("")
+while len(list(f.parent.glob("pronto-*"))) < 3: time.sleep(.002)
+for g in range(15):
+    while True:
+        try:
+            R = persona.Registro(f); r = R.riga(sua)
+            storti += [f"persa al giro {g}"] * ((r["commento"] or "") != ultima)
+            r.update(dopo=f"testo {sua} {g}", commento=f"giro {g}"); R.scrivi({sua}); ultima = f"giro {g}"; break
+        except persona.FuoriForma as e:
+            if persona.Registro.CAMBIATO not in str(e): storti.append(str(e)); break
+print(storti)
+"""
+with tempfile.TemporaryDirectory() as t:
+    f = Path(t) / "registro.csv"
+    scrivi(f, [riga(f"P{k}", prima="a", dopo="a") for k in range(3)] + [riga(f"x{k}", prima="una frase lunga quanto basta " * 4) for k in range(200)])
+    confronto_di(f, {f"P{k}": c("a", "a") for k in range(3)})
+    P_ = [subprocess.Popen([sys.executable, "-I", "-B", "-X", "utf8", "-c", UNO_, str(QUI), str(f), f"P{k}"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT) for k in range(3)]
+    insieme_ = [p.communicate(timeout=100)[0].decode("utf-8", "replace").strip() for p in P_]
+    R, letto_ = persona.Registro(f), leggi(f)
+    alla_fine = {k: (letto_[k]["dopo"], letto_[k]["commento"], R.di_chi(k)) for k in ("P0", "P1", "P2")}
+    esito("tre programmi che scrivono insieme lo stesso registro aspettano il loro turno: nessuna decisione data per scritta si perde, nessuno si ferma per un file che non c'e' piu', e il confronto dice di chi e' ognuna",
+          insieme_ == ["[]"] * 3 and alla_fine == {k: (f"testo {k} 14", "giro 14", "persona") for k in alla_fine} and len(letto_) == 203 and not list(Path(t).glob("*.nuovo")), (insieme_, alla_fine))
+    # il file di passaggio di un programma interrotto si toglie; quello di uno che sta scrivendo no, e il turno che non arriva e' un errore
+    di_prima, (persona.IL_TURNO, persona.INTERROTTO) = (persona.IL_TURNO, persona.INTERROTTO), (0.6, 0.1)
+    altrui = f.with_name(f.name + ".nuovo")
+    altrui.write_text("a meta'", encoding="utf-8")
+    preso = persona.accanto(f)
+    vuoto = preso == altrui and altrui.read_bytes() == b""
+    persona.INTERROTTO = 5
+    try:
+        persona.accanto(f)
+        senza_turno = "preso lo stesso"
+    except OSError as e:
+        senza_turno = type(e).__name__
+    R.riga("P0")["commento"] = "altro"
+    fermato = che_cosa(R.scrivi)
+    persona.IL_TURNO, persona.INTERROTTO = di_prima
+    esito("il file di passaggio di un programma interrotto si toglie, e quello di uno che sta scrivendo resta suo: chi aspetta troppo si ferma, e lo dice", vuoto and senza_turno == "FileExistsError" and altrui.exists()
+          and fermato.startswith("FuoriForma") and "niente scritto" in fermato and leggi(f)["P0"]["commento"] == "giro 14", (vuoto, senza_turno, fermato))
+
+# un altro programma scrive il registro, e il suo confronto, in mezzo alle scritture di questo: il confronto buono e' il suo, e dice che la riga l'ha cambiata un programma. Con quello di chi e' arrivato
+# prima la riga risulterebbe di una persona. Al primo giro l'altro un confronto non lo scrive: lo scrive questo
+with tempfile.TemporaryDirectory() as t:
+    f, vere, in_mezzo = Path(t) / "registro.csv", (persona.Registro._scrivi_file, persona.accanto), {}
+
+    def l_altro(quale="P1", **campi):
+        persona.Registro._scrivi_file, persona.accanto = vere
+        R2 = persona.Registro(f)
+        R2.riga(quale).update(campi or {"dopo": "dei giudici"})
+        R2.scrivi()
+
+    def dopo_il_registro(self, campi, righe):
+        vere[0](self, campi, righe)
+        l_altro()
+
+    def prima_del_turno(g, *a, **k):
+        l_altro()
+        return vere[1](g, *a, **k)
+    for quando in ("mentre aspetta il turno del confronto", "dopo il suo registro", "al primo giro"):
+        scrivi(f, [riga(f"P{k}", prima="a", dopo="a") for k in range(2)])
+        confronto_di(f, {f"P{k}": c("a", "a") for k in range(2)})
+        if quando == "al primo giro":
+            persona.file_confronto(f).unlink()
+        R = persona.Registro(f)
+        if quando == "mentre aspetta il turno del confronto":
+            persona.accanto = prima_del_turno
+        elif quando == "dopo il suo registro":
+            persona.Registro._scrivi_file = dopo_il_registro
+        else:
+            persona.Registro._scrivi_file = lambda self, campi, righe: (vere[0](self, campi, righe), l_altro(esito="ok", chi="Ada", quando="2026-12-25"))
+        R.riga("P0").update(dopo="della verifica")
+        fatto = che_cosa(lambda: R.scrivi() if quando != "al primo giro" else R.sostituisci([dict(x) for x in R.righe], {"P0": False, "P1": False}))
+        persona.Registro._scrivi_file, persona.accanto = vere
+        R = persona.Registro(f)
+        in_mezzo[quando] = (persona.Registro.CAMBIATO in str(fatto), leggi(f)["P0"]["dopo"], persona.file_confronto(f).exists(), R.di_chi("P0"), R.di_chi("P1"))
+    esito("un altro programma scrive in mezzo alle scritture di questo: chi aspettava il turno si ferma, chi ha gia' scritto il registro lascia il confronto dell'altro, e al primo giro, dove l'altro non ne scrive, scrive il suo",
+          in_mezzo == {"mentre aspetta il turno del confronto": (True, "a", True, "programma", "programma"), "dopo il suo registro": (False, "della verifica", True, "programma", "programma"),
+                       "al primo giro": (False, "della verifica", True, "programma", "programma")}, in_mezzo)
+    # chi ha aspettato il turno, e chiede di riguardare, non riscrive cio' che un altro ha scritto intanto; un file accanto vecchio si toglie subito; e chi aspetta tocca i file che tiene
+    g, tengo = Path(t) / "conti.json", Path(t) / "altro.json.nuovo"
+    g.write_text("di prima", encoding="utf-8")
+    tengo.write_text("", encoding="utf-8")
+    os.utime(tengo, (1, 1))
+    turno, detti = persona.accanto(g), {}
+
+    def aspetta(chi, **k):
+        try:
+            detti[chi] = persona.accanto(g, **k).name
+        except OSError as e:
+            detti[chi] = type(e).__name__
+    chi_aspetta = threading.Thread(target=aspetta, args=("riguarda",), kwargs={"riguarda": True, "tengo": [tengo]})
+    chi_aspetta.start()
+    time.sleep(0.3)
+    turno.write_text("dell'altro", encoding="utf-8")
+    persona.sostituisci_file(turno, g)
+    chi_aspetta.join(30)
+    libero = not turno.exists()
+    persona.accanto(g)
+    os.utime(turno, (1, 1))
+    da = time.monotonic()
+    aspetta("il file accanto e' vecchio")
+    esito("chi ha aspettato il turno e trova il file riscritto si ferma, se lo chiede, e lascia libero il turno; un file accanto che nessuno tocca da un pezzo si toglie subito; e chi aspetta tocca quelli che tiene, perche' nessuno li tolga",
+          detti == {"riguarda": "Riscritto", "il file accanto e' vecchio": "conti.json.nuovo"} and libero and time.monotonic() - da < 2 and g.read_text(encoding="utf-8") == "dell'altro" and time.time() - tengo.stat().st_mtime < 60, (detti, libero))
+    # un file JSON letto mentre un altro lo riscrive: per un istante e' vuoto
+    a_meta = Path(t) / "esito.json"
+    a_meta.write_text("", encoding="utf-8")
+    threading.Timer(0.2, lambda: a_meta.write_text('{"applicate": ["P1"]}', encoding="utf-8")).start()
+    intero = persona.leggi_json(a_meta)
+    a_meta.write_text("{", encoding="utf-8")
+    attese_, persona.ATTESE_SOSTITUZIONE = persona.ATTESE_SOSTITUZIONE, (0.01,)
+    try:
+        rotto = str(persona.leggi_json(a_meta))
+    except ValueError as e:
+        rotto = type(e).__name__
+    persona.ATTESE_SOSTITUZIONE = attese_
+    esito("un file JSON che un altro programma sta riscrivendo si aspetta che sia intero; uno rotto davvero resta un errore", intero == {"applicate": ["P1"]} and "JSONDecodeError" in rotto, (intero, rotto))
 
 print(f"PROVE DI PERSONA: {sum(ESITI)} su {len(ESITI)} passate")
 sys.exit(0 if all(ESITI) else 1)

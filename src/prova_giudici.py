@@ -405,6 +405,13 @@ caso("un ≈ che i tre leggono e il .md no: alla persona", ["md ok"] * 3, APERTO
      md="300 K was measured", letture=[{"testo": "\u2248300 K was measured"}] * 3,
      verifica={"id": "P1", "nota": "segni solo nel PDF: '\u2248'  solo nel .md: ''"},
      messaggio="i giudici leggono anche cio' che il testo del PDF ha e il .md no: alla persona")
+# lo stesso per una tilde e per un primo, comunque i giudici li scrivano; se il .md li ha, scritti in un altro modo, il punto si chiude
+SENZA_IL_SEGNO = (("~", "300 K was measured", "~300 K was measured"), ("~", "300 K was measured", r"$\sim$300 K was measured"), ("′", "300 K was T", "300 K was T′"), ("′", "300 K was T", r"300 K was T$^{\prime}$"))
+for segno, scritto, letto in SENZA_IL_SEGNO:
+    caso(f"un «{segno}» che i tre leggono, «{letto}», e il .md no: alla persona", ["md ok"] * 3, APERTO, md=scritto, letture=[{"testo": letto}] * 3,
+         verifica={"id": "P1", "nota": f"segni solo nel PDF: '{segno}'  solo nel .md: ''"}, messaggio="i giudici leggono anche cio' che il testo del PDF ha e il .md no: alla persona")
+caso("un «~» che il .md ha come i tre lo leggono, scritto in un altro modo, non ferma il punto", ["md ok"] * 3, {"esito": lambda v: v == "ok"}, md="∼300 K was measured",
+     letture=[{"testo": "~300 K was measured"}] * 3, verifica={"id": "P1", "nota": "segni solo nel PDF: '~'  solo nel .md: ''"})
 caso("una formula a parte con la proposta, che i giudici leggono con un esponente in piu': alla persona", ["dopo"] * 3,
      APERTO, md="$$a = l0$$", letture=[{"testo": "$$a = 10^{2}$$"}] * 3,
      elemento={"tipo": "formula", "forma": "scelta", "candidati": {"md": "$$a = l0$$", "prima": "$$a = l0$$", "dopo": "$$a = 10$$"},
@@ -1150,7 +1157,7 @@ caso("tre letture uguali al .md anche nei segni: il veto non c'e', e il punto si
      letture=[{"testo": r"at 353 K): $\rho = 1$ and"}] * 3)
 
 # I giudici concordi diventano proposta anche quando lo strato di testo del PDF non porta i caratteri in fila: in una
-# formula li porta nell'ordine in cui sono disegnati. Il caso vero di p. 976, riga 39: tre letture con «\nu» a destra
+# formula li porta nell'ordine in cui sono disegnati. Per esempio: tre letture con «\nu» a destra
 # dell'uguale, il .md con tre «v», il testo del PDF con due «v» e una «ν» fuori ordine. I conti tornano cambiandone una
 # sola, e il posto lo dicono i giudici: e' una proposta, mai una chiusura, e la lettera si scrive «\nu». Le guardie: un
 # testo del PDF tronco a 300 caratteri, uno con un carattere che non si legge, uno i cui conti non tornano, e il .md che
@@ -1208,6 +1215,12 @@ esito("una lettera greca nuova fuori da una formula resta il carattere; dentro u
       and (visti.get("comando gia' nel pezzo") or {}).get("alla_lettera") is False
       and (visti.get("letture con il carattere") or {}).get("dopo", "").startswith(chr(92) + "nu"),
       dettaglio)
+
+SEGNI_ = {("″", 'a pipe of 5"'): True, ("″", "a pipe of 5”"): True, ("″", "a pipe of 5''"): True, ("″", r"a pipe of $5^{\prime\prime}$"): True, ("″", "a pipe of 5'"): False, ("°", r"a tilt of $5^{\circ}$"): True, ("°", r"a tilt of $5^\circ$"): True, ("°", "a tilt of 5"): False}
+GUIDA_SEGNI = GUIDA.split("import giudici")[0] + "import giudici, json" + A + "print(json.dumps([giudici.letto_dai_giudici(*x) for x in json.loads(sys.argv[2])]))"
+r = subprocess.run([sys.executable, "-I", "-B", "-c", GUIDA_SEGNI, str(QUI), json.dumps([*SEGNI_])], capture_output=True, env=ambiente())
+visti_ = dict(zip(SEGNI_, json.loads(r.stdout.decode("utf-8", "replace").strip().splitlines()[-1]))) if r.returncode == 0 else {}
+esito("il secondo scritto con le virgolette, e il grado scritto con il suo comando, sono quei segni: se i giudici li leggono e il .md non li ha, il punto non si chiude", visti_ == SEGNI_, str({k: v for k, v in visti_.items() if v != SEGNI_[k]}) + r.stderr.decode("utf-8", "replace")[-400:])
 
 print(f"PROVE DI GIUDICI: {sum(ESITI)} su {len(ESITI)} passate")
 sys.exit(0 if all(ESITI) else 1)

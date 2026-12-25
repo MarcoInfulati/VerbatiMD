@@ -12,6 +12,7 @@ Dati bibliografici: se il PDF ha un DOI in prima pagina o nei metadati, li chied
 e vanno completati a mano nell'elenco.
 """
 
+import contextlib
 import csv
 import datetime
 import os
@@ -28,12 +29,14 @@ from pathlib import Path
 import pypdfium2 as pdfium
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import persona  # noqa: E402
 from luoghi import LAVORO  # noqa: E402
 PDF2MD = Path(__file__).with_name("pdf2md.py")
 MAX_LEN = 40
 SEGNO = "rinomina-da-finire.txt"   # in _raw: una rinomina cominciata e non finita
 UA = "pdf2md-local/0.1"
-DOI_RE = re.compile(r"\b(10\.\d{4,9}/[^\s\"<>\]\)\[,;]+)", re.I)
+# una parentesi fa parte del DOI se si chiude dentro di lui, come in «S0017-9310(02)00180-0»; quella che lo racchiude no
+DOI_RE = re.compile(r"\b(10\.\d{4,9}/(?:[^\s\"<>\]\[(),;]|\([^\s\"<>\]\[(),;]*\))+)", re.I)
 
 VUOTE = set("""a an the of on in for and to with by from at as or into onto via its their this that
 under over between among toward towards using based""".split())
@@ -84,6 +87,12 @@ def doi_nel_pdf(pdf: Path) -> tuple[str | None, str]:
         if m:
             return m.group(1).rstrip("."), testo
     return None, testo
+
+
+def pagine_senza_testo(pdf: Path) -> tuple[int, int]:
+    """Quante pagine del PDF non portano nessun carattere, e quante ne ha: in una scansione, nessuna ne porta."""
+    doc = pdfium.PdfDocument(str(pdf))
+    return sum(not doc[k].get_textpage().get_text_range().strip() for k in range(len(doc))), len(doc)
 
 
 def titolo_nel_testo(titolo: str, testo: str) -> float:
@@ -216,7 +225,7 @@ def conserva_nomi(f: Path):
     forse le correzioni della persona, che le proposte nuove cancellerebbero."""
     if f.exists():
         copia = f.with_name(f"{f.stem}-{datetime.datetime.now():%Y-%m-%d-%H%M%S}{f.suffix}")
-        f.replace(copia)
+        persona.riprova(f.replace, copia)
         print(f"AVVISO - nomi.csv c'era gia': resta in {copia.name}, con le correzioni che portava", flush=True)
 
 
@@ -307,18 +316,22 @@ def applica(lavoro: Path):
                           f"({type(e).__name__}: {e})")
             continue
         nuova = lavoro / n
-        pdf_rinominato = False
+        cartella_a_posto = nome_disco == n  # come testo: su Windows i due percorsi risultano uguali se cambiano le maiuscole
         try:
+            # prima la cartella: un file aperto li' dentro da un altro programma la ferma, e allora niente ha ancora cambiato nome
+            if not cartella_a_posto:
+                persona.riprova(vecchia.rename, nuova)
+                cartella_a_posto = True
             if pdf.name != f"{n}.pdf":
-                pdf.rename(vecchia / f"{n}.pdf")
-                pdf_rinominato = True
-            if nome_disco != nuova.name:  # come testo: su Windows i due percorsi risultano uguali se cambiano le maiuscole
-                vecchia.rename(nuova)
+                persona.riprova((nuova / pdf.name).rename, nuova / f"{n}.pdf")
         except OSError as e:
-            # un file tenuto aperto da un altro programma, per esempio: la riga resta da finire, e il giro
-            # prosegue, perche' le rinomine a meta' delle righe prima vanno dette
-            che = "il PDF ha gia' il nome nuovo, la cartella no" if pdf_rinominato else "la rinomina non si fa"
-            a_meta.append(f"{r['cartella']} -> {n}: {che} ({type(e).__name__}: {e})")
+            # la riga resta da finire, e il giro prosegue, perche' le rinomine a meta' delle righe prima vanno dette
+            if not cartella_a_posto:
+                with contextlib.suppress(OSError):  # se il segno resta, il giro dopo rifa' la riga lo stesso
+                    (vecchia / "_raw" / SEGNO).unlink()
+            che = "la cartella ha gia' il nome nuovo, il PDF no" if cartella_a_posto else "la rinomina non si fa, e niente e' cambiato"
+            a_meta.append(f"{r['cartella']} -> {n}: {che} ({type(e).__name__}: {e}). Si finisce rilanciando nomi.py applica, "
+                          f"quando nessun altro programma tiene aperta la cartella")
             continue
         # rigenera index.md e testo.md (riusa l'uscita di MinerU gia' presente)
         # -X utf8: con -I il figlio ignora PYTHONIOENCODING, e su Windows scriverebbe in cp1252 un percorso con «ł»

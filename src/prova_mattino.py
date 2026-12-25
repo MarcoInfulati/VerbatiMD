@@ -10,7 +10,9 @@ che scrive la riga della tabella o la misura. Le prove: un punto chiuso dai giud
 persona; una riga di un punto che non c'e' piu'; --giudici nella forma dell'uso, con lo spazio; una
 prova su cui i tre sbagliano insieme, che deve dire DA GUARDARE, e un punto vero, che non conta; un
 giro che non c'e' e uno con esito.json rotto, che lo dicono senza togliere il file; uno stato rotto e
-un errore a meta' del documento, che lasciano una riga sola.
+un errore a meta' del documento, che lasciano una riga sola; le correzioni della rilettura da approvare e i
+paragrafi da rileggere, che senza punti aperti tengono il documento fra quelli da guardare; e che uno stato
+e' rotto per il mattino quando lo e' per la notte.
 
 Uso:  python -I prova_mattino.py        esce con 1 se una prova non passa
 """
@@ -197,6 +199,10 @@ with tempfile.TemporaryDirectory() as t:
     rc, testo, out = mattino(lavoro)
     esito("due punti che differiscono solo nelle cifre stanno in due gruppi, e il .md si mostra com'e'",
           rc == 0 and testo.count("— 1 punto:") == 2 and "B legge 47,1" in testo and "`a | b`" in testo, out + testo)
+    (raw / "stato-verifica.json").write_text(json.dumps({"riga": "verificato il 2026-01-01; una verifica successiva ha trovato 2 punti"}), encoding="utf-8")
+    _, verificato, _ = mattino(lavoro)
+    esito("i punti che una verifica successiva ha trovato in un documento verificato si elencano, e si dice che resta verificato",
+          "Il documento resta verificato" in verificato and verificato.count("— 1 punto:") == 2 and "resta verificato" not in testo, verificato)
 
 # un documento mai verificato ha la sua riga, e il file non dice che tutto e' chiuso; un apice inverso nel testo
 # del .md non chiude il codice
@@ -402,6 +408,43 @@ for stato_rotto in ({"campione": {"rivisti": 2, "errori": 5}}, {"riga": 5, "camp
         rc, testo, out = mattino(lavoro)
         esito(f"lo stato {json.dumps(stato_rotto)} e' illeggibile, come per la notte", rc == 0 and "| doc | stato illeggibile" in testo,
               out + testo)
+# un documento senza punti aperti che aspetta la persona per le correzioni della rilettura, o i lettori: il mattino lo nomina; di uno
+# verificato, o che ha un campione e che nessuno ha cominciato a rileggere, no
+with tempfile.TemporaryDirectory() as t:
+    lavoro = Path(t)
+    for nome, stato in {"da-approvare": {"rilettura": {"paragrafi": 40, "letti": 23, "da_chiedere": 17}},
+                        "da-rileggere": {"rilettura": {"paragrafi": 40, "letti": 10, "da_chiedere": 0}},
+                        "con-un-campione": {"rilettura": {"paragrafi": 40, "letti": 0, "da_chiedere": 0}, "campione": {"estratti": 30, "rivisti": 30}},
+                        "col-campione-e-un-lettore": {"rilettura": {"paragrafi": 41, "letti": 0, "da_chiedere": 0, "aspettano_l_altro": 41}, "campione": {"estratti": 30, "rivisti": 30}},
+                        "finito": {"riga": "verificato il 2026-01-01", "rilettura": {"paragrafi": 40, "letti": 5, "da_chiedere": 0}, "campione": {"estratti": 30, "rivisti": 30}}}.items():
+        raw = lavoro / nome / "_raw"
+        raw.mkdir(parents=True)
+        (lavoro / nome / "testo.md").write_text("x" + chr(10), encoding="utf-8")
+        (raw / "verifica.json").write_text(json.dumps({"punti": []}), encoding="utf-8")
+        (raw / "stato-verifica.json").write_text(json.dumps({"riga": "in corso", "simboli_da_confermare": 0, **stato}), encoding="utf-8")
+    rc, testo, out = mattino(lavoro)
+    dove = testo.split("## Dove guardare")[-1]
+    esito("un documento senza punti aperti con correzioni della rilettura da approvare, o paragrafi da rileggere, si nomina in «Dove guardare», e la tabella dice quanti "
+          "paragrafi sono riletti; uno verificato, o che si chiude con il campione, no",
+          rc == 0 and "| da-approvare | 0 | 0 | 0 | 0 di 0 | 23 di 40 |" in testo and "Niente:" not in testo
+          and "- **rilettura** — 17 correzioni già scritte, da approvare" in dove.split("### da-approvare")[-1].split("###")[0]
+          and "- **rilettura** — 30 paragrafi su 40 non hanno ancora le due letture sulle pagine" in dove.split("### da-rileggere")[-1]
+          and "- **rilettura** — 41 paragrafi su 41 non hanno" in dove.split("### col-campione-e-un-lettore")[-1].split("###")[0]
+          and "con-un-campione" not in dove and "finito" not in dove, out + testo)
+
+# chi ha guardato il campione: gli errori trovati dall'assistente non si dicono della persona; e uno stato che la notte dice fuori forma lo e'
+# anche qui
+for campione, atteso in (({"estratti": 5, "rivisti": 5, "errori": 2, "dall_assistente": 5}, "2 errori trovati in 5 voci riviste (5 dall'assistente, 0 da una persona)"),
+                         ({"estratti": 3, "rivisti": 1, "errori": 0, "dall_assistente": 2}, "| doc | stato illeggibile")):
+    with tempfile.TemporaryDirectory() as t:
+        lavoro = Path(t)
+        raw = lavoro / "doc" / "_raw"
+        raw.mkdir(parents=True)
+        (raw / "verifica.json").write_text(json.dumps({"punti": []}), encoding="utf-8")
+        (raw / "stato-verifica.json").write_text(json.dumps({"riga": "in corso", "campione": campione}), encoding="utf-8")
+        rc, testo, out = mattino(lavoro)
+        esito(f"il campione {json.dumps(campione)}, con le voci guardate dall'assistente, da' {atteso!r}", rc == 0 and atteso in testo and "dalla persona" not in testo, out + testo)
+
 # le chiusure dei giudici del campione si mostrano a parte; con i loro errori oltre le loro riviste lo stato e'
 # illeggibile
 for campione, atteso in (({"rivisti": 30, "estratti": 30, "giudici_rivisti": 3, "giudici_estratti": 10},
@@ -478,13 +521,10 @@ with tempfile.TemporaryDirectory() as t:
           "un punto senza testo non mostra due apici",
           rc == 0 and "`libro/_raw/capitoli.json`" in testo and "| libro / 01-a |" not in testo and "| doc | 1 |" in testo
           and "``" not in testo.split("Dove guardare")[-1], out + testo)
-    esito("«Dove guardare» manda le risposte ai programmi che le registrano, l'annullamento di una chiusura al suo "
-          "comando, e al registro a mano solo i casi che nessuno registra", "`controllo.py leggi`" in testo
-          and "`revisione.py`" in testo
-          and "vanno a mano solo `originale`" in testo and "colonna `esito`" not in testo
-          and "e l'annullamento di una chiusura dei giudici" not in testo
-          and "Una chiusura si annulla con `revisione.py annulla`" in testo
-          and "con un editor di testo e non con un foglio di calcolo" in testo, testo[-1500:])
+    esito("«Dove guardare» manda le risposte al controllo in chat, l'annullamento di una chiusura e di un testo approvato ai loro comandi, e a mano "
+          "nel registro niente", "nel controllo in chat" in testo and "Il registro non si scrive a mano, né con un foglio di calcolo" in testo
+          and "colonna `esito`" not in testo and "Una chiusura si annulla con `revisione.py annulla`" in testo
+          and "`riscrivi.py annulla`" in testo, testo[-1500:])
 
 # un registro che non e' nella forma che i programmi riscrivono: il file del mattino dice il file e la ragione
 with tempfile.TemporaryDirectory() as t:
@@ -502,7 +542,8 @@ with tempfile.TemporaryDirectory() as t:
           rc == 0 and len(riga_doc) == 1 and "stato illeggibile (ValueError: registro.csv porta colonne" in riga_doc[0]
           and "(mia nota)" in riga_doc[0] and riga_doc[0].endswith("| | | |"), out + testo)
 
-# le note che la persona ha lasciato nel controllo: il mattino dice quante sono e dove stanno
+# il mattino annuncia i soli file che i programmi scrivono: un file di note della persona nella cartella del controllo
+# nessun programma lo scrive, e chi lo cercasse dal mattino troverebbe note che nessuno aggiorna
 with tempfile.TemporaryDirectory() as t:
     lavoro = Path(t)
     (lavoro / "_controllo").mkdir()
@@ -514,10 +555,10 @@ with tempfile.TemporaryDirectory() as t:
     r = subprocess.run([sys.executable, "-I", "-B", str(QUI / "mattino.py"), str(lavoro)], capture_output=True, env=env)
     f = lavoro / f"mattino-{datetime.date.today().isoformat()}.md"
     testo = f.read_text(encoding="utf-8") if f.exists() else ""
-    bene = (r.returncode == 0 and "## Le note della persona" in testo
-            and "ha lasciato 2 note: [note-della-persona.md](<_controllo/note-della-persona.md>)" in testo)
+    bene = (r.returncode == 0 and bool(testo) and "note della persona" not in testo.lower()
+            and "note-della-persona.md" not in testo)
     ESITI.append(bene)
-    print(("ok    " if bene else "FALLITA ") + "il mattino dice quante note la persona ha lasciato nel controllo, e dove")
+    print(("ok    " if bene else "FALLITA ") + "il mattino non annuncia le note della persona, che nessun programma scrive piu'")
 
 print(f"PROVE DI MATTINO: {sum(ESITI)} su {len(ESITI)} passate")
 sys.exit(0 if all(ESITI) else 1)

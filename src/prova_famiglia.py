@@ -291,11 +291,10 @@ else:
     s = visto["P8_rimessa"]
     esito("rimesso il valore che il programma aveva scritto, la segnalazione tace e la correzione porta quel valore",
           s["stato"] == "visto" and s["avvisi"] == [] and ["P8", "0.50"] in s["correzioni"], json.dumps(s, ensure_ascii=False))
-    esito("il rapporto della verifica dice quali programmi registrano le risposte, che cosa registrano, e che i due casi "
-          "che nessun programma registra si scrivono nel registro con un editor di testo, non con un foglio di calcolo",
-          "`controllo.py leggi` scrive nel registro le risposte `ok`" in visto["come_si_lavora"]
-          and "revisione.py" in visto["come_si_lavora"] and "nessun programma registra ancora" in visto["come_si_lavora"]
-          and "con un editor di testo, non con un foglio di calcolo" in visto["come_si_lavora"],
+    esito("il rapporto della verifica dice che le risposte si danno in chat, che il registro lo scrivono i programmi e non una mano, e i "
+          "comandi che annullano una chiusura e un testo approvato",
+          all(x in visto["come_si_lavora"] for x in ("nel controllo in chat", "lo scrivono i programmi", "non si scrive a mano, né con un foglio di calcolo",
+                                                     "`revisione.py annulla`", "`riscrivi.py annulla`")),
           visto["come_si_lavora"])
     a = visto["annulla"]
     esito("revisione.py annulla toglie la chiusura dei giudici e quella della persona: giudici.py applica, rilanciato, "

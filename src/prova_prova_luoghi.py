@@ -8,6 +8,7 @@ temporanea, con prove finte accanto: una che cade, una che passa, e prova_errori
 perche' non e' la prova di un programma. Guarda l'uscita, la riga che il richiamo scrive e l'ultima riga, che e'
 quella che il README fa leggere a chi installa; con un luoghi.py rotto guarda che le prove dei luoghi cadute
 lo dicano con «FALLITA» e che l'ultima riga dica NON PASSATE anche se le prove degli altri programmi passano.
+Con prove finte che si aspettano a vicenda guarda che girino insieme, e che il giro dica a che punto e'.
 Con --solo guarda che girino le sole prove nominate, che l'ultima riga dica «PROVE SCELTE» con nomi che, ridati a
 --solo, lanciano le stesse prove, e che una riga di comando che non si capisce fermi il giro con la sua ragione.
 
@@ -18,6 +19,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
@@ -33,15 +35,20 @@ def esito(nome, bene, dettaglio):
         print("      " + dettaglio[-600:])
 
 
-def richiamo(finte: dict[str, str], luoghi: str | None = None, argomenti: tuple = ()):
+def richiamo(finte: dict[str, str], luoghi: str | None = None, argomenti: tuple = (), al_posto: tuple[str, str] | None = None):
     """Copia luoghi.py e prova_luoghi.py in una cartella temporanea con le prove finte, e lancia il richiamo.
-    Con luoghi, al posto di luoghi.py va quel testo; con argomenti, il richiamo li riceve sulla riga di comando."""
+    Con luoghi, al posto di luoghi.py va quel testo; con argomenti, il richiamo li riceve sulla riga di comando; con al_posto, nella
+    copia di prova_luoghi.py un testo ne prende un altro: un'attesa di mezzo minuto qui dura una frazione."""
     with tempfile.TemporaryDirectory() as t:
         T = Path(t)
         for f in ("luoghi.py", "prova_luoghi.py"):
             shutil.copy(QUI / f, T / f)
         if luoghi is not None:
             (T / "luoghi.py").write_text(luoghi, encoding="utf-8")
+        if al_posto:
+            t0 = (T / "prova_luoghi.py").read_text(encoding="utf-8")
+            assert t0.count(al_posto[0]) == 1, al_posto
+            (T / "prova_luoghi.py").write_text(t0.replace(*al_posto), encoding="utf-8")
         for nome, codice in finte.items():
             (T / nome).write_text(codice, encoding="utf-8")
         env = {k: v for k, v in os.environ.items() if not k.upper().startswith("VERBATIMD_")}
@@ -82,6 +89,34 @@ rc, out = richiamo({"prova_errori.py": ESCE_0})
 esito("senza prove da lanciare il richiamo esce con 1, e lo dice",
       rc == 1 and "nessun file prova_*.py: il richiamo non ne trova" in out
       and ultima(out) == "PROVE DELL'INSTALLAZIONE: NON PASSATE - nessun file prova_*.py", out)
+
+# ---- insieme, e dicendo a che punto e'. Ognuna delle due scrive il suo segno e aspetta quello dell'altra: in fila la prima non lo vedrebbe mai
+ASPETTA = ("import pathlib, sys, time" + A + "qui = pathlib.Path(__file__).parent" + A + "(qui / '{0}').write_text('x')" + A + "fine = time.time() + 40" + A
+           + "while not (qui / '{1}').exists() and time.time() < fine:" + A + "    time.sleep(0.05)" + A
+           + "print('la riga di mezzo di {0}')" + A + "print('PROVE DI {0}: 1 su 1 passate')" + A + "sys.exit(0 if (qui / '{1}').exists() else 1)" + A)
+rc, out = richiamo({"prova_a.py": ASPETTA.format("a", "b"), "prova_b.py": ASPETTA.format("b", "a")})
+esito("due prove che si aspettano a vicenda passano: girano insieme; di ognuna che finisce c'e' una riga, con quante sono e la sua ultima riga sola",
+      rc == 0 and "  1 di 2 - " in out and "  2 di 2 - " in out and out.count(": PROVE DI a: 1 su 1 passate") == 1 and out.count(": PROVE DI b: 1 su 1 passate") == 1
+      and "la riga di mezzo" not in out and ultima(out) == "PROVE DELL'INSTALLAZIONE: TUTTE PASSATE", out)
+PARLA = "import sys" + A + "sys.stdout.reconfigure(encoding='utf-8')" + A + "print('ok    la prima')" + A + "print('FALLITA la «seconda»')" + A + "print('PROVE: 1 su 2')" + A + "sys.exit(1)" + A
+rc, out = richiamo({"prova_parla.py": PARLA, "prova_buona.py": ESCE_0})
+esito("di una prova che cade si legge tutto cio' che ha scritto, sotto la sua riga; una che passa senza scrivere niente si dice passata",
+      rc == 1 and "parla, " in out and "CADUTA" in out and "ok    la prima" in out and "FALLITA la «seconda»" in out
+      and any("buona, " in x and x.endswith(": passata") for x in out.splitlines()), out)
+LENTA = "import time" + A + "time.sleep(2)" + A
+rc, out = richiamo({"prova_lenta.py": LENTA}, al_posto=("OGNI = 30", "OGNI = 0.3"))
+esito("finche' non finisce niente il giro dice ogni tanto quali prove sono in corso", rc == 0 and "finite 0 di 1, in corso lenta" in out, out)
+rc, out = richiamo({"prova_lenta.py": LENTA, "prova_buona.py": ESCE_0}, al_posto=("TETTO = 1800", "TETTO = 0.5"))
+esito("una prova oltre il tetto di tempo cade, si nomina con il tetto, e le altre finiscono",
+      rc == 1 and "1 file su 2 passati; non passati: prova_lenta.py (oltre 0.5 secondi)" in out, out)
+
+CON_UN_FIGLIO = ("import subprocess, sys, time" + A + "print('prima del figlio', flush=True)" + A
+                 + "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(20)'], stdout=sys.stdout, stderr=sys.stderr)" + A + "time.sleep(20)" + A)
+da = time.monotonic()
+rc, out = richiamo({"prova_figlio.py": CON_UN_FIGLIO}, argomenti=("--solo", "figlio"), al_posto=("TETTO = 1800", "TETTO = 1"))
+quanto = time.monotonic() - da
+esito("oltre il tetto il giro non aspetta nemmeno un processo che la prova ha lanciato, e cio' che lei aveva scritto si legge",
+      rc == 1 and "non passati: prova_figlio.py (oltre 1 secondi)" in out and "prima del figlio" in out and quanto < 15, f"{quanto:.0f} s" + A + out)
 
 # ---- --solo: le sole prove nominate, e un'ultima riga che non parla dell'installazione
 DUE = {"prova_uno.py": ESCE_0, "prova_due.py": ESCE_1, "prova_errori.py": ESCE_1}

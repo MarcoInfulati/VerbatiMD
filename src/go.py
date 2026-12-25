@@ -1,43 +1,60 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""go.py - la coda: da un PDF messo nella porta alla pagina del controllo, senza la persona.
+"""go.py - la coda: da un PDF messo nella porta al controllo della persona, senza la persona.
 
 Perche' esiste. I passi che portano un PDF al controllo della persona sono programmi separati, e l'ordine
 fra loro e' una regola: i giudici dopo la verifica, niente applicato se una prova e' unanime e sbagliata,
 la copia prima di scrivere. Una regola che sta nella testa di chi lancia i programmi si puo' saltare; qui
 sta in un programma solo, che ogni volta guarda che cosa c'e' sul disco, fa tutti i passi che puo', e dove
 gli serve chi lo ha lanciato lo dice in una riga. Due cose sole non le puo' fare un programma: far leggere
-i ritagli ai tre giudici, e pubblicare la pagina del controllo. Le fa la sessione di Claude Code che lo
-lancia, e nient'altro: non sceglie mai quale passo viene dopo.
+i ritagli ai sub-agent - i tre giudici, chi rilegge il testo -, e fare con la
+persona il controllo in chat. Le fa la sessione di Claude Code che lo lancia: per il controllo porta alla
+persona i messaggi che controllo.py scrive, e a controllo.py le sue parole; non sceglie mai quale passo viene
+dopo.
 
 Uso (con il Python dell'ambiente MinerU, in background):
-    go.py avanti [--rinomina [--nomi-confermati]] [--solo <cartella>] [--riprova]
+    go.py avanti [--rinomina [--nomi-confermati]] [--solo <cartella> [--nome <sezione>]] [--riprova]
         lavora la coda finche' puo', poi esce dicendo che cosa serve. Rilanciato, riprende dal disco.
         Senza --rinomina un PDF sciolto prende il suo nome d'arrivo, ripulito dei caratteri che rompono
         un percorso o un collegamento; con --rinomina il nome cognome-anno-titolo, dal DOI che il PDF
         porta e da Crossref: la prima volta stampa l'elenco dei nomi e si ferma, e parte quando lo si
         rilancia con --nomi-confermati. Il nome si da' prima che la cartella del documento nasca.
-        --solo prende in coda una cartella documento che c'e' gia'. --riprova ritenta i documenti fermi
-        per un errore.
+        --solo prende in coda una cartella documento che c'e' gia'; con --nome, di un libro lavora la sola
+        sezione nominata, e le altre restano come sono. --riprova ritenta i documenti fermi per un errore.
+        Senza luoghi dichiarati la cartella dei documenti e' data, accanto ai programmi: se non c'e' nasce
+        qui. Una cartella dichiarata, o data con --lavoro, che non c'e' ferma invece il lancio: e' scritta
+        male, e lavorare in una cartella nuova e vuota lo nasconderebbe.
+    go.py controllato <cartella> --chi "<nome>" [--nome <sezione>]
+        il controllo in chat e' finito, o la persona lo ferma: porta nel registro e nel testo le risposte
+        che controllo.py ha scritto nel file del controllo; se resta qualcosa prepara il controllo dopo,
+        altrimenti scrive il certificato. Le voci rimaste senza risposta tornano nel controllo dopo. Se dei
+        paragrafi vanno riletti, il controllo dopo lo prepara il go.py avanti della riga POI, che li fa rileggere
+    go.py riguarda <cartella> [--nome <sezione>]
+        un documento verificato resta verificato, e la coda non lo ricontrolla: lo riguarda questo comando, in via
+        eccezionale, quando lo chiede la persona. Rilancia la sola verifica, con i programmi di adesso. Se non trova niente resta
+        tutto com'era. Se trova soltanto cio' che il programma sa portare da se', la correzione di una regola fissa o il ritiro di una
+        che la persona ha annullato, il testo la porta, e certificato e consegna si rifanno. Se trova dei punti, o se la persona aveva
+        riaperto una voce, il documento torna al controllo con quelli soli, e finche' sono aperti il certificato dice che non vale: il
+        testo consegnato resta com'e', e le regole entrano con la fine del controllo. Le decisioni di prima restano
     go.py nome "<file.pdf>" <nome>         cambia un nome dell'elenco, prima della conferma
-    go.py pubblicata <cartella> <indirizzo> [--nome <sezione>]
-        registra dove la sessione ha pubblicato la pagina del controllo di un documento
-    go.py risposte <cartella> --file <risposte.json> --chi "<nome>" [--nome <sezione>]
-        porta nel registro e nel testo le risposte che la persona ha dato nella pagina; se resta
-        qualcosa scrive la pagina nuova, altrimenti il certificato
+    go.py modelli [--giudici <modello> <effort>] [--secondo <modello> <effort>] [--accetta]
+        i modelli che leggono le pagine (modelli.py): il primo e' dei giudici e del primo lettore, il secondo del secondo
+        lettore. Si scelgono al primo lancio, e valgono finche' non si cambiano; senza opzioni dice quali sono. Con
+        --accetta la persona da' per buoni quelli del comando, o quelli gia' scelti, quando la prova di chi risponde non lo dice
     go.py stato                            dove sta ogni documento della coda, senza far partire niente; e i
         documenti della cartella di lavoro che la coda non ha preso, con lo stato della loro verifica
     go.py permessi                         scrive nella cartella di VerbatiMD, in .claude/settings.local.json, le
         regole con cui la sessione di Claude Code lancia senza chiedere i programmi che lancia lei - questo,
-        controllo.py e candidati.py -, per il Python che esegue il comando. Si lancia una volta per postazione, e
-        di nuovo se il Python o la cartella cambiano. Le regole di prima e le altre voci del file restano. Si
+        controllo.py, riscrivi.py e candidati.py -, per il Python che esegue il comando, e corregge senza chiedere la
+        copia del .md che riscrivi.py le apre. Si lancia una volta per postazione, e di nuovo se il Python, la cartella
+        o quella dei documenti cambiano. Le regole di prima e le altre voci del file restano. Si
         ferma senza scrivere se il percorso del Python o dei programmi porta uno spazio: un comando cosi' vuole
         le virgolette, e una regola non lo riconosce
     --ingresso <cartella> e --uscita <cartella> servono alle prove e a un giro una volta sola: la porta e
         la consegna di ogni giorno si dichiarano nei luoghi. Il rilancio che la coda stampa le riporta,
         perche' un giro di prova che le perdesse consegnerebbe nella cartella dei luoghi. Per la stessa
         ragione go.py avanti le tiene in _controllo/go-lancio.json finche' un altro go.py avanti non ne
-        da' altre, o nessuna: go.py risposte e go.py stato lanciati senza prendono quelle, e cosi' il
+        da' altre, o nessuna: go.py controllato e go.py stato lanciati senza prendono quelle, e cosi' il
         rilancio che stampa controllo.py.
 
 La porta. I PDF da convertire si mettono nella porta, la cartella che i luoghi chiamano INGRESSO: di
@@ -61,39 +78,67 @@ I passi di un documento, nell'ordine:
     giudici: i ritagli e le prove con gli errori inseriti; qui serve la sessione, e intanto la scheda
         grafica passa al documento dopo
     le letture dei giudici: se una prova e' unanime e sbagliata non si applica niente e tutto va alla
-        persona; altrimenti la copia, i verdetti unanimi nel registro, le correzioni nel testo
-    il controllo della persona: il file, e la pagina; qui serve la sessione, che la pubblica
-    le formule: dopo le risposte della persona, cio' che ha scritto o descritto sulla formula di un punto aperto
-        va all'agent che la riscrive in LaTeX (formule.py); qui serve la sessione, e la formula riscritta torna
-        alla persona come una proposta, nella pagina dopo. La pagina e la consegna nascono allora al rilancio
-        della coda, non subito dopo le risposte
+        persona; altrimenti la copia, i verdetti unanimi nel registro, le correzioni nel testo. Quelle che le regole hanno deciso
+        entrano nel testo anche senza i verdetti, prima della rilettura: i lettori leggono il testo che la persona vedra'
+    la rilettura (rilettura.py): dei sub-agent rileggono ogni paragrafo sulle immagini delle pagine e scrivono le
+        correzioni, che la persona trova gia' fatte, ciascuna con il suo perche'. Ogni paragrafo vuole due letture, di
+        due modelli diversi, o quella della persona che ne approva il testo: senza, il documento non arriva a «verificato». Una
+        lettura che manca - il lettore e' caduto, il file non e' finito, un'immagine e' senza la sua sigla - si chiede di nuovo
+        al solo lettore che non l'ha data, e intanto la persona puo' cominciare dalle correzioni che ci sono: quando arriva il
+        controllo si rifa', o, se lei lo ha cominciato, entra prima che il documento si chiuda. Finche' nessuno ha letto niente
+        il documento aspetta. Se la lettura non arriva nemmeno la seconda volta la coda su quel documento si ferma, e una riga
+        ERRORE dice che cosa fare. Una lettura che c'e', e non si registra, non si richiede da se': lo dice un AVVISO, e ci riprova il lancio
+        dopo; se nemmeno allora si registra il documento e' fermo, lo dice una riga ERRORE, e --riprova la richiede ai lettori
+    il controllo della persona, in chat: il file del controllo (controllo.py prepara), da cui controllo.py
+        messaggio scrive i messaggi uno alla volta; qui serve la sessione, che li porta alla persona, corregge con lei
+        la copia del .md e la fa entrare al suo «sì» (riscrivi.py), e a controllo finito lancia go.py controllato. Dal
+        primo messaggio il .md e' la fonte, e nessun passo lo rigenera dalla lettura. Gli avvisi di prepara - un ritaglio che non si fa, le
+        correzioni proposte che non si leggono - vanno fra gli AVVISO, perche' la persona li senta
     la consegna in _OUT: il testo, il PDF, le figure che il testo mostra e il certificato (consegna.py),
-        a pagina pronta e a ogni giro di risposte, anche con i punti aperti; finche' il documento non e'
-        verificato la consegna porta accanto al testo NON-VERIFICATO.md, e la riga che la annuncia lo dice
-    le correzioni libere: una che la persona conferma, o ritira, con controllo.py correggi quando il documento ha
-        gia' la sua pagina, o e' chiuso, sta nel registro e non nel testo; il lancio dopo la vede, rilancia
-        verifica.py --aggiorna, che la porta nel .md, e poi il certificato o la pagina, e la consegna. Una pagina
-        che aspetta la persona non si tocca: le sue risposte fanno lo stesso. Per un documento che aspetta i
-        giudici o le formule, il lancio che arriva alla pagina rigenera il testo prima di scriverla. Lo stesso per
-        una voce del campione che la persona cambia in «ok» con controllo.py correggi --codice c:<id>: lo stato la
-        conta ancora fra gli errori finche' verifica.py non gira, e il lancio dopo lo riscrive
+        a controllo pronto e a ogni giro di risposte, anche con i punti aperti; finche' il documento non e'
+        verificato la consegna porta accanto al testo NON-VERIFICATO.md, e la riga che la annuncia lo dice. Una consegna che non
+        si scrive, o che un lancio interrotto non fa in tempo a scrivere, la rifa' il lancio dopo
+    le correzioni libere: una che il registro porta e il testo no, o che la persona ritira con controllo.py correggi,
+        quando il documento e' gia' al controllo, o e' chiuso; il lancio dopo la vede, rilancia
+        verifica.py --aggiorna, che la porta nel .md, e poi il certificato o il controllo, e la consegna. Un
+        controllo che aspetta la persona non si tocca: la sua fine, go.py controllato, fa lo stesso. Per un
+        documento che aspetta i giudici o i lettori, il lancio che arriva al controllo rigenera il testo prima di
+        prepararlo. Lo stesso per una voce del campione che la persona cambia in «ok» con controllo.py correggi
+        --codice c:<id>: lo stato la conta ancora fra gli errori finche' verifica.py non gira, e il lancio dopo lo
+        riscrive. E per un documento chiuso, o entrato in coda gia' verificato, il cui testo la persona corregge dopo, con
+        riscrivi.py: il suo «sì» rifa' subito il certificato e la consegna, e se non ci riesce il certificato porta
+        l'impronta del testo di prima, e li rifa' il lancio dopo. Lo stesso se la persona ci ripensa e annulla un «sì», anche uno che non aveva cambiato il testo: le voci
+        che tornano aperte riportano il documento al controllo, che si puo' anche finire subito, con go.py controllato
+Un documento verificato resta verificato, anche con una versione nuova dei programmi: la coda non lo ricontrolla. Se pero' una
+verifica lanciata dopo la chiusura ci ha trovato dei punti, o una lettura delle pagine e' arrivata dopo, stato e un AVVISO lo dicono, con il
+comando che lo porta alla persona se lei lo vuole guardare, go.py riguarda.
 
 Che cosa stampa. Poche righe, perche' chi lancia non debba leggere altro:
     <documento>: <che cosa e' successo>
+    SERVE modelli - ...     i due modelli da far scegliere alla persona, al primo lancio, o uno che non risponde: finche'
+                            non sono scelti non parte niente, salvo il certificato e la consegna di un documento chiuso
+                            che la persona ha corretto dopo
+    SERVE prova - ...       i file da dare ai sub-agent perche' dicano con quale modello girano
     SERVE giudici - ...     i file da dare ai giudici, uno per sub-agent
-    SERVE pagina - ...      la pagina da pubblicare, e la riga da dire alla persona
-    SERVE formule - ...     il file da dare all'agent che riscrive le formule, uno per sub-agent
+    SERVE rilettura - ...   i file da dare a chi rilegge il testo sulle pagine, uno per sub-agent
+    SERVE controllo - ...   un documento pronto per il controllo in chat: la riga da dire alla persona, e i
+                            comandi interi con cui la sessione lo fa
     SERVE nomi - ...        l'elenco dei nomi da far confermare
     ERRORE - ...            un documento fermo: gli altri vanno avanti
     AVVISO - ...            qualcosa che chi lancia deve sapere, e che non ha fermato nessun documento:
                             un PDF che resta nella porta, una figura che manca, una consegna che non si
-                            scrive. Quale delle due righe sia dice chi si e' fermato, e non una coda.
+                            scrive, una risposta della persona che non si e' registrata, un documento verificato in
+                            cui una verifica successiva ha trovato dei punti. Quale delle due
+                            righe sia dice chi si e' fermato, e non una coda.
     POI - ...               che cosa lanciare quando cio' che SERVE e' fatto
     FINITO PER ORA - ...    la coda aspetta solo la persona
+Le righe ERRORE e AVVISO vengono dopo tutte le altre, e prima della sola riga POI o FINITO PER ORA, che chiude:
+sono cio' che la persona deve sentire, e in mezzo alle righe dei documenti si perderebbero.
 Il resto - i comandi lanciati e la loro uscita - sta in _controllo/go-<data>.log.
 """
 import argparse
 import collections
+import contextlib
 import csv
 import datetime
 import hashlib
@@ -107,20 +152,20 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(QUI))
-from luoghi import COPIE, INGRESSO, LAVORO, USCITA  # noqa: E402
+from luoghi import COPIE, INGRESSO, LAVORO, ORIGINE, USCITA  # noqa: E402
+import certificato  # noqa: E402
 import consegna  # noqa: E402
-import formule as formule_py  # noqa: E402
+import modelli  # noqa: E402
 import notte  # noqa: E402
 import persona  # noqa: E402
+import rilettura as rilettura_py  # noqa: E402
 
 # quante immagini legge un giudice in un lotto: i lotti si contano da soli
 PER_GIUDICE = 120
-# dopo quanti minuti dalla richiesta le letture che mancano si chiedono di nuovo, e quante volte
+# dopo quanti minuti dalla richiesta le letture che mancano si chiedono di nuovo; quelle dei giudici SOLLECITI volte, quelle dei lettori come
+# dice rilettura.LANCI
 ATTESA_GIUDICI = 40
 SOLLECITI = 2
-# l'agent delle formule riscrive il suo file mentre lavora: un file fermo da questi secondi e' finito anche se
-# gli manca una risposta, e quella risposta resta alla persona
-QUIETE = 180
 # la riga con cui un giudice dice di aver finito, in fondo al suo file: un file a cui manca una risposta vale
 # solo con lei. giudici.py la chiede nelle istruzioni; tutti e due la riconoscono con persona.riga_della_fine
 FINE_LETTURE = persona.FINE_LETTURE
@@ -198,7 +243,7 @@ def del_lancio(lavoro: Path, ingresso: Path | None = None, uscita: Path | None =
 
 
 # i programmi che la sessione di Claude Code lancia lei, e gli strumenti della shell con cui li lancia
-PROGRAMMI_DELLA_SESSIONE = ("go.py", "controllo.py", "candidati.py")
+PROGRAMMI_DELLA_SESSIONE = ("go.py", "controllo.py", "riscrivi.py", "candidati.py")
 STRUMENTI_DELLA_SHELL = ("PowerShell", "Bash")
 
 
@@ -223,8 +268,16 @@ def regole_dei_permessi(python: str, cartella: Path, programmi: Path) -> list[st
     return regole
 
 
+def regola_della_copia(lavoro) -> str:
+    """La regola che lascia correggere senza chiedere la copia del .md di ogni documento, quella che riscrivi.py apri scrive, e
+    nessun altro file. Claude Code vuole un percorso intero con due barre davanti, e quello di Windows con il disco come una
+    cartella: «//c/dati/…»."""
+    p = lavoro.as_posix()
+    return f"Edit(/{'/' + p[0].lower() + p[2:] if p[1:2] == ':' else p}/**/_raw/in-correzione*.md)"
+
+
 def permessi(cartella: Path | None = None, python: str | None = None, programmi: Path | None = None) -> int:
-    """Scrive le regole di regole_dei_permessi in .claude/settings.local.json della cartella di VerbatiMD, il file dei
+    """Scrive le regole di regole_dei_permessi, e quella della copia da correggere, in .claude/settings.local.json della cartella di VerbatiMD, il file dei
     permessi che vale per una postazione sola: il percorso del Python e' di chi installa. Aggiunge le sole regole che
     mancano, e lascia com'e' ogni altra voce del file. Non scrive niente se un percorso porta uno spazio, o se il file
     c'e' e non e' quello che Claude Code scrive: riscriverlo toglierebbe permessi che una persona ha dato."""
@@ -251,7 +304,7 @@ def permessi(cartella: Path | None = None, python: str | None = None, programmi:
             print(f"PERMESSI - niente scritto: {f} c'e' gia' e {perche}. Va sistemato o tolto a mano, e poi si "
                   "rilancia questo comando.")
             return 1
-    regole = regole_dei_permessi(python, cartella, programmi)
+    regole = regole_dei_permessi(python, cartella, programmi) + [regola_della_copia(Path(LAVORO).resolve())]
     gia = dati.setdefault("permissions", {}).setdefault("allow", [])
     nuove = [r for r in regole if r not in gia]
     gia.extend(nuove)
@@ -262,6 +315,7 @@ def permessi(cartella: Path | None = None, python: str | None = None, programmi:
           f"senza virgolette intorno al Python; intorno al programma le virgolette possono esserci o no:")
     for nome in PROGRAMMI_DELLA_SESSIONE:
         print(f'    {python} -I -B "{programmi / nome}"')
+    print(f"e corregge senza chiedere la copia del .md di ogni documento, _raw/in-correzione.md, in {LAVORO}")
     print("Le regole valgono per le sessioni aperte dopo questo comando.")
     return 0
 
@@ -277,7 +331,7 @@ def adesso() -> str:
 def scrivi_json(f: Path, dati) -> None:
     """Accanto e poi al suo posto, con la sostituzione che riprova: un file tenuto per un istante non ferma."""
     f.parent.mkdir(parents=True, exist_ok=True)
-    tmp = f.with_name(f.name + ".tmp")
+    tmp = persona.accanto(f)
     tmp.write_text(json.dumps(dati, ensure_ascii=False, indent=1), encoding="utf-8")
     persona.sostituisci_file(tmp, f)
 
@@ -317,6 +371,16 @@ class Unita:
         d["passi"][passo] = dict(campi, quando=adesso())
         scrivi_json(self.f, d)
 
+    def cambia(self, passo: str, **campi) -> None:
+        """Alcuni campi di un passo, con gli altri che restano com'erano."""
+        self.segna(passo, **{**(self.passi().get(passo) or {}), **campi})
+
+    def togli_da(self, passo: str, campo: str) -> None:
+        """Un campo solo di un passo, se c'e'."""
+        d = self._leggi()
+        if (d["passi"].get(passo) or {}).pop(campo, None) is not None:
+            scrivi_json(self.f, d)
+
     def togli(self, passo: str) -> None:
         d = self._leggi()
         if d["passi"].pop(passo, None) is not None:
@@ -351,7 +415,9 @@ def conti_dello_stato(s: dict) -> str:
     if errori:
         detto += (f"; {errori} errori trovati nel campione e non ancora corretti nel .md: il documento non si "
                   f"dichiara verificato")
-    return detto
+    da_approvare, da_leggere = notte.resta_della_rilettura(s)
+    return (detto + (f"; {da_approvare} correzioni della rilettura da approvare" if da_approvare else "")
+            + (f"; {da_leggere} paragrafi da rileggere sulle pagine" if da_leggere else ""))
 
 
 def nel_lavoro(lavoro: Path, scritto: str) -> Path:
@@ -392,13 +458,23 @@ class Giro:
         self.avvisi: list[str] = []      # cio' che non ferma nessun documento
         self.problemi: list[str] = []    # cio' per cui un documento non va avanti finche' la persona non interviene
         self.fermi: set[str] = set()  # i documenti fermati in questo lancio, anche se l'errore non si e' potuto scrivere
-        self.da_consegnare: dict[Path, str] = {}  # i documenti da consegnare, uno per cartella: un libro ha piu' sezioni
+        self.da_consegnare: dict[Path, tuple[str, bool]] = {}  # i documenti da consegnare, uno per cartella, perche' un libro ha piu' sezioni; e se il testo di chi riceve resta com'e'
+        self.non_preparate: set[str] = set()  # i documenti le cui pagine questo lancio non ha saputo preparare: ci riprova il prossimo
+        self.non_registrate: dict[str, int] = {}  # le consegne le cui letture non si sono registrate, ognuna con quanto aveva: lo stesso
+        self.non_entrate: set[str] = set()  # i documenti il cui testo non prende le correzioni gia' decise: ci riprova il prossimo lancio, e non ogni pausa di questo
+        self.riprova = False   # la persona ha chiesto di ritentare cio' che si era fermato
 
     def di(self, u: Unita | None, testo: str) -> None:
         print((f"{u.etichetta}: " if u else "") + testo, flush=True)
 
     def corri(self, u: Unita, passo: str, script: str, *argomenti: str, grave: bool = True) -> tuple[bool, str]:
         ok, uscita = notte.esegui(script, *argomenti, registro=self.registro)
+        # la persona ha risposto mentre la verifica lavorava: lei non ha scritto niente, e rilanciata legge il registro nuovo
+        for _ in range(persona.ALTRE_VOLTE if script == "verifica.py" else 0):
+            if ok or persona.Registro.CAMBIATO not in uscita:
+                break
+            time.sleep(1)
+            ok, uscita = notte.esegui(script, *argomenti, registro=self.registro)
         if not ok and grave:
             ultime = " / ".join([x.strip() for x in uscita.strip().splitlines() if x.strip()][-2:])[-400:]
             raise Fermo(f"{passo}: {ultime or 'il programma si è fermato senza dire perché'}")
@@ -452,6 +528,22 @@ def scheda_dal_pdf(pdf: Path) -> tuple[dict, list[str], str | None]:
     return scheda, ["dati da Crossref"], nomi.nome_da(cognome, anno, titolo)
 
 
+def non_nativo(pdf: Path) -> str:
+    """Perche' il testo di questo PDF non si potra' verificare, o niente. Si dice appena il PDF arriva, prima della lettura
+    che occupa la macchina: dopo, la persona lo scoprirebbe da un punto aperto per ogni paragrafo. Una pagina bianca, o una
+    tavola, non fanno una scansione."""
+    import nomi
+    try:
+        vuote, tutte = nomi.pagine_senza_testo(pdf)
+    except Exception:  # noqa: BLE001 - un PDF che non si apre qui si dira' alla lettura
+        return ""
+    if not vuote or vuote < tutte and (vuote < 2 or vuote < 0.2 * tutte):
+        return ""
+    return (f"non e' un PDF nativo: {'nessuna pagina porta' if vuote == tutte else f'{vuote} pagine su {tutte} non portano'} testo, come in "
+            f"una scansione. La verifica confronta il .md con il testo del PDF, e li' ogni paragrafo resta da guardare a mano: se c'e' un PDF "
+            f"con il testo, conviene quello")
+
+
 def proposta(pdf: Path) -> dict:
     """Il nome proposto per un PDF sciolto: cognome-anno-titolo se Crossref ha i dati, altrimenti quello
     d'arrivo ripulito."""
@@ -467,12 +559,11 @@ def metti_in_cartella(lavoro: Path, pdf: Path, nome: str, scheda: dict, da: str)
     cartella = lavoro / nome
     cartella.mkdir()
     try:
-        pdf.rename(cartella / f"{nome}.pdf")
+        persona.riprova(pdf.rename, cartella / f"{nome}.pdf")
     except OSError:
-        try:
-            cartella.rmdir()
-        except OSError:
-            pass
+        # una cartella vuota che resta si prenderebbe il nome, e al giro dopo il documento ne avrebbe un altro
+        with contextlib.suppress(OSError):
+            persona.riprova(cartella.rmdir)
         raise
     scrivi_json(cartella / "_raw" / "scheda.json", scheda)
     Unita(cartella / f"{nome}.pdf").segna("nome", nome=nome, da=da, nome_originale=pdf.name)
@@ -570,7 +661,7 @@ def porta(g: Giro) -> None:
             # interrotto a meta' non lascia fra i documenti un PDF tagliato, che la coda prenderebbe per buono
             mezza = g.lavoro / (nome + ".parziale")
             shutil.copy2(pdf, mezza)
-            mezza.rename(g.lavoro / nome)
+            persona.riprova(mezza.rename, g.lavoro / nome)
             nuovi[marca] = {"file": pdf.name, "preso": nome, "quando": adesso()}
             g.di(None, f"{pdf.name}: preso dalla porta come {nome}")
         except (OSError, Fermo) as e:
@@ -601,7 +692,7 @@ def elenco_dei_nomi(proposte: dict, quali: list[str]) -> str:
     return "\n".join(righe)
 
 
-def sistema_sciolti(g: Giro, rinomina: bool, confermati: bool) -> bool:
+def sistema_sciolti(g: Giro, rinomina: bool, confermati: bool, riprova: bool = False) -> bool:
     """Mette ogni PDF sciolto nella sua cartella, con il suo nome. Restituisce False se ci si ferma ad aspettare
     la conferma dei nomi: finche' i nomi non sono confermati non parte niente."""
     pdf_sciolti = sciolti(g.lavoro)
@@ -613,6 +704,8 @@ def sistema_sciolti(g: Giro, rinomina: bool, confermati: bool) -> bool:
             try:
                 nome = libero(g.lavoro, ripulito(pdf.stem), presi)
                 scheda, _, _ = scheda_dal_pdf(pdf)
+                if perche := non_nativo(pdf):
+                    g.avvisi.append(f"`{nome}`: {perche}")
                 metti_in_cartella(g.lavoro, pdf, nome, scheda, "nome d'arrivo")
                 presi.add(nome)
                 g.di(None, f"{pdf.name}: in coda come {nome}")
@@ -625,6 +718,8 @@ def sistema_sciolti(g: Giro, rinomina: bool, confermati: bool) -> bool:
     for pdf in pdf_sciolti:
         if pdf.name not in proposte:
             p = proposta(pdf)
+            if perche := non_nativo(pdf):
+                g.avvisi.append(f"`{pdf.name}`: {perche}")
             p["nome"] = libero(g.lavoro, p["nome"], presi | {x["nome"] for x in proposte.values()})
             proposte[pdf.name] = dict(p, mostrato=False)
             nuove.append(pdf.name)
@@ -646,7 +741,8 @@ def sistema_sciolti(g: Giro, rinomina: bool, confermati: bool) -> bool:
     scrivi_json(g.controllo / NOMI, proposte)
     if da_mostrare:
         g.serve.append("SERVE nomi - mostra alla persona questo elenco; al suo sì rilancia in background: "
-                       f"{comando(g.lavoro, g.ingresso, g.uscita)} avanti --rinomina --nomi-confermati" + chr(10)
+                       f"{comando(g.lavoro, g.ingresso, g.uscita)} avanti --rinomina --nomi-confermati"
+                       + (" --riprova" if riprova else "") + chr(10)
                        + f"  un nome si cambia prima con: {comando(g.lavoro)} nome \"<file.pdf>\" <nome>\n"
                        + elenco_dei_nomi(proposte, da_mostrare))
         return False
@@ -679,8 +775,9 @@ def in_coda(cartella: Path) -> bool:
     return (cartella / "_raw" / "go.json").exists()
 
 
-def elenco(g: Giro, solo: str | None = None) -> list[Unita]:
-    """Le cose da lavorare: i documenti della coda, e di un libro le sue sezioni, come le conta notte.py."""
+def elenco(g: Giro, solo: str | None = None, sezione: str | None = None) -> list[Unita]:
+    """Le cose da lavorare: i documenti della coda, e di un libro le sue sezioni, come le conta notte.py; con sezione,
+    la sola sezione con quel nome."""
     out = []
     for cartella in sorted(p for p in g.lavoro.iterdir() if p.is_dir() and not p.name.startswith(("_", "."))):
         if solo is not None and cartella.name != solo:
@@ -692,7 +789,7 @@ def elenco(g: Giro, solo: str | None = None) -> list[Unita]:
                 if nome == "?":
                     g.problemi.append(f"{cartella.name}: un PDF lungo senza indice: le sezioni vanno scritte in "
                                     f"_raw/capitoli-coda.json, per esempio {{\"01-introduzione\": \"25-82\"}}")
-                else:
+                elif sezione is None or nome == sezione:
                     out.append(Unita(pdf, nome, pagine))
         except Exception as e:  # noqa: BLE001 - una cartella rotta non ferma le altre
             g.problemi.append(f"{cartella.name}: la cartella non si legge ({type(e).__name__}: {e})")
@@ -809,7 +906,7 @@ def letture_che_mancano(cartella: Path) -> list[Path]:
 
 def copia_prima_di_scrivere(u: Unita, g: Giro) -> None:
     """Il .md, il registro, le correzioni e le proposte del documento, in una cartella delle copie: si deve
-    poter tornare a prima dei giudici. Senza la copia non si applica."""
+    poter tornare a prima dei giudici, o di cio' che le regole portano da se'. Senza la copia non si applica."""
     base, n = f"{datetime.date.today().isoformat()}-go-{u.cart.name}{u.suf}", 1
     dest = COPIE / base
     while dest.exists():
@@ -822,7 +919,7 @@ def copia_prima_di_scrivere(u: Unita, g: Giro) -> None:
             if f.is_file():
                 shutil.copy2(f, dest / f.name)
     except OSError as e:
-        raise Fermo(f"la copia prima dei giudici non si scrive ({type(e).__name__}: {e})") from None
+        raise Fermo(f"la copia prima di correggere il testo non si scrive ({type(e).__name__}: {e})") from None
 
 
 def applica_giudici(u: Unita, g: Giro, cartella: Path) -> None:
@@ -848,113 +945,325 @@ def applica_giudici(u: Unita, g: Giro, cartella: Path) -> None:
             f"{u.conti()}")
 
 
-def richiesta_formule(u: Unita, file: Path) -> str:
-    return (f"SERVE formule - {u.etichetta}: lancia in background un sub-agent «formule», dandogli il solo percorso:\n"
-            f"  {file}")
+def regole_nel_testo(u: Unita, g: Giro) -> None:
+    """Le correzioni che le regole hanno deciso, nel testo prima che i lettori lo leggano. Di solito ce le portano i verdetti dei giudici; se i giudici non
+    hanno niente da leggere, o non si applica niente, entrerebbero al primo «sì» della persona: i paragrafi cambierebbero sotto le proposte dei lettori, che
+    non li ritroverebbero piu'."""
+    if "rilettura" in u.passi() or u.stato().get("riga", "").startswith("verificato"):
+        return
+    try:
+        righe = persona.Registro(u.raw / f"registro{u.suf}.csv").righe
+    except persona.FuoriForma:   # lo dice la verifica
+        return
+    if any(r.get("stato") == "visto" and (r.get("esito") or "").strip().lower() == "correggi" for r in righe):
+        copia_prima_di_scrivere(u, g)
+        ok, _ = g.corri(u, "correzioni delle regole nel testo", "verifica.py", str(u.pdf), *u.arg(), "--aggiorna", grave=False)
+        if not ok:
+            g.avvisi.append(f"`{u.etichetta}`: le correzioni delle regole non sono entrate nel testo prima della rilettura: entrano al primo «sì» della persona, e i "
+                            f"paragrafi che cambiano si rileggono")
 
 
-def prepara_formule(u: Unita, g: Giro) -> bool:
-    """Dopo le risposte della persona: cio' che ha scritto o descritto sulla formula di un punto aperto entra nella
-    coda delle formule, e la consegna per l'agent si scrive. Dice se c'e' una consegna da far leggere; un passo che non riesce
-    non ferma il documento, che va alla pagina senza le proposte, e si dice."""
-    ok, uscita = g.corri(u, "formule", "formule.py", "raccogli", str(u.pdf), *u.arg(), grave=False)
-    if not ok:
-        g.avvisi.append(f"`{u.etichetta}`: le correzioni dentro le formule non si sono raccolte, e restano alla persona")
+def richiesta_rilettura(u: Unita, file: list[Path]) -> str:
+    """Ogni file con il nome del sub-agent che lo legge: la prima lettura e la seconda hanno ognuna il suo. Il modello che il mandato di
+    quel sub-agent porta adesso si scrive nella consegna, perche' e' lui che legge: quando le letture si registrano, nel mandato puo'
+    esserci gia' un'altra scelta della persona."""
+    f_elenco = file[0].parent / "elenco.json"
+    try:
+        elenco = rilettura_py.elenco_di(file[0].parent)   # in una copia del lavoro i lettori scrivono nella copia
+        di = {x["file"]: x for x in elenco["lettori"]}
+    except (OSError, ValueError, KeyError, TypeError):
+        elenco, di = None, {}
+    righe = []
+    for f in file:
+        x = di.get(f.name, {})
+        chi = rilettura_py.LETTORI[(x.get("lettura", 1) - 1) % len(rilettura_py.LETTORI)]
+        x["modello"] = modelli.nel_mandato(chi)
+        righe.append(f"  {chi}: {f}")
+    if elenco:
+        scrivi_json(f_elenco, elenco)
+    return (f"SERVE rilettura - {u.etichetta}: lancia in background un sub-agent per ognuno di questi {len(file)} file, quello nominato "
+            f"accanto, dandogli il solo percorso:\n" + "\n".join(righe))
+
+
+def che_cosa_manca(u: Unita) -> dict:
+    """Che cosa manca della rilettura (rilettura.che_cosa_manca). Di un documento con il certificato, che si era chiuso con il campione rivisto,
+    niente: non si rilegge da capo, e torna alla persona per i soli punti che lo hanno riaperto."""
+    c = u.stato().get("campione") or {}
+    if c.get("estratti") and c.get("rivisti") == c["estratti"] and (u.cart / f"certificato{u.suf}.md").is_file():
+        return {"restano": 0, "da_uno": 0, "da_chiedere": 0, "mai_chiesti": 0, "lettori": [], "nessuna": False}
+    try:
+        return rilettura_py.che_cosa_manca(u.raw, u.suf, u.md())
+    except ValueError as e:
+        raise Fermo(f"rilettura: {e}") from None
+
+
+def quanto_e_arrivato(cartella: Path) -> int:
+    """Quanto hanno scritto i lettori di una consegna, in byte."""
+    return sum(f.stat().st_size for f in (cartella / "letture").glob("*"))
+
+
+def consegne_aperte(ri: dict) -> dict[str, int]:
+    """Le consegne da cui puo' ancora arrivare qualcosa, ognuna con quanto se n'e' gia' preso, in byte. Una coda di prima ne teneva una sola."""
+    if "aperte" in ri:
+        return dict(ri["aperte"])
+    presi = ri.get("arrivati") if ri.get("applicata") else 0
+    return {ri["cartella"]: presi} if ri.get("cartella") and presi is not None else {}
+
+
+def le_aperte(u: Unita) -> list[tuple[str, Path, int]]:
+    """Le consegne aperte che ci sono: com'e' scritta, dove sta, e quanto se n'e' preso. Una rimasta nel lavoro da cui questo e' copiato non conta: i
+    paragrafi si chiedono da capo."""
+    out = []
+    for scritta, presi in consegne_aperte(u.passi().get("rilettura") or {}).items():
+        with contextlib.suppress(Fermo):
+            cartella = nel_lavoro(u.cart.parent, scritta)
+            if (cartella / "elenco.json").is_file():
+                out.append((scritta, cartella, presi))
+    return out
+
+
+def arrivate(u: Unita) -> list[tuple[str, Path, int]]:
+    """Le consegne in cui i lettori hanno scritto qualcosa che non e' ancora nel conto."""
+    return [x for x in le_aperte(u) if quanto_e_arrivato(x[1]) > x[2]]
+
+
+def da_registrare(u: Unita, g: Giro) -> list[tuple[str, Path, int]]:
+    """Le consegne arrivate che questo lancio registra: una che non gli e' riuscita no, finche' un lettore non vi scrive dell'altro."""
+    return [x for x in arrivate(u) if quanto_e_arrivato(x[1]) > g.non_registrate.get(x[0], 0)]
+
+
+def registra_letture(u: Unita, g: Giro) -> None:
+    """Le letture arrivate entrano nel conto, e lo stato si rifa'. Una consegna a cui manca un lettore resta aperta, con quanto se n'e' preso: cio' che
+    arriva dopo si riconosce da li'. Il passo si segna per ultimo: se la verifica non riesce, --riprova trova la consegna ancora da registrare, e
+    registrarla due volte non la conta due volte. Letture che non si registrano ci sono: non si richiedono (chiedi_letture), e ci riprova il prossimo lancio. Se
+    nemmeno lui ci riesce non e' un caso, e il documento e' fermo: lo dice una riga ERRORE, e --riprova, dopo averci riprovato, le lascia dove sono e le richiede."""
+    for scritta, cartella, _ in da_registrare(u, g):
+        quanto, mancano = quanto_e_arrivato(cartella), rilettura_py.manca(cartella)
+        ok, uscita = g.corri(u, "rilettura", "rilettura.py", "applica", str(cartella), grave=False)
+        if ok:
+            g.corri(u, "stato dopo la rilettura", "verifica.py", str(u.pdf), *u.arg(), "--riapri")
+            detto = next((x for x in reversed(uscita.splitlines()) if x.startswith("RILETTURA - ")), "RILETTURA - letture registrate")
+            g.di(u, "testo riletto sulle pagine: " + detto[len("RILETTURA - "):])
+        else:
+            g.non_registrate[scritta] = quanto
+        ri = u.passi().get("rilettura") or {}
+        aperte, guaste = consegne_aperte(ri), dict(ri.get("guaste") or {})   # guaste, quelle che un altro lancio non ha saputo registrare
+        if not ok and scritta not in guaste:
+            guaste[scritta] = quanto
+            g.avvisi.append(f"`{u.etichetta}`: le letture di {cartella.name} non si sono registrate, e cio' che dicono non e' entrato: ci sono, e ai lettori non si richiedono; ci riprova il prossimo lancio")
+        elif not ok and g.riprova:
+            aperte.pop(scritta, None)
+            guaste.pop(scritta)
+            rilettura_py.chiedi_da_capo(u.raw, u.suf)
+            g.di(u, f"le letture di {cartella.name} non si registrano nemmeno adesso: restano dove sono, e ai lettori si richiedono")
+        elif not ok:
+            perche = next((x.strip() for x in reversed(uscita.splitlines()) if x.strip()), "il programma non dice perche'")[-300:]
+            g.problemi.append(f"`{u.etichetta}`: le letture di {cartella.name} ci sono, e non si registrano: {perche}. Senza, il documento non arriva a «verificato». Ogni lancio ci riprova; se la "
+                              f"ragione resta, si richiedono ai lettori con: {comando(u.cart.parent, g.ingresso, g.uscita)} avanti --solo \"{u.cart.name}\""
+                              + (f' --nome "{u.nome}"' if u.nome else "") + " --riprova")
+        if ok:
+            aperte.pop(scritta, None)
+            guaste.pop(scritta, None)
+            aperte |= {scritta: quanto} if mancano else {}
+            # quando ogni paragrafo ha le sue due letture, cio' che un altro lettore sta ancora scrivendo non serve piu'
+            aperte = aperte if che_cosa_manca(u)["restano"] else {}
+        u.togli_da("rilettura", "guaste")
+        u.cambia("rilettura", applicata=True, aperte=aperte, **({"guaste": guaste} if guaste else {}))
+
+
+def chiedi_letture(u: Unita, g: Giro, intanto: bool = False) -> bool:
+    """Le letture che mancano vanno ai lettori, ognuna al suo. Dice se il documento le aspetta prima di andare alla persona: aspetta quelle dei paragrafi
+    che nessuno ha letto, la prima volta che si chiedono, e anche la seconda se nessuno ha ancora letto niente, perche' lei non avrebbe una correzione
+    da cui cominciare. Una lettura che manca dopo si chiede di nuovo, al solo lettore che non l'ha data, mentre la persona comincia da quelle che ci
+    sono; intanto, che la persona ha gia' il controllo davanti. Un passo che non riesce non ferma il documento: va alla persona con i soli punti
+    della verifica, e si dice. Se una lettura e' arrivata e non e' ancora nel conto, perche' non si e' registrata o perche' la persona ha il controllo davanti, non
+    si chiede niente: i suoi paragrafi sembrano mai letti, e non lo sono."""
+    manca = che_cosa_manca(u)
+    if not manca["da_chiedere"] or arrivate(u):
         return False
-    for riga in uscita.splitlines():
-        if riga.startswith("  "):
-            g.di(u, "formule:" + riga[1:])
-    base, n = f"formule-{u.cart.name}{u.suf}", 1
+    base, n = f"rilettura-{u.cart.name}{u.suf}", 1
     while (g.controllo / f"{base}-{n}").exists():
         n += 1
     cartella = g.controllo / f"{base}-{n}"
-    ok, uscita = g.corri(u, "formule", "formule.py", "prepara", str(cartella), str(u.pdf), *u.arg(), grave=False)
-    m = re.search(r"^FORMULE - richieste: (\d+)", uscita, re.M)
-    if not ok:
-        g.avvisi.append(f"`{u.etichetta}`: la consegna per l'agent delle formule non si e' scritta, e le correzioni "
-                        f"dentro le formule restano alla persona")
+    ok, uscita = g.corri(u, "rilettura", "rilettura.py", "prepara", str(cartella), str(u.pdf), *u.arg(), grave=False)
+    m = re.search(r"^RILETTURA - paragrafi: (\d+), lettori: (\d+)", uscita, re.M)
+    if not ok or not m:
+        g.non_preparate.add(u.etichetta)
+        u.cambia("rilettura", applicata=True)   # il passo c'e', e dice al prossimo lancio che la rilettura e' cominciata e non finita
+        g.avvisi.append(f"`{u.etichetta}`: le pagine da rileggere non si sono preparate, e alla persona arrivano i soli punti della "
+                        f"verifica; ci riprova il prossimo lancio")
         return False
-    if not m or int(m.group(1)) == 0 or not (cartella / "richieste.md").is_file():
+    if int(m.group(1)) == 0:
         return False
-    u.segna("formule", cartella=str(cartella), richiesti=adesso(), solleciti=0)
-    g.serve.append(richiesta_formule(u, cartella / "richieste.md"))
-    g.di(u, f"formule: {m.group(1)} da far riscrivere all'agent")
-    return True
+    aspetta = (manca["mai_chiesti"] > 0 or manca["nessuna"]) and not intanto
+    u.segna("rilettura", cartella=str(cartella), richiesti=adesso(), aperte={**consegne_aperte(u.passi().get("rilettura") or {}), str(cartella): 0},
+            **({} if aspetta else {"applicata": True}))
+    g.serve.append(richiesta_rilettura(u, [cartella / f"lettore-{L}.md" for L in range(1, int(m.group(2)) + 1)]))
+    g.di(u, f"rilettura: {m.group(1)} paragrafi da rileggere sulle pagine, {m.group(2)} lettori"
+            + ("" if manca["mai_chiesti"] else ": nessuno ha risposto, e si chiede di nuovo" if manca["nessuna"] else
+               ": una lettura e' mancata, e si chiede di nuovo al solo lettore che non l'ha data" + ("" if intanto else "; intanto il documento va avanti")))
+    return aspetta
 
 
-def formule_che_mancano(cartella: Path) -> bool:
-    """Le risposte dell'agent non sono finite: il file manca, o gli mancano voci e qualcuno lo sta ancora scrivendo.
-    Un file fermo da un pezzo vale com'e', anche se non porta nessuna voce nella forma chiesta: che cosa farne lo
-    dice formule.py, con la ragione, e la coda non aspetta l'attesa intera per niente."""
-    try:
-        voci = {v["codice"] for v in json.loads((cartella / "elenco.json").read_text(encoding="utf-8"))["voci"]}
-        f = cartella / "risposte.txt"
-        # le voci si riconoscono con l'espressione di formule.py, che le legge: ricopiata, una delle due cambierebbe
-        # da sola
-        letti = set(formule_py.VOCE.findall(f.read_text(encoding="utf-8", errors="replace")))
-        fermo_da = time.time() - f.stat().st_mtime
-    except (OSError, ValueError, KeyError, TypeError):
-        return True
-    return not voci <= letti and fermo_da < QUIETE
-
-
-def applica_formule(u: Unita, g: Giro, cartella: Path) -> None:
-    """Le formule riscritte diventano proposte per la persona: niente entra nel .md. Una risposta che manca, o che
-    non passa i controlli, resta alla persona."""
-    copia_prima_di_scrivere(u, g)
-    ok, uscita = g.corri(u, "formule", "formule.py", "applica", str(cartella), grave=False)
-    ultima = next((x for x in reversed(uscita.splitlines()) if x.startswith("FORMULE - ")), "")
-    for riga in uscita.splitlines():
-        if riga.startswith("  "):
-            g.di(u, "formule:" + riga[1:])
-    fo = {k: v for k, v in (u.passi().get("formule") or {}).items() if k != "quando"}
-    u.segna("formule", **fo, applicate=ok)
-    g.di(u, ultima[len("FORMULE - "):] if ok and ultima else "formule: le risposte dell'agent non si sono applicate, e "
-                                                            "le correzioni restano alla persona")
-
-
-def formule(u: Unita, g: Giro) -> bool:
-    """Il passo delle formule, se il documento ne ha uno aperto: dice se si puo' andare alla pagina."""
-    fo = u.passi().get("formule") or {}
-    if not fo.get("cartella") or "applicate" in fo:
-        return True
-    cartella = nel_lavoro(g.lavoro, fo["cartella"])
-    if formule_che_mancano(cartella):
-        if not scaduta(fo.get("richiesti", ""), g.attesa):
-            return False
-        if fo.get("solleciti", 0) < SOLLECITI:
-            u.segna("formule", cartella=str(cartella), richiesti=adesso(), solleciti=fo.get("solleciti", 0) + 1)
-            g.serve.append(richiesta_formule(u, cartella / "richieste.md"))
-            return False
-        g.di(u, "l'agent delle formule non ha risposto: le correzioni dentro le formule restano alla persona")
-    applica_formule(u, g, cartella)
-    return True
-
-
-def pagina(u: Unita, g: Giro) -> None:
+def rilettura(u: Unita, g: Giro) -> bool:
+    """Il passo della rilettura: dice se si puo' andare al controllo della persona. Ogni paragrafo vuole due letture, di due modelli diversi, o quella
+    della persona che ne approva il testo (rilettura.py)."""
     if u.stato().get("riga", "").startswith("verificato"):
-        u.segna("pagina", voci=0)
-        g.di(u, "verificato: niente da chiedere alla persona")
+        return True
+    # si aspetta finche' un lettore chiesto da poco scrive, salvo che un'altra consegna sia finita nel frattempo
+    if aspetta_rilettura(u) and (chiesta_ora(u, g) or sta_leggendo(u, g.attesa) and all(rilettura_py.manca(c) for _, c, _ in da_registrare(u, g))):
+        return False
+    registra_letture(u, g)
+    return not chiedi_letture(u, g)
+
+
+def cominciato(u: Unita) -> bool:
+    """La persona ha gia' cominciato il controllo del documento; vero anche se non si sa, perche' allora il controllo resta suo."""
+    try:
+        return rilettura_py.controllo_cominciato(rilettura_py.C.Doc(u.pdf, u.nome))
+    except (OSError, ValueError, SystemExit):
+        return True
+
+
+def sta_leggendo(u: Unita, minuti: float) -> bool:
+    """A un lettore, chiesto da poco, manca ancora qualcosa da scrivere."""
+    try:
+        return not scaduta((u.passi().get("rilettura") or {}).get("richiesti", ""), minuti) and any(rilettura_py.manca(c) for _, c, _ in le_aperte(u))
+    except Fermo:
+        return False
+
+
+def chiesta_ora(u: Unita, g: Giro) -> bool:
+    """Una lettura del documento l'ha chiesta questo lancio."""
+    return any(f"{c}{os.sep}" in x for _, c, _ in le_aperte(u) for x in g.serve)
+
+
+def il_controllo_e_suo(u: Unita, pg: dict) -> bool:
+    """La persona ha davanti il controllo del documento, e l'ha cominciato: cio' che i lettori scrivono si prende alla sua fine."""
+    return aspetta_la_persona(pg) and cominciato(u)
+
+
+def aspetta_l_altro(u: Unita, minuti: float) -> bool:
+    """Un documento gia' andato avanti aspetta la lettura che gli mancava, e il suo controllo si rifa' quando arriva."""
+    try:
+        p = u.passi()
+    except Fermo:
+        return False
+    pg = p.get("pagina")
+    return "errore" not in p and pg is not None and not pg.get("chiuso") and sta_leggendo(u, minuti) and not il_controllo_e_suo(u, pg)
+
+
+def lettura_da_fare(u: Unita, g: Giro) -> bool:
+    """Di un documento gia' andato avanti, e non verificato, e' arrivata una lettura che mancava, o se ne puo' chiedere una. Mentre un lettore sta
+    ancora scrivendo si prende solo una consegna finita. Un documento che non e' mai stato riletto non e' di qui."""
+    p = u.passi()
+    if "pagina" not in p or "rilettura" not in p or p["pagina"].get("chiuso") or u.stato().get("riga", "").startswith("verificato"):
+        return False
+    nuove, suo = da_registrare(u, g), il_controllo_e_suo(u, p["pagina"])
+    if sta_leggendo(u, g.attesa):
+        return not suo and any(not rilettura_py.manca(c) for _, c, _ in nuove)
+    return bool(nuove) and not suo or u.etichetta not in g.non_preparate and not arrivate(u) and bool(che_cosa_manca(u)["da_chiedere"])
+
+
+def lettori_fermi(u: Unita, g: Giro) -> str:
+    """Cio' che si dice alla persona di un documento a cui un lettore non ha dato la sua lettura tutte le volte che gli si e' chiesta: la coda li' si ferma,
+    non lo chiede piu' da se', e il documento non si chiude. Niente se non e' cosi'."""
+    try:
+        p = u.passi()
+        if ("errore" in p or "pagina" not in p or p["pagina"].get("chiuso") or u.stato().get("riga", "").startswith("verificato")
+                or chiesta_ora(u, g) or sta_leggendo(u, g.attesa)):
+            return ""
+        manca = che_cosa_manca(u)
+    except Fermo:
+        return ""
+    if not manca["restano"] or manca["da_chiedere"] or arrivate(u):
+        return ""
+    quali = [(("il primo lettore", "giudici"), ("il secondo lettore", "secondo"))[n - 1] + (modelli.nel_mandato(rilettura_py.LETTORI[n - 1]),) for n in manca["lettori"]]
+    chi, c = " e ".join(f"{x} ({m})" for x, _, m in quali), comando(u.cart.parent, g.ingresso, g.uscita)
+    questo = f'--solo "{u.cart.name}"' + (f' --nome "{u.nome}"' if u.nome else "")
+    return (f"`{u.etichetta}`: {chi} non {'hanno' if len(quali) > 1 else 'ha'} dato la lettura che manca a {manca['restano']} paragrafi, "
+            f"chiesta {rilettura_py.LANCI} volte. Ogni paragrafo ne vuole due, di modelli diversi: senza, il documento non arriva a «verificato», e la coda non "
+            f"la chiede piu' da se'. Se e' stato un caso, una sessione chiusa o il limite d'uso, si riprova con: {c} avanti {questo} --riprova. Se il modello "
+            f"non risponde, prima se ne sceglie un altro con: {c} modelli {' '.join(f'--{x} <modello> <effort>' for _, x, _ in quali)}")
+
+
+def torna_ai_lettori(u: Unita, p: dict) -> None:
+    """Il documento torna prima del controllo, perche' il testo si rilegga, o perche' una lettura e' arrivata. Un controllo che la persona ha davanti
+    resta sospeso: se lei lo comincia mentre i lettori leggono, e' suo."""
+    if aspetta_la_persona(p["pagina"]):
+        u.segna("sospesa", **p["pagina"])
+    u.togli("pagina")
+
+
+def torna_alla_persona(u: Unita, p: dict) -> None:
+    """La persona ha cominciato un controllo sospeso mentre i lettori leggevano: rifarlo metterebbe da parte le sue risposte. Torna suo,
+    com'era, e cio' che i lettori hanno scritto si prende alla fine."""
+    u.segna("pagina", **p["sospesa"])
+    u.togli("sospesa")
+    u.cambia("rilettura", applicata=True)
+
+
+def rilettura_non_finita(u: Unita) -> str:
+    """Cio' che si aggiunge alla riga di un documento andato avanti con dei paragrafi a cui manca una lettura; niente se non ce n'e'."""
+    try:
+        pg, ri = u.passi().get("pagina") or {}, u.passi().get("rilettura") or {}
+        manca = {"restano": 0} if u.stato().get("riga", "").startswith("verificato") else che_cosa_manca(u)
+        leggono = sta_leggendo(u, ATTESA_GIUDICI)
+    except Fermo:
+        return ""
+    if not manca["restano"]:
+        return ""
+    nessuno = manca["restano"] - manca["da_uno"]
+    quanti = " e ".join(x for x in (f"{nessuno} paragrafi che nessuno ha letto sulle pagine" if nessuno else "", f"{manca['da_uno']} paragrafi che ha letto un lettore solo"
+                                    if manca["da_uno"] else "") if x)
+    quando = ("si riprende a controllo finito" if manca["da_chiedere"] and il_controllo_e_suo(u, pg) else
+              f"la lettura che manca e' chiesta dalle {ri.get('richiesti', '?')[11:16]}" if leggono else
+              "si riprende con il prossimo go.py avanti" if manca["da_chiedere"] else "il lettore che manca non ha risposto")
+    return f"; la rilettura non e' finita: {quanti}, e {quando}"
+
+
+# quante voci ha il controllo, come controllo.py prepara lo dice: le parti A, B e C del file del controllo, e la parte D,
+# le correzioni proposte dai giudici o dal lettore delle formule, che revisione.py prepara; e T, le correzioni che la
+# rilettura ha gia' scritto
+VOCI_DEL_CONTROLLO = re.compile(r"\(A (\d+), B (\d+), C (\d+)(?:, D (\d+))?(?:, T (\d+))?\)")
+
+
+def aspetta_la_persona(pg: dict) -> bool:
+    """Il documento e' al controllo della persona, che non e' finito: il controllo in chat, o lo stato di una coda di
+    prima con il file di una pagina del controllo, che passa alla chat dallo stesso file del controllo. Un documento
+    arrivato al controllo senza voci da chiedere non aspetta nessuno."""
+    return bool(pg.get("chat") or pg.get("file")) and not pg.get("chiuso")
+
+
+def al_controllo(u: Unita, g: Giro) -> None:
+    """Il documento arriva al controllo della persona: il file del controllo si scrive, e se ha voci da chiedere - i
+    punti aperti, i caratteri del PDF, il campione, le correzioni proposte della parte D - il documento aspetta il
+    controllo in chat. Gli avvisi di prepara vanno fra gli AVVISO."""
+    if u.stato().get("riga", "").startswith("verificato"):
+        # la rilettura che non ha trovato niente da correggere chiude il documento qui; uno entrato gia' verificato ha il suo certificato
+        da_scrivere = bool((u.passi().get("rilettura") or {}).get("applicata")) or corretto_dopo(u, {"chiuso": True})
+        if da_scrivere:
+            g.corri(u, "certificato", "certificato.py", str(u.pdf), *u.arg())
+        u.segna("pagina", voci=0, chiuso=True)
+        g.di(u, "verificato; il certificato e' scritto accanto al .md" if da_scrivere else "verificato: niente da chiedere alla persona")
         return
-    g.corri(u, "controllo", "controllo.py", "prepara", str(u.pdf), *u.arg())
-    _, uscita = g.corri(u, "pagina", "controllo.py", "pagina", str(u.pdf), *u.arg())
-    m = re.search(r"^voci: (\d+)", uscita, re.M)
-    voci = int(m.group(1)) if m else 0
-    origine = u.raw / f"pagina-controllo{u.suf}.html"
-    if voci == 0 or not origine.is_file():
+    _, uscita = g.corri(u, "controllo", "controllo.py", "prepara", str(u.pdf), *u.arg())
+    for riga in uscita.splitlines():
+        if riga.startswith("AVVISO - "):
+            g.avvisi.append(f"`{u.etichetta}`: {riga[len('AVVISO - '):]}")
+    m = VOCI_DEL_CONTROLLO.search(uscita)
+    if not m:
+        # contare zero voci chiuderebbe il controllo senza che la persona abbia visto niente
+        raise Fermo("controllo: controllo.py prepara non ha detto quante voci ha scritto")
+    # le correzioni proposte, della parte D, si chiedono in chat come le altre voci
+    voci = sum(int(x or 0) for x in m.groups())
+    if voci == 0:
         u.segna("pagina", voci=0)
-        g.di(u, niente_da_chiedere(u))
+        g.di(u, niente_da_chiedere(u) + rilettura_non_finita(u))
         return
-    # ogni pagina si pubblica da un file con un nome suo: una pagina pubblicata porta le risposte che ha gia'
-    base, n = f"controllo-{u.cart.name}{u.suf}", 1
-    while (g.controllo / "pagine" / f"{base}-{n}.html").exists():
-        n += 1
-    dest = g.controllo / "pagine" / f"{base}-{n}.html"
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(origine, dest)
-    u.segna("pagina", file=str(dest), voci=voci, riga=f"{u.etichetta}: {u.conti()}; {voci} voci da guardare")
+    u.segna("pagina", chat=True, voci=voci, riga=f"{u.etichetta}: {u.conti()}; {voci} voci da guardare")
     g.sveglia = True
-    g.di(u, f"pagina del controllo scritta: {voci} voci")
+    g.di(u, f"pronto per il controllo in chat: {voci} voci")
 
 
 def libere_non_applicate(u: Unita) -> tuple[list[dict], str]:
@@ -971,6 +1280,24 @@ def libere_non_applicate(u: Unita) -> tuple[list[dict], str]:
         return [], f"_raw/{f.name} non si legge ({type(e).__name__})"
     ritirate, _ = libere_ritirate(u)
     return [c for c in non_applicate if isinstance(c, dict) and c.get("id") not in ritirate], ""
+
+
+def libere_applicate(u: Unita) -> set:
+    """Gli id delle correzioni libere che pdf2md ha applicato all'ultimo giro, senza le ritirate: come le legge
+    verifica.Verifica.libere_applicate. Un registro che manca o non si legge, o un esito che non si legge, non ne
+    danno nessuna, come per la verifica: nel verso prudente, una voce legata resta un errore."""
+    f = u.raw / f"correzioni-libere-esito{u.suf}.json"
+    if not f.is_file() or not (u.raw / f"correzioni-libere{u.suf}.json").is_file():
+        return set()
+    try:
+        applicate = json.loads(f.read_text(encoding="utf-8-sig")).get("applicate", [])
+        assert isinstance(applicate, list)
+    except (OSError, ValueError, AttributeError, AssertionError):
+        return set()
+    ritirate, perche = libere_ritirate(u)
+    if perche:
+        return set()
+    return {i for i in applicate if isinstance(i, str)} - ritirate
 
 
 def libere_ritirate(u: Unita) -> tuple[set, str]:
@@ -992,17 +1319,22 @@ def niente_da_chiedere(u: Unita) -> str:
     c'e' niente da fare."""
     non_applicate, _ = libere_non_applicate(u)
     if not non_applicate:
-        return "niente da chiedere alla persona"
+        try:
+            aspetta = ", ".join(cose_da_fare(u.stato()) or ())
+        except Fermo:
+            aspetta = ""
+        return "niente da chiedere alla persona" + (f", e il documento non e' verificato: {aspetta} (lo dice per esteso _raw/verifica{u.suf}.md)" if aspetta else "")
     return (f"niente da chiedere alla persona sulle voci, ma {len(non_applicate)} correzioni libere non entrate nel "
-            f"testo tengono il documento non verificato: la persona le ritira e ne registra di nuove con piu' contesto "
+            f"testo tengono il documento non verificato: la persona le ritira, e il testo si corregge con riscrivi.py "
             f"(gli AVVISO dicono come)")
 
 
 def porta_dentro_le_libere(u: Unita, g: Giro) -> None:
-    """Le correzioni libere confermate, o ritirate, e le voci del campione cambiate in «ok», mentre il documento era
-    nella coda prima della pagina del controllo - aspettava i giudici o le formule -: si rigenera il testo con
-    verifica.py --aggiorna prima di scrivere la pagina, perche' la pagina e il «verificato» guardino il testo che la
-    persona ha chiesto e il campione com'e'."""
+    """Le correzioni libere confermate, o ritirate, e le voci del campione cambiate in «ok» o legate a una correzione
+    libera gia' nel .md, mentre il documento era
+    nella coda prima del controllo della persona - aspettava i giudici o i lettori -: si rigenera il testo con
+    verifica.py --aggiorna prima di preparare il controllo, perche' il controllo e il «verificato» guardino il testo che
+    la persona ha chiesto e il campione com'e'."""
     attese, perche = libere_da_applicare(u)
     if perche:
         g.avvisi.append(f"`{u.etichetta}`: {perche}: se una correzione libera aspetta di entrare nel testo non si sa")
@@ -1011,16 +1343,17 @@ def porta_dentro_le_libere(u: Unita, g: Giro) -> None:
     if attese or campione:
         g.corri(u, "correzioni libere nel testo", "verifica.py", str(u.pdf), *u.arg(), "--aggiorna")
         g.di(u, (f"{len(attese)} correzioni libere confermate o ritirate" if attese else
-                 f"{len(campione)} voci del campione cambiate in «ok»") + " prima della pagina: il testo e lo stato si "
+                 f"{len(campione)} voci del campione cambiate in «ok» o legate a una correzione libera gia' nel .md")
+                + " prima del controllo: il testo e lo stato si "
                 f"sono riscritti con verifica.py --aggiorna")
 
 
 def avvisa_libere_non_applicate(u: Unita, g: Giro) -> None:
     """Le correzioni libere che pdf2md non ha potuto applicare, una riga per ognuna: la persona le ha approvate e le
-    crede nel testo, e finche' ce n'e' una il documento non e' verificato. Riproporla con piu' contesto non basta,
-    perche' la vecchia resta nel registro: la persona la ritira e ne registra una nuova, con piu' contesto. La riga
-    dice dove cercarla nel PDF - la pagina e la frase -, perche' non e' entrata e come si ritira. Un file che non si
-    legge si dice: tacere vorrebbe dire che sono entrate tutte."""
+    crede nel testo, e finche' ce n'e' una il documento non e' verificato. Correggere il testo non basta, perche' la
+    correzione resta nel registro: la persona la ritira, e il testo si corregge con riscrivi.py. La riga dice dove
+    cercarla nel PDF - la pagina e la frase -, perche' non e' entrata e come si ritira. Un file che non si legge si
+    dice: tacere vorrebbe dire che sono entrate tutte."""
     non_applicate, perche = libere_non_applicate(u)
     if perche:
         g.avvisi.append(f"`{u.etichetta}`: {perche}: quali correzioni libere non sono entrate nel testo non si sa")
@@ -1033,7 +1366,7 @@ def avvisa_libere_non_applicate(u: Unita, g: Giro) -> None:
         g.avvisi.append(f"`{u.etichetta}`: la correzione libera {c.get('id', '?')} non e' entrata nel testo ({dove}"
                         f"{cerca}): {c.get('motivo') or 'ragione non detta'}; finche' resta, il documento non e' "
                         f"verificato. La via: ritirarla, con controllo.py correggi --codice {c.get('id', '?')} --esito "
-                        f"ritira e la conferma della persona, e registrarne una nuova con piu' contesto. L'anteprima "
+                        f"ritira e la conferma della persona, e correggere il testo con riscrivi.py. L'anteprima "
                         f"del ritiro: {comando_correggi(u, '--codice', c.get('id', '?'), '--esito', 'ritira')}")
 
 
@@ -1046,7 +1379,7 @@ def comando_correggi(u: Unita, *argomenti: str) -> str:
 
 
 def libere_da_applicare(u: Unita) -> tuple[list[str], str]:
-    """Le correzioni libere registrate da controllo.py correggi che pdf2md non ha ancora visto: non stanno ne' fra le
+    """Le correzioni libere del registro che pdf2md non ha ancora visto: non stanno ne' fra le
     applicate ne' fra le non applicate di _raw/correzioni-libere-esito, che pdf2md riscrive a ogni giro; e quelle
     ritirate che l'ultimo giro ha ancora visto, il cui ritiro pdf2md non ha ancora portato nel testo. Il secondo
     valore, non vuoto, dice perche' il registro o il suo esito non si leggono: non leggerli non vuol dire che non
@@ -1089,8 +1422,9 @@ def dette_le_libere(u: Unita, attese: list[str], comando_avanti: str = "") -> tu
 
 def campione_da_ricontare(u: Unita) -> list[str]:
     """Le voci del campione che lo stato della verifica conta fra gli errori e che il campione, adesso, non porta piu'
-    come errori: la persona ne ha cambiato la risposta in «ok» con controllo.py correggi --codice c:<id> --esito
-    corretto, dopo l'ultimo giro della verifica. Lo stato si scrive solo quando verifica.py gira: senza rilanciarla,
+    come errori da studiare: la persona ne ha cambiato la risposta in «ok» con controllo.py correggi --codice c:<id>
+    --esito corretto, o l'ha legata a una correzione libera gia' applicata con --libera, dopo l'ultimo giro della
+    verifica. Lo stato si scrive solo quando verifica.py gira: senza rilanciarla,
     il documento resterebbe non verificato per un errore che la persona ha tolto. Uno stato o un campione che non si
     leggono non danno voci: lo stato rotto lo dice chi lo legge per i passi."""
     try:
@@ -1106,36 +1440,186 @@ def campione_da_ricontare(u: Unita) -> list[str]:
             righe = list(csv.DictReader(h, delimiter=";"))
     except (OSError, ValueError, csv.Error):
         return []
-    # «corretto»: un errore chiuso da una regola generale, che la verifica non conta fra gli errori
+    # «corretto»: un errore chiuso da una regola generale, che la verifica non conta fra gli errori. Una voce legata
+    # a una correzione libera che pdf2md ha gia' applicato (controllo.py correggi --libera): la verifica la conta fra
+    # gli errori corretti dalla persona al suo prossimo giro, e da li' estrae il giro nuovo del campione
+    applicate = libere_applicate(u)
     return sorted(r["id"] for r in righe if r.get("id") in contati
                   and ((r.get("esito") or "").strip(" .!").lower() in persona.ESITI_OK_CAMPIONE
-                       or (r.get("esito") or "").strip().lower() == "corretto"))
+                       or (r.get("esito") or "").strip().lower() == "corretto"
+                       or (r.get("correzione") or "").strip() in applicate))
+
+
+def e_chiuso(u: Unita, pg: dict) -> bool:
+    """La coda ha finito con il documento, perche' era verificato. Una versione di prima non segnava quello entrato in coda gia' verificato: lo
+    dice allora lo stato, o, se una verifica successiva ci ha trovato qualcosa, il certificato."""
+    if pg.get("chiuso") or not pg or aspetta_la_persona(pg):
+        return bool(pg.get("chiuso"))
+    try:
+        return u.conti() == "verificato" or bool(certificato.riga_di_uno_verificato(u.cart / f"certificato{u.suf}.md"))
+    except Fermo:
+        return False
+
+
+def corretto_dopo(u: Unita, pg: dict) -> bool:
+    """Se un documento chiuso porta un testo che il suo certificato non descrive, perche' la persona lo ha corretto dopo con riscrivi.py:
+    il certificato e la consegna sono allora di quello di prima."""
+    if not e_chiuso(u, pg) or not u.md().is_file():
+        return False
+    try:
+        return certificato.impronta_testo(u.md()) != certificato.impronta_descritta(u.cart / f"certificato{u.suf}.md")
+    except (OSError, ValueError):
+        return True   # un testo che non si legge non e' quello del certificato, e perche' non si legge lo dice la verifica
+
+
+def tornata_indietro(u: Unita, pg: dict) -> bool:
+    """Se la persona ha annullato un suo «sì», con riscrivi.py, dopo che il documento e' arrivato in fondo: lo riapre lei, anche quando il testo
+    non e' cambiato e il certificato sembra ancora il suo. Conta quando l'annullamento comincia e quando finisce: se si e' interrotto, fra i due
+    il documento puo' essersi richiuso con le voci ancora chiuse."""
+    try:
+        tempi = [str(x.get(k) or "") for x in rilettura_py.R.leggi_file(u.raw, u.suf).get("annullamenti", []) for k in ("quando", "finito")]
+    except ValueError:
+        return False   # che il file non si legge lo dice chi deve toccare il .md
+    return bool(pg) and not aspetta_la_persona(pg) and max(tempi, default="") > str(pg.get("quando") or "")
+
+
+def trovato_dopo(u: Unita, pg: dict) -> str:
+    """Un documento verificato resta verificato, e la coda non lo riapre da se'. Cio' che si e' trovato dopo la chiusura - i punti di una
+    verifica lanciata dopo, una lettura delle pagine arrivata tardi - si dice accanto, con il comando che lo porta alla persona se lei lo
+    vuole guardare: tacendolo, resterebbe nei soli file di lavoro. Di un testo cambiato dopo non si dice: quello la coda lo riprende."""
+    try:
+        punti, tardiva = certificato.da_guardare(u.stato()), arrivate(u)
+    except Fermo:
+        return ""
+    if not (punti or tardiva) or not e_chiuso(u, pg) or corretto_dopo(u, pg):
+        return ""
+    cose = [x for x in (punti and f"una verifica successiva ha trovato {punti}", tardiva and "una lettura delle pagine e' arrivata dopo la chiusura") if x]
+    return (f"; {', e '.join(cose)}; se vuoi {'guardarli' if punti else 'guardarla'}: "
+            f'{comando(u.cart.parent)} riguarda "{u.cart.name}"' + (f' --nome "{u.nome}"' if u.nome else ""))
+
+
+def tieni_la_fine_del_controllo(u: Unita) -> None:
+    """Un documento chiuso da una coda che non lo segnava: quando il suo controllo e' finito si scrive prima che il passo «pagina» cambi ora."""
+    pg = u.passi().get("pagina") or {}
+    if pg.get("chiuso") and "controllato" not in u.passi():
+        u.segna("controllato", fine=pg.get("quando"))
+
+
+# le cose da fare che la riga dello stato elenca, e che da sole non riaprono un documento che era chiuso: zero punti, e cio' che manca di una lettura o di un campione, che allora
+# bastavano com'erano
+NON_RIAPRE = re.compile(r"0 punti da guardare|testo da rileggere sulle pagine \(.*\)|nessun paragrafo da rileggere|(?:campione|chiusure dei giudici del campione) da rivedere \(.*\)")
+
+
+def cose_da_fare(stato: dict) -> list[str] | None:
+    """Cio' che la riga di uno stato non verificato elenca, senza quello che non riapre un documento chiuso; niente se la riga non lo dice. Dalla riga, e non da un conto per volta: la verifica vi
+    scrive ogni ragione per cui il testo non e' a posto, anche quelle che nessun conto porta, come una correzione annullata che il testo ha ancora."""
+    m = re.match(r"in corso \([^)]*\): (.+?)(?: \(\[rapporto\]\([^)]*\)\))?$", stato.get("riga") or "", re.S)
+    return [x for x in re.split(r", (?=\d+ |il registro |testo |campione |chiusure |nessun )", m[1]) if not NON_RIAPRE.fullmatch(x)] if m else None
+
+
+def che_cosa_aspetta(stato: dict) -> str:
+    """Cio' per cui un documento non e' verificato, in poche parole: un punto, una voce che la persona ha riaperto, una correzione che il testo non porta. Una lettura che manca non conta: un
+    documento chiuso con un lettore solo resta chiuso."""
+    cose = cose_da_fare(stato)
+    if cose is not None:
+        return ", ".join(cose)
+    c = stato.get("campione") or {}
+    correzioni = sum(stato.get(k) or 0 for k in ("correzioni_da_applicare", "correzioni_non_applicate", "correzioni_libere_da_applicare", "correzioni_libere_non_applicate"))
+    conti = ((c.get("da_richiedere"), "voci del campione da richiedere"), ((c.get("errori") or 0) + (c.get("giudici_errori") or 0), "errori del campione da correggere"),
+             (correzioni, "correzioni che il testo non porta ancora"))
+    return ", ".join(x for x in (certificato.da_guardare(stato), *(f"{n} {che}" for n, che in conti if n)) if x)
+
+
+def aspetta_il_programma(stato: dict) -> bool:
+    """Se di un documento non verificato manca soltanto cio' che verifica.py --aggiorna porta nel testo, o ne toglie, senza chiedere niente a nessuno."""
+    cose = cose_da_fare(stato)
+    return bool(cose) and all(x.endswith("con --aggiorna") for x in cose)
+
+
+def con_le_loro_letture(u: Unita, prima: tuple[list[str], list[dict]]) -> bool:
+    """Un paragrafo letto, che cambia soltanto per una correzione gia' decisa, resta letto: chi l'ha letto ha guardato la pagina, e che cosa e' cambiato dopo lo dichiara il registro. prima sono
+    i paragrafi e la mappa di prima. Dice se qualche lettura e' passata al testo nuovo."""
+    blocchi, elementi = rilettura_py.paragrafi_e_mappa(u.raw, u.suf, u.md())
+    if len(blocchi) != len(prima[0]) or not rilettura_py.file_del(u.raw, u.suf).exists():
+        return False
+    dati, erano = rilettura_py.leggi(u.raw, u.suf), rilettura_py.chiavi(*prima)
+    passate = {c: dati["letti"][erano[k]] for k, c in rilettura_py.chiavi(blocchi, elementi).items() if blocchi[k] != prima[0][k] and erano.get(k) in dati["letti"] and c not in dati["letti"]}
+    if passate:
+        dati["letti"].update(passate)
+        rilettura_py.scrivi(u.raw, u.suf, dati)
+    return bool(passate)
+
+
+def porta_cio_che_sa(u: Unita, g: Giro) -> bool:
+    """Di un documento a cui manca soltanto cio' che il programma sa fare da se' - portare nel testo la correzione di una regola fissa, che non chiede una persona, o toglierne una che lei ha
+    annullato -, lo fa: se no resterebbe non verificato senza una voce da chiedere, e senza un lancio che lo riprenda. Il testo di adesso e' la fonte: vi entrano quelle correzioni sole, e non si
+    rigenera dalla lettura con le regole di oggi. Dove c'e' anche una voce per la persona non si tocca niente: le regole entrano con la fine del suo controllo. Dice se l'ha fatto."""
+    if not aspetta_il_programma(u.stato()):
+        return False
+    aspetta = che_cosa_aspetta(u.stato()).replace(" con --aggiorna", "")
+    try:
+        rilettura_py.R.segna_fonte(u.raw, u.suf, u.md())
+    except (OSError, ValueError, KeyError) as e:
+        g.avvisi.append(f"`{u.etichetta}`: {aspetta}, e nel testo non entrano ({type(e).__name__}: {e}): finche' restano fuori il documento non e' verificato")
+        g.non_entrate.add(u.etichetta)
+        return False
+    copia_prima_di_scrivere(u, g)
+    prima = rilettura_py.paragrafi_e_mappa(u.raw, u.suf, u.md())
+    g.corri(u, "correzioni gia' decise nel testo", "verifica.py", str(u.pdf), *u.arg(), "--aggiorna", "--riapri")
+    if con_le_loro_letture(u, prima):
+        g.corri(u, "stato con le letture di prima", "verifica.py", str(u.pdf), *u.arg(), "--riapri")
+    if aspetta_il_programma(u.stato()):
+        g.non_entrate.add(u.etichetta)
+        g.avvisi.append(f"`{u.etichetta}`: {aspetta}: il programma ci ha provato, e il testo non le prende. Finche' e' cosi' il documento non e' verificato; che cosa non torna lo dice _raw/verifica{u.suf}.md")
+    else:
+        g.di(u, f"mancava soltanto cio' che il programma porta da se' ({aspetta}): adesso e' fatto")
+    return True
+
+
+def lasciato_a_meta(u: Unita, pg: dict) -> bool:
+    """Un documento arrivato in fondo senza una voce per la persona, e non verificato, a cui manca soltanto cio' che il programma porta da se'."""
+    return bool(pg) and not pg.get("chiuso") and not aspetta_la_persona(pg) and aspetta_il_programma(u.stato())
 
 
 def riapri_per_le_libere(u: Unita, g: Giro) -> bool:
-    """Un documento arrivato alla pagina, o chiuso, con una correzione libera che la persona ha confermato dopo, o con
+    """Un documento arrivato al controllo, o chiuso, con una correzione libera che la persona ha confermato dopo, o con
     una voce del campione che ha cambiato in «ok» dopo: la correzione sta nel registro e non nel testo, la risposta
     sta nel campione e non nello stato, e il documento non si dichiara ne' verificato su un testo che la persona ha
     chiesto di correggere ne' non verificato per un errore che ha tolto. Si rilancia verifica.py --aggiorna, che
     rigenera il .md con pdf2md, applica le correzioni e riscrive lo stato; se il documento e' verificato si riscrive
-    il certificato, che porta l'impronta del testo, e si consegna; altrimenti la pagina si rifa'. Una pagina che
-    aspetta la persona non si tocca: le sue risposte lanciano lo stesso --aggiorna. Dice se il documento torna ai
-    passi della pagina."""
+    il certificato, che porta l'impronta del testo, e si consegna; altrimenti il controllo si rifa'. Lo stesso per un documento chiuso su cui la
+    persona e' tornata indietro, perche' un annullamento interrotto puo' aver lasciato nel testo la correzione ritirata; e, senza
+    rigenerare il testo, per uno che ha corretto dopo. Se poi manca soltanto la correzione di una regola, entra da se' (porta_cio_che_sa), e cosi'
+    in un documento che un lancio di prima ha lasciato li'. Un controllo che aspetta la persona non
+    si tocca: la sua fine, go.py controllato, lancia lo stesso --aggiorna. Dice se il documento torna ai passi del
+    controllo."""
     pg = u.passi().get("pagina") or {}
     attese, perche = libere_da_applicare(u)
     if perche:
         g.avvisi.append(f"`{u.etichetta}`: {perche}: se una correzione libera aspetta di entrare nel testo non si sa")
         return False
     campione = campione_da_ricontare(u)
-    if not (attese or campione) or (pg.get("file") and not pg.get("chiuso")):
+    riscritto, ripensato = corretto_dopo(u, pg), tornata_indietro(u, pg)
+    cambiato = bool(attese or campione or riscritto or ripensato)
+    if not (cambiato or lasciato_a_meta(u, pg) and u.etichetta not in g.non_entrate) or aspetta_la_persona(pg):
         return False
-    g.corri(u, "correzioni libere nel testo", "verifica.py", str(u.pdf), *u.arg(), "--aggiorna")
+    tieni_la_fine_del_controllo(u)
+    if cambiato:
+        g.corri(u, "correzioni libere nel testo" if attese or campione else "verifica del testo corretto", "verifica.py", str(u.pdf), *u.arg(),
+                *(["--aggiorna"] if attese or campione or ripensato else []), "--riapri")
+    if not porta_cio_che_sa(u, g) and not cambiato:
+        return False
+    if riscritto:
+        g.di(u, "il certificato non e' del testo di adesso: certificato e consegna si rifanno")
+    elif ripensato:
+        g.di(u, "la persona e' tornata indietro su cio' che aveva approvato: il documento si riguarda")
     if attese:
         # confermate o ritirate, ognuna con il suo nome: dire confermata una correzione ritirata sarebbe falso
         g.di(u, f"{dette_le_libere(u, attese)[0]}, dopo l'ultimo giro: il testo si e' rigenerato con "
                 f"verifica.py --aggiorna")
     if campione:
-        g.di(u, f"{len(campione)} voci del campione cambiate in «ok» dopo l'ultimo giro ({', '.join(campione)}): lo "
+        g.di(u, f"{len(campione)} voci del campione cambiate in «ok» o legate a una correzione libera gia' nel .md "
+                f"dopo l'ultimo giro ({', '.join(campione)}): lo "
                 f"stato si e' riscritto con verifica.py --aggiorna")
     if u.stato().get("riga", "").startswith("verificato"):
         avvisa_libere_non_applicate(u, g)
@@ -1144,37 +1628,100 @@ def riapri_per_le_libere(u: Unita, g: Giro) -> bool:
         g.di(u, "verificato; il certificato e' riscritto accanto al .md")
         fuori(u, g)
         return False
+    certificato_che_non_vale(u, g)
     u.togli("pagina")
     return True
 
 
-def fuori(u: Unita, g: Giro) -> None:
+def chiusi_e_cambiati(g: Giro, solo: str | None, sezione: str | None) -> None:
+    """Il certificato e la consegna dei documenti chiusi che la persona ha corretto dopo, o su cui e' tornata indietro, di quelli a cui manca soltanto cio' che il programma porta da se', e di
+    quelli che un altro lancio non ha potuto consegnare. Non hanno niente da far leggere: non aspettano che i modelli siano scelti, perche' intanto la consegna porterebbe il testo di prima, e il
+    documento si direbbe verificato. Uno che non lo e' piu' torna al controllo quando la coda parte, e intanto chi riceve lo sa. Uno fermo per un errore non si tocca: lo ritenta --riprova."""
+    unita = elenco(g, solo, sezione)
+    for u in unita:
+        try:
+            p = u.passi()
+            pg = p.get("pagina") or {}
+            if "errore" in p or not (corretto_dopo(u, pg) or e_chiuso(u, pg) and tornata_indietro(u, pg) or lasciato_a_meta(u, pg)):
+                continue
+            if riapri_per_le_libere(u, g):
+                g.di(u, f"non e' piu' verificato ({u.conti()}): torna al controllo quando i modelli sono scelti")
+                fuori(u, g)
+        except Exception as e:  # noqa: BLE001 - un documento che si ferma non ferma gli altri
+            fermo(u, g, e)
+    riprendi_le_consegne(unita, g)
+    consegna_i_segnati(g)
+
+
+def certificato_che_non_vale(u: Unita, g: Giro) -> None:
+    """Un documento chiuso che torna al controllo ha ancora il certificato di prima, che lo dice verificato: si riscrive, e dice che cosa
+    manca."""
+    if certificato.riga_di_uno_verificato(u.cart / f"certificato{u.suf}.md") and u.conti() != "verificato":
+        g.corri(u, "certificato", "certificato.py", str(u.pdf), *u.arg())
+
+
+def aspetta_un_testo_nuovo(cart: Path) -> bool:
+    """Se una sezione del documento e' segnata per una consegna in cui il suo testo cambia. Un file che non si legge non lo esclude."""
+    for f in (cart / "_raw").glob("go*.json"):
+        try:
+            segno = json.loads(f.read_text(encoding="utf-8"))["passi"].get("consegna")
+        except (OSError, ValueError, KeyError, AttributeError):
+            return True
+        if segno is not None and not segno.get("testo_fermo"):
+            return True
+    return False
+
+
+def fuori(u: Unita, g: Giro, testo_fermo: bool = False) -> None:
     """Segna che il documento va consegnato: la consegna si fa dopo, con `consegna_i_segnati`. Un libro ha
     un'Unita per sezione e un documento solo, e la consegna prende la cartella intera: consegnarla appena
-    la prima sezione arriva alla pagina darebbe a chi riceve le altre sezioni com'erano prima delle loro
-    correzioni, e ricopierebbe il PDF e tutte le figure una volta per sezione."""
-    g.da_consegnare[u.cart] = u.etichetta
+    la prima sezione arriva al controllo darebbe a chi riceve le altre sezioni com'erano prima delle loro
+    correzioni, e ricopierebbe il PDF e tutte le figure una volta per sezione. Il segno sta anche fra i passi del documento, finche' la
+    consegna non riesce: un file che chi riceve tiene aperto, o un lancio interrotto, non la fanno dimenticare. Con testo_fermo il
+    testo che chi riceve ha gia' non si tocca; ma se un'altra sezione aspetta di consegnare il suo, che e' cambiato, vale lei: la consegna e' una, e toglie il segno a tutte."""
+    testo_fermo = testo_fermo and not aspetta_un_testo_nuovo(u.cart)
+    g.da_consegnare[u.cart] = (u.etichetta, testo_fermo and g.da_consegnare.get(u.cart, ("", True))[1])
+    u.segna("consegna", **({"testo_fermo": True} if testo_fermo else {}))
+
+
+def riprendi_le_consegne(unita: list[Unita], g: Giro) -> None:
+    """I documenti che un altro lancio, o il «sì» della persona, ha segnato, e non ha potuto consegnare."""
+    for u in unita:
+        with contextlib.suppress(Fermo):
+            if (segno := u.passi().get("consegna")) is not None and u.cart not in g.da_consegnare:
+                fuori(u, g, bool(segno.get("testo_fermo")))
+
+
+def togli_il_segno(cart: Path) -> None:
+    """La consegna del documento e' riuscita: di un libro la segnava ogni sezione."""
+    for f in sorted((cart / "_raw").glob("go*.json")):
+        with contextlib.suppress(OSError, ValueError, KeyError):
+            d = json.loads(f.read_text(encoding="utf-8"))
+            if d["passi"].pop("consegna", None) is not None:
+                scrivi_json(f, d)
 
 
 def consegna_i_segnati(g: Giro) -> None:
     """La consegna dei documenti segnati, una volta per documento, quando il testo e' quello che la persona
-    vedra' nella pagina. Si consegna anche con i punti aperti, perche' chi riceve possa leggere il lavoro com'e';
+    vedra' nel controllo. Si consegna anche con i punti aperti, perche' chi riceve possa leggere il lavoro com'e';
     ma un documento non verificato non si annuncia come consegnato e basta: la riga dice NON VERIFICATO, e
     accanto al testo la consegna scrive il file che lo dice a chi apre la cartella. Si riconsegna a ogni giro
     di risposte, perche' il testo e' cambiato. Una consegna che non si scrive non ferma il documento: il
-    lavoro e' salvo nella sua cartella, e si dice che la consegna manca."""
-    for cart, etichetta in list(g.da_consegnare.items()):
+    lavoro e' salvo nella sua cartella, si dice che la consegna manca, e il lancio dopo ci riprova."""
+    for cart, (etichetta, testo_fermo) in list(g.da_consegnare.items()):
         try:
-            dove, avvisi = consegna.consegna(cart, g.uscita)
+            dove, avvisi = consegna.consegna(cart, g.uscita, testo_fermo)
+            togli_il_segno(cart)
             if (Path(dove) / consegna.NON_VERIFICATO).is_file():
-                g.di(None, f"{etichetta}: consegnato NON VERIFICATO in {dove}: il testo non e' pronto, e "
-                           f"{consegna.NON_VERIFICATO} accanto al testo dice che cosa manca")
+                # di un libro si consegna la cartella intera: la sezione appena verificata puo' essere pronta, e le altre no
+                g.di(None, f"{cart.name}: consegnato NON VERIFICATO in {dove}: " + ("il testo non e' pronto" if etichetta == cart.name else "non tutte le sezioni del libro sono verificate")
+                     + f", e {consegna.NON_VERIFICATO} accanto al testo dice che cosa manca")
             else:
                 g.di(None, f"{etichetta}: consegnato in {dove}")
             for a in avvisi:
                 g.avvisi.append(f"`{etichetta}`: {a}")
         except (OSError, ValueError) as e:
-            g.avvisi.append(f"`{etichetta}`: la consegna non si scrive ({type(e).__name__}: {e})")
+            g.avvisi.append(f"`{etichetta}`: la consegna non si scrive ({type(e).__name__}: {e}): chi riceve ha ancora quella di prima, e ci riprova il prossimo lancio")
     g.da_consegnare.clear()
 
 
@@ -1185,6 +1732,12 @@ def scaduta(da: str, minuti: float) -> bool:
         return True
 
 
+def da_rileggere_prima(u: Unita, p: dict) -> bool:
+    """Un documento che una versione senza la rilettura ha portato fino alla persona, e che lei non ha ancora cominciato a
+    controllare: il testo si rilegge prima, come in un documento nuovo. A controllo cominciato si rilegge alla sua fine."""
+    return "rilettura" not in p and aspetta_la_persona(p["pagina"]) and not cominciato(u) and che_cosa_manca(u)["restano"] > 0
+
+
 def avanza(u: Unita, g: Giro) -> None:
     """Tutti i passi che il documento puo' fare ora senza la scheda grafica, nell'ordine."""
     if u.etichetta in g.fermi:
@@ -1192,8 +1745,22 @@ def avanza(u: Unita, g: Giro) -> None:
     p = u.passi()
     if "errore" in p or u.manca_lettura() or u.manca_seconda():
         return
+    if "sospesa" in p and cominciato(u):
+        torna_alla_persona(u, p)
+        return
     if "pagina" in p:
-        if not riapri_per_le_libere(u, g):
+        if da_rileggere_prima(u, p):
+            # il .md l'hanno scritto i programmi di allora: si rifa' con le regole di adesso prima che qualcuno lo rilegga
+            ok, _ = g.corri(u, "testo rifatto con i programmi di adesso", "verifica.py", str(u.pdf), *u.arg(), "--aggiorna", grave=False)
+            if not ok:
+                g.avvisi.append(f"`{u.etichetta}`: il testo non si e' rifatto con i programmi di adesso, e si rilegge com'e'")
+            torna_ai_lettori(u, p)
+        elif lettura_da_fare(u, g):
+            if il_controllo_e_suo(u, p["pagina"]):
+                chiedi_letture(u, g, intanto=True)
+                return
+            torna_ai_lettori(u, p)
+        elif not riapri_per_le_libere(u, g):
             return
         p = u.passi()
     if "verifica" not in p:
@@ -1226,11 +1793,13 @@ def avanza(u: Unita, g: Giro) -> None:
                 return
         else:
             applica_giudici(u, g, cartella)
-    if not formule(u, g):
+    regole_nel_testo(u, g)
+    if not rilettura(u, g):
         return
+    u.togli("sospesa")
     porta_dentro_le_libere(u, g)
     avvisa_libere_non_applicate(u, g)
-    pagina(u, g)
+    al_controllo(u, g)
     fuori(u, g)
 
 
@@ -1242,13 +1811,13 @@ def aspetta_giudici(u: Unita) -> bool:
     return "errore" not in p and bool((p.get("giudici") or {}).get("cartella")) and "applica" not in p
 
 
-def aspetta_formule(u: Unita) -> bool:
+def aspetta_rilettura(u: Unita) -> bool:
     try:
         p = u.passi()
     except Fermo:
         return False
-    fo = p.get("formule") or {}
-    return "errore" not in p and "pagina" not in p and bool(fo.get("cartella")) and "applicate" not in fo
+    ri = p.get("rilettura") or {}
+    return "errore" not in p and "pagina" not in p and bool(ri.get("cartella")) and "applicata" not in ri
 
 
 def finita(u: Unita, g: Giro) -> bool:
@@ -1258,7 +1827,8 @@ def finita(u: Unita, g: Giro) -> bool:
         p = u.passi()
     except Fermo:
         return True
-    return "errore" in p or "pagina" in p
+    # un documento al controllo a cui manca una lettura non e' finito: la coda la aspetta, e rifa' il controllo quando arriva
+    return "errore" in p or "pagina" in p and not chiesta_ora(u, g) and not aspetta_l_altro(u, g.attesa)
 
 
 def fermo(u: Unita, g: Giro, e: Exception) -> None:
@@ -1268,34 +1838,79 @@ def fermo(u: Unita, g: Giro, e: Exception) -> None:
         u.segna("errore", detto=detto)
     except (Fermo, OSError):
         pass
-    print(f"ERRORE - {u.etichetta}: {detto}", flush=True)
+    # un altro avanti non lo riprende: chi legge la riga deve sapere come si riparte
+    riparte = "" if "--riprova" in detto else (f'. Resta fermo finché non lo si fa ripartire. Quando la causa non c\'è più: {comando(u.cart.parent, g.ingresso, g.uscita)} avanti --solo "{u.cart.name}"'
+                                               + (f' --nome "{u.nome}"' if u.nome else "") + " --riprova")
+    # la riga ERRORE si dice in fondo, con le altre righe dei guai, prima della riga che chiude: in mezzo alle righe
+    # dei documenti si perderebbe
+    g.problemi.append(f"{u.etichetta}: {detto.rstrip('. ') if riparte else detto}{riparte}")
 
 
-def file_delle_risposte(pagina_html: str) -> Path:
-    """Dove si scrivono le risposte di una pagina: accanto alla pagina, con il suo nome. Ogni pagina ha un nome suo, e
-    cosi' anche le sue risposte: un file di un giro di prima non si scambia per quello di adesso."""
-    f = Path(pagina_html)
-    return f.parent.parent / "risposte" / (f.stem + ".json")
+def comando_controllo(u: Unita, azione: str, *argomenti: str, programma: str = "controllo.py") -> str:
+    """Un comando di controllo.py, o di riscrivi.py, per questo documento, per intero, con il Python che gira, il
+    percorso del programma e la sezione: chi lo lancia sostituisce solo le parti fra «<>»."""
+    return (f'"{sys.executable}" -I -B "{QUI / programma}" {azione} "{u.pdf}"'
+            + (f' --nome "{u.nome}"' if u.nome else "") + "".join(" " + x for x in argomenti))
 
 
-def pagine_da_pubblicare(unita: list[Unita], lavoro: Path) -> list[str]:
+def voci_che_restano(u: Unita) -> str:
+    """Quante correzioni gia' scritte e quante voci aspettano la persona adesso; niente se non si sanno contare. Fra le voci, quelle del
+    file del controllo e le correzioni proposte dai giudici, la parte D, che si chiedono da un altro file."""
+    try:
+        d = rilettura_py.C.Doc(u.pdf, u.nome)
+        n, voci = sum(p["stato"] == "da chiedere" for p in rilettura_py.leggi(u.raw, u.suf)["proposte"]), 0
+        if d.file.exists():
+            in_d = rilettura_py.C.punti_della_revisione(d)
+            voci = len(in_d) + len(rilettura_py.C.voci_senza_risposta(d, in_d))
+    except (OSError, ValueError, SystemExit):
+        return ""
+    return " e ".join(x for x in (f"{n} correzioni da approvare" if n else "", f"{voci} voci da guardare" if voci else "") if x)
+
+
+def richiesta_controllo(u: Unita, pg: dict, lavoro: Path) -> str:
+    """La riga di un documento che aspetta il controllo in chat: che cosa dire alla persona, e i comandi interi con
+    cui la sessione fa il controllo, un messaggio alla volta. Le voci le chiede controllo.py; cio' che la persona dice
+    sbagliato la sessione lo corregge nella copia del .md, e riscrivi.py lo mostra e, al «sì», lo fa entrare. La fine,
+    go.py controllato, porta nel registro le risposte che restano, e rifa' lo stato e la consegna."""
+    restano = voci_che_restano(u)
+    # a chi comincia si dice anche se manca una lettura: alla fine del controllo il documento non si chiude finche' non arriva
+    detto = f"{u.etichetta}: {restano}{rilettura_non_finita(u)}" if restano else pg.get("riga", u.etichetta)
+    fine = f'{comando(lavoro)} controllato "{u.cart.name}"' + (f' --nome "{u.nome}"' if u.nome else "")
+    comandi = [
+        ("il messaggio", comando_controllo(u, "messaggio")),
+        ("le parole della persona", comando_controllo(u, "risposta", "--impronta <impronta del messaggio>",
+                                                      "--file <file con le sue parole>",
+                                                      '--chi "<nome della persona>"')),
+        ("la copia del .md da correggere", comando_controllo(u, "apri", programma="riscrivi.py")),
+        ("il testo corretto, da mostrare", comando_controllo(u, "mostra", "--voci <codici delle voci, con la virgola>",
+                                                             programma="riscrivi.py")),
+        ("il «sì» al testo corretto", comando_controllo(u, "registra", '--chi "<nome della persona>"',
+                                                        "--impronta <impronta del testo mostrato>",
+                                                        programma="riscrivi.py")),
+        ("per tornare al testo di prima", comando_controllo(u, "annulla", '--chi "<nome della persona>"',
+                                                            programma="riscrivi.py")),
+        ("una descrizione", comando_controllo(u, "rispondi", "--codice <codice>", "--esito descritto",
+                                              "--file <file con le sue parole>", '--chi "<nome della persona>"')),
+        ("il simbolo che la persona scrive", comando_controllo(u, "rispondi", "--codice <codice s:>",
+                                                               "--esito sbagliato", "--file <file con il solo simbolo>")),
+        ("a controllo finito, o quando la persona lo ferma", fine + ' --chi "<nome della persona>"'),
+    ]
+    return (f"SERVE controllo - {u.etichetta}: pronto per il controllo in chat. Di' alla persona: "
+            f"«{detto}». I comandi del controllo:"
+            + "".join(f"\n  {cosa}: {c}" for cosa, c in comandi))
+
+
+def controlli_da_fare(unita: list[Unita], lavoro: Path) -> list[str]:
+    """Le righe dei documenti che aspettano il controllo in chat, a ogni lancio finche' il controllo non finisce: lo stato
+    sta sul disco, e una sessione nuova lo sente al primo lancio."""
     out = []
     for u in unita:
         try:
             pg = u.passi().get("pagina") or {}
         except Fermo:
             continue
-        if pg.get("file") and not pg.get("pubblicata"):
-            try:
-                file = nel_lavoro(lavoro, pg["file"])
-            except Fermo as e:
-                out.append(f"ERRORE - {u.etichetta}: la pagina non si pubblica: {e}")
-                continue
-            registra = f"{comando(lavoro)} pubblicata \"{u.cart.name}\"" + (f" --nome {u.nome}" if u.nome else "") + " <indirizzo>"
-            out.append(f"SERVE pagina - {u.etichetta}: pubblica {file} come artifact nuovo, senza leggerne le immagini, poi "
-                       f"registra l'indirizzo con: {registra}\n  e di' alla persona, con l'indirizzo: "
-                       f"«{pg.get('riga', u.etichetta)}»\n  le risposte di questa pagina, quando arrivano, vanno in: "
-                       f"{file_delle_risposte(str(file))}")
+        if aspetta_la_persona(pg) and pg.get("voci"):
+            out.append(richiesta_controllo(u, pg, lavoro))
     return out
 
 
@@ -1329,7 +1944,7 @@ class Blocco:
 
 def avanti(lavoro: Path, rinomina: bool = False, confermati: bool = False, solo: str | None = None,
            riprova: bool = False, attesa: float = ATTESA_GIUDICI, pausa: float = PAUSA,
-           ingresso: Path | None = None, uscita: Path | None = None) -> int:
+           ingresso: Path | None = None, uscita: Path | None = None, sezione: str | None = None) -> int:
     controllo = lavoro / "_controllo"
     controllo.mkdir(exist_ok=True)
     with Blocco(controllo / "go.lock") as preso:
@@ -1344,26 +1959,46 @@ def avanti(lavoro: Path, rinomina: bool = False, confermati: bool = False, solo:
             # e un lancio che non li trova lavorerebbe altrove senza dirlo
             print(f"GO - cartella dei documenti: {lavoro}", flush=True)
             print(f"GO - porta: {g.ingresso}" + ("" if g.ingresso.is_dir() else "   (non c'e')"), flush=True)
-            return coda(g, rinomina, confermati, solo, riprova)
+            if detti := modelli.riga(comando(Path(LAVORO))):
+                print(detti, flush=True)
+            return coda(g, rinomina, confermati, solo, riprova, sezione)
 
 
-def coda(g: Giro, rinomina: bool, confermati: bool, solo: str | None, riprova: bool) -> int:
-    rilancio = comando(g.lavoro, g.ingresso, g.uscita) + " avanti" + (" --rinomina" if rinomina else "") + (f" --solo \"{solo}\"" if solo else "")
+def coda(g: Giro, rinomina: bool, confermati: bool, solo: str | None, riprova: bool, sezione: str | None = None) -> int:
+    rilancio = (comando(g.lavoro, g.ingresso, g.uscita) + " avanti" + (" --rinomina" if rinomina else "")
+                + (f" --solo \"{solo}\"" if solo else "") + (f" --nome \"{sezione}\"" if sezione else ""))
+    # le opzioni che valgono una volta: chi si ferma prima di averle usate le lascia al rilancio
+    una_volta = (" --nomi-confermati" if confermati else "") + (" --riprova" if riprova else "")
     if solo is not None and not prendi_in_coda(g, solo):
         print("\n".join(righe_dei_guai(g)))
         return 1
+    # chi legge le pagine si sceglie e si prova prima di tutto: dopo, la persona puo' andarsene
+    ferma, avvisi = modelli.pronti(g.controllo, comando(Path(LAVORO)), rilancio + una_volta)
+    g.avvisi += avvisi
+    if ferma:
+        chiusi_e_cambiati(g, solo, sezione)
+        print("\n".join([*ferma[:-1], *righe_dei_guai(g), ferma[-1]]), flush=True)
+        return 0
     # la porta prima della coda: un PDF messo li' adesso entra in questo giro, non al prossimo
     if solo is None:
         porta(g)
-        if not sistema_sciolti(g, rinomina, confermati):
+        if not sistema_sciolti(g, rinomina, confermati, riprova):
             print("\n".join(g.serve + righe_dei_guai(g)))
             return 0
-    unita = elenco(g, solo)
+    unita = elenco(g, solo, sezione)
+    if sezione is not None and not unita:
+        # una sezione che non c'e' non lavora niente: senza dirlo, il lancio direbbe la coda finita
+        g.problemi.append(f"--nome {sezione}: {solo} non ha una sezione con questo nome")
+        print("\n".join(righe_dei_guai(g)))
+        return 1
+    g.riprova = riprova
     if riprova:
         for u in unita:
             try:
                 u.togli("errore")
-            except Fermo:
+                if lettori_fermi(u, g):
+                    rilettura_py.chiedi_da_capo(u.raw, u.suf)
+            except (Fermo, ValueError):
                 pass
     while True:
         for u in unita:
@@ -1380,12 +2015,19 @@ def coda(g: Giro, rinomina: bool, confermati: bool, solo: str | None, riprova: b
             except Exception as e:  # noqa: BLE001
                 fermo(prossimo, g, e)
             continue
-        if any((aspetta_giudici(u) or aspetta_formule(u)) and u.etichetta not in g.fermi for u in unita):
+        if any((aspetta_giudici(u) or aspetta_rilettura(u) or aspetta_l_altro(u, g.attesa)) and u.etichetta not in g.fermi for u in unita):
             time.sleep(g.pausa)
             continue
         break
+    riprendi_le_consegne(unita, g)
     consegna_i_segnati(g)
-    righe = (g.serve + pagine_da_pubblicare(unita, g.lavoro)
+    for u in unita:
+        if u.etichetta not in g.fermi and not _ha_errore(u) and (detto := trovato_dopo(u, u.passi().get("pagina") or {})):
+            g.avvisi.append(f"`{u.etichetta}`: e' verificato{detto}")
+        if detto := lettori_fermi(u, g):
+            g.problemi.append(detto)
+    # gli ERRORE e gli AVVISO per ultimi, prima della sola riga che chiude: sono cio' che la persona deve sentire
+    righe = (g.serve + controlli_da_fare(unita, g.lavoro)
              + righe_dei_guai(g))
     if righe:
         print("\n".join(righe), flush=True)
@@ -1405,8 +2047,10 @@ def coda(g: Giro, rinomina: bool, confermati: bool, solo: str | None, riprova: b
     ok, _ = notte.esegui("mattino.py", str(g.lavoro), *(["--giudici", ",".join(giri)] if giri else []),
                          registro=g.registro)
     fermi = sum(1 for u in unita if u.etichetta in g.fermi or _ha_errore(u))
+    a_meta = sum(1 for u in unita if u.etichetta not in g.fermi and not _ha_errore(u) and rilettura_non_finita(u))
     print(f"FINITO PER ORA - {len(unita)} documenti in coda"
           + (f", {fermi} fermi per un errore (si ritentano con: {rilancio} --riprova)" if fermi else "")
+          + (f", {a_meta} con la rilettura non finita" if a_meta else "")
           + (f"; riepilogo in {g.lavoro / ('mattino-' + datetime.date.today().isoformat() + '.md')}" if ok else
              "; il riepilogo non si e' scritto"), flush=True)
     return 0
@@ -1419,7 +2063,7 @@ def _ha_errore(u: Unita) -> bool:
         return True
 
 
-# ---------------------------------------------------------------- la sessione che torna: pubblicata, risposte, stato
+# ---------------------------------------------------------------- la sessione che torna: controllato, riguarda, stato
 
 
 def unita_di(lavoro: Path, cartella: str, nome: str | None) -> Unita | None:
@@ -1439,77 +2083,112 @@ def unita_di(lavoro: Path, cartella: str, nome: str | None) -> Unita | None:
     return Unita(pdf[0], nome)
 
 
-def pubblicata(lavoro: Path, cartella: str, nome: str | None, indirizzo: str) -> int:
-    u = unita_di(lavoro, cartella, nome)
-    if u is None:
-        return 1
-    pg = u.passi().get("pagina") or {}
-    if not pg.get("file"):
-        print(f"GO - {u.etichetta} non ha una pagina del controllo da pubblicare")
-        return 1
-    u.segna("pagina", **{k: v for k, v in pg.items() if k != "quando"}, pubblicata=indirizzo)
-    print(f"{u.etichetta}: pagina pubblicata, {indirizzo}")
-    return 0
-
-
-NOTE = "note-della-persona.md"
-
-
-def tieni_le_note(lavoro: Path, u: Unita, file: Path) -> tuple[int, Path]:
-    """Le note che la persona ha scritto nella pagina, in un file che resta: non entrano nel .md ne' nel registro, e
-    dicono cio' che la pagina ha mostrato male - un ritaglio che non corrisponde al testo, una frase tagliata -, cioe'
-    cio' che serve a chi corregge il programma. Ogni file di risposte vi entra una volta sola, con il suo nome."""
-    f = lavoro / "_controllo" / NOTE
-    try:
-        dati = json.loads(file.read_text(encoding="utf-8-sig"))
-    except (OSError, ValueError):
-        return 0, f
-    righe = []
-    for r in dati if isinstance(dati, list) else []:
-        nota = r.get("nota") if isinstance(r, dict) else None
-        if not isinstance(nota, str) or not nota.strip():
+def da_guardare(u: Unita, letta: str) -> list[str]:
+    """Le risposte che controllo.py leggi non ha saputo registrare, dalla sua uscita: le righe rientrate sotto
+    «risposte lette: …; da guardare: …». Sono parole della persona che non sono entrate ne' nel registro ne' nel
+    testo: chi ha lanciato le deve sentire, perche' se un'altra correzione fa sparire il loro punto restano solo
+    nella copia del file del controllo. Le righe «campione registrata …» no: sono le risposte del campione che leggi ha
+    appena registrato come errore, che stanno nel campione e che go.py stato mostra."""
+    out, dentro = [], False
+    for riga in letta.splitlines():
+        if riga.startswith("risposte lette:"):
+            dentro = True
+        elif dentro and riga.startswith("  ") and riga.strip().startswith("campione registrata "):
             continue
-        testo = r.get("testo") if isinstance(r.get("testo"), str) and r["testo"].strip() else ""
-        detto = str(r.get("esito") or "") + (f": «{testo.strip()}»" if testo else "")
-        righe.append(f"- `{r.get('codice') or ''}` ({detto}) — " + "\n  ".join(nota.strip().splitlines()))
-    testa = f"## {u.etichetta} — {file.name}"
-    prima = f.read_text(encoding="utf-8") if f.is_file() else ""
-    if righe and testa not in prima.splitlines():
-        if not prima:
-            prima = ("# Le note della persona\n\nCiò che la persona ha scritto nel campo della nota, pagina per pagina. "
-                     "Non sono correzioni: dicono ciò che la pagina ha mostrato male.\n")
-        f.write_text(prima + f"\n{testa}\n\n" + "\n".join(righe) + "\n", encoding="utf-8")
-    return len(righe), f
+        elif dentro and riga.startswith("  ") and riga.strip():
+            out.append(f"{u.etichetta}: una risposta della persona non e' stata registrata, ed e' da guardare con "
+                       f"lei: {riga.strip()[:300]}")
+        else:
+            dentro = False
+    return out
 
 
-def risposte(lavoro: Path, cartella: str, nome: str | None, file: Path, chi: str,
-             uscita: Path | None = None, ingresso: Path | None = None) -> int:
+def controllato(lavoro: Path, cartella: str, nome: str | None, chi: str,
+                uscita: Path | None = None, ingresso: Path | None = None) -> int:
+    """La fine del controllo in chat: le risposte che controllo.py ha scritto nel file del controllo entrano nel
+    registro e nel testo. Un documento che non aspetta il controllo della persona non ha risposte da portare: leggi
+    rileggerebbe un file del controllo gia' letto."""
     u = unita_di(lavoro, cartella, nome)
     if u is None:
         return 1
+    try:
+        if "sospesa" in u.passi():
+            torna_alla_persona(u, u.passi())
+        pg = u.passi().get("pagina") or {}
+        ripensato = tornata_indietro(u, pg)   # le voci che ha riaperto lei si chiedono in chat anche a documento chiuso
+    except Fermo as e:
+        print(f"ERRORE - {u.etichetta}: {e}")
+        return 1
+    if not aspetta_la_persona(pg) and not ripensato:
+        print(f"GO - {u.etichetta} non aspetta il controllo della persona: niente da portare nel registro")
+        return 1
+    return dopo_il_controllo(lavoro, u, chi, ingresso, uscita)
+
+
+def riguarda(lavoro: Path, cartella: str, nome: str | None, uscita: Path | None = None, ingresso: Path | None = None) -> int:
+    """Un documento verificato si riguarda con i programmi di adesso solo quando lo chiede la persona, uno per volta: non e' un passo della
+    coda, che altrimenti a ogni versione ricomincerebbe da capo."""
+    u = unita_di(lavoro, cartella, nome)
+    if u is None:
+        return 1
+    try:
+        pronto = e_chiuso(u, u.passi().get("pagina") or {})
+    except Fermo as e:
+        print(f"ERRORE - {u.etichetta}: {e}")
+        return 1
+    if not pronto:
+        print(f"GO - {u.etichetta} non e' un documento verificato e chiuso: lo porta avanti la coda, con go.py avanti")
+        return 1
+    return dopo_il_controllo(lavoro, u, None, ingresso, uscita)
+
+
+def dopo_il_controllo(lavoro: Path, u: Unita, chi: str | None, ingresso: Path | None, uscita: Path | None) -> int:
+    """Il giro dopo le risposte della persona: leggi le porta nel registro, verifica.py --aggiorna nel testo; se il
+    documento e' verificato il certificato, altrimenti il controllo dopo, e la consegna. Senza chi non ci sono risposte: la persona ha
+    chiesto di riguardare un documento chiuso, e gira la sola verifica; il controllo nasce se trova qualcosa per lei. Se ci sono paragrafi da
+    rileggere il controllo dopo e la consegna li fa la coda, quando sono riletti: i lettori li chiede solo lei, che prima
+    guarda quali modelli la persona ha scelto. Le righe ERRORE e AVVISO - fra loro le risposte che leggi non ha saputo
+    registrare, da guardare con la persona - vengono per ultime, prima della sola riga POI, che chiude sempre:
+    rilancia la coda sul documento, e sulla sola sezione se e' un libro. Un documento che si ferma chiude con la riga
+    ERRORE, senza POI, e senza POI chiude uno riguardato che resta verificato: non ha niente da rilanciare."""
     ingresso, uscita = del_lancio(lavoro, ingresso, uscita)
     controllo = lavoro / "_controllo"
+    controllo.mkdir(exist_ok=True)   # il documento puo' essere arrivato qui senza passare da go.py avanti
+    # la riga che chiude: il rilancio della coda sul documento, e sulla sola sezione se e' un libro, come chi ha chiesto
+    # il controllo l'ha lavorata; un altro documento della coda va avanti con le righe POI della coda
+    poi = (f"POI - fatto cio' che SERVE, rilancia in background: {comando(lavoro, ingresso, uscita)} avanti "
+           f"--solo \"{u.cart.name}\"" + (f" --nome \"{u.nome}\"" if u.nome else ""))
     with open(controllo / f"go-{datetime.date.today().isoformat()}.log", "a", encoding="utf-8") as registro:
-        registro.write(f"\n===== go.py risposte {u.etichetta}, {adesso()} =====\n")
-        g = Giro(lavoro, registro, ingresso=ingresso, uscita=uscita)
+        registro.write(f"\n===== go.py {'controllato' if chi else 'riguarda'} {u.etichetta}, {adesso()} =====\n")
+        g, testo_fermo = Giro(lavoro, registro, ingresso=ingresso, uscita=uscita), False
         try:
-            _, uscita = g.corri(u, "risposte", "controllo.py", "rispondi-pagina", str(u.pdf), *u.arg(),
-                                "--file", str(file), "--chi", chi, grave=False)
-            # di cio' che rispondi-pagina dice passa cio' che serve a chi legge: quante registrate, le rifiutate
-            # con il motivo, quante restano, e le note della persona, che si leggono e non sono correzioni
-            tiene = False
-            for riga in uscita.splitlines():
-                if riga.startswith("CONTROLLO - "):
-                    tiene = riga.startswith(("CONTROLLO - rifiutate", "CONTROLLO - note"))
-                    print(re.sub(r" \(.*\)$", "", riga) if riga.startswith("CONTROLLO - registrate") else riga[:300])
-                elif tiene and riga.startswith("  "):
-                    print(riga[:300])
-            quante, dove = tieni_le_note(lavoro, u, file)
-            if quante:
-                print(f"le note della persona restano scritte in: {dove}")
-            g.corri(u, "risposte", "controllo.py", "leggi", str(u.pdf), *u.arg(), "--chi", chi)
-            g.corri(u, "correzioni nel testo", "verifica.py", str(u.pdf), *u.arg(), "--aggiorna")
+            if chi is None:
+                g.corri(u, "verifica con i programmi di adesso", "verifica.py", str(u.pdf), *u.arg(), "--riapri")
+            else:
+                _, letta = g.corri(u, "risposte", "controllo.py", "leggi", str(u.pdf), *u.arg(), "--chi", chi)
+                g.avvisi += da_guardare(u, letta)
+                paragrafi_prima = rilettura_py.paragrafi_di(u.md())
+                g.corri(u, "correzioni nel testo", "verifica.py", str(u.pdf), *u.arg(), "--aggiorna", "--riapri")
+                if rilettura_py.paragrafi_di(u.md()) - paragrafi_prima:
+                    # le risposte della persona hanno cambiato dei paragrafi: li ha approvati lei, e lo stato si rifa' sapendolo
+                    rilettura_py.approvati(u.raw, u.suf, u.md(), paragrafi_prima, chi)
+                    g.corri(u, "stato con i paragrafi approvati", "verifica.py", str(u.pdf), *u.arg(), "--riapri")
+            portato = porta_cio_che_sa(u, g)
+            if chi is None:
+                # il testo di chi riceve resta com'e' se e' ancora quello di lavoro, e se la consegna di prima e' arrivata in fondo
+                testo_fermo = not corretto_dopo(u, u.passi()["pagina"]) and "consegna" not in u.passi()
+            # cio' che i lettori hanno scritto durante il controllo entra prima di chiudere: una correzione nuova torna alla persona
+            registra_letture(u, g)
+            if testo_fermo and not portato and not che_cosa_aspetta(u.stato()):
+                print(f"{u.etichetta}: riguardato con i programmi di adesso, niente da chiedere: resta verificato, con il certificato e la consegna che ha")
+                for riga in righe_dei_guai(g):
+                    print(riga)
+                return 0
             avvisa_libere_non_applicate(u, g)
+            if chi:
+                u.segna("controllato", fine=adesso())   # riscrivi.py annulla chiede prima di disfare cio' che la persona ha approvato fin qui
+            else:
+                tieni_la_fine_del_controllo(u)
             if u.stato().get("riga", "").startswith("verificato"):
                 g.corri(u, "certificato", "certificato.py", str(u.pdf), *u.arg())
                 u.segna("pagina", voci=0, chiuso=True)
@@ -1518,30 +2197,38 @@ def risposte(lavoro: Path, cartella: str, nome: str | None, file: Path, chi: str
                 consegna_i_segnati(g)
                 for riga in righe_dei_guai(g):
                     print(riga)
+                if chi:
+                    print(poi)
                 notte.esegui("mattino.py", str(lavoro), registro=registro)
                 return 0
-            u.togli("pagina")
-            u.togli("formule")
-            if prepara_formule(u, g):
-                # la pagina dopo aspetta le formule riscritte: la sessione le fa leggere all'agent e rilancia la coda,
-                # che le porta fra le proposte e scrive la pagina
-                for riga in g.serve + righe_dei_guai(g):
-                    print(riga)
+            certificato_che_non_vale(u, g)
+            if nuovi := che_cosa_manca(u)["mai_chiesti"]:
+                u.togli("pagina")
                 print(f"{u.etichetta}: {u.conti()}")
-                print(f"POI - fatto cio' che SERVE, rilancia in background: {comando(lavoro, g.ingresso, g.uscita)} avanti "
-                      f"--solo \"{u.cart.name}\"")
+                print(f"{u.etichetta}: il controllo dopo nasce quando {nuovi} paragrafi che nessuno ha letto sono riletti sulle pagine: li "
+                      f"chiede il lancio della riga POI")
+                for riga in righe_dei_guai(g):
+                    print(riga)
+                print(poi)
                 notte.esegui("mattino.py", str(lavoro), registro=registro)
                 return 0
-            pagina(u, g)
-            fuori(u, g)
+            # il passo della pagina lo riscrive al_controllo: senza, un go.py avanti che aspetta altro prenderebbe il documento a meta'
+            al_controllo(u, g)
+            fuori(u, g, testo_fermo)
             consegna_i_segnati(g)
-            for riga in righe_dei_guai(g):
-                print(riga)
+            if detto := lettori_fermi(u, g):
+                g.problemi.append(detto)
             print(f"{u.etichetta}: {u.conti()}")
-            print("\n".join(pagine_da_pubblicare([u], lavoro)))
+            for riga in controlli_da_fare([u], lavoro) + righe_dei_guai(g):
+                print(riga)
+            print(poi)
             # il riepilogo dice com'e' messo ogni documento: dopo le risposte non e' piu' quello di prima
             notte.esegui("mattino.py", str(lavoro), registro=registro)
         except Fermo as e:
+            # gli avvisi raccolti prima del fermo - le parole della persona che leggi non ha registrato - si dicono
+            # anche qui: e' il giro in cui la persona deve sentirle
+            for riga in righe_dei_guai(g):
+                print(riga)
             print(f"ERRORE - {u.etichetta}: {e}")
             return 1
     return 0
@@ -1565,40 +2252,42 @@ def stato(lavoro: Path, ingresso: Path | None = None, uscita: Path | None = None
             dove = f"fermo per un errore: {p['errore'].get('detto', '')}"
         elif perche:
             dove = f"{perche}: se una correzione libera aspetta di entrare nel testo non si sa"
-        elif attese and (pg.get("chiuso") or "pagina" in p and not pg.get("file")):
+        elif attese and (pg.get("chiuso") or "pagina" in p and not aspetta_la_persona(pg)):
             dette, _, chiuso = dette_le_libere(u, attese, avanti_intero)
             dove = f"{dette}: {chiuso}"
-        elif campione_da_ricontare(u) and (pg.get("chiuso") or "pagina" in p and not pg.get("file")):
+        elif campione_da_ricontare(u) and (pg.get("chiuso") or "pagina" in p and not aspetta_la_persona(pg)):
             dove = (f"{campione_cambiato(u)}, e lo riscrive {avanti_intero}")
-        elif pg.get("chiuso"):
-            dove = "verificato"
-        elif pg.get("pubblicata"):
-            dove = f"aspetta la persona: {pg['pubblicata']}"
-        elif pg.get("file"):
-            try:
-                dove = f"pagina da pubblicare: {nel_lavoro(lavoro, pg['file'])}"
-            except Fermo as e:
-                dove = f"pagina da pubblicare, ma {e}"
+        elif tornata_indietro(u, pg):
+            dove = f"la persona e' tornata indietro su cio' che aveva approvato: il documento lo riprende {avanti_intero}"
+        elif e_chiuso(u, pg):
+            dove = ("verificato" + (f"; il certificato non e' del testo di adesso: lo rifa', con la consegna, {avanti_intero}" if corretto_dopo(u, pg) else "")
+                    + trovato_dopo(u, pg))
+        elif aspetta_la_persona(pg):
+            dove = f"aspetta la persona: il controllo in chat, {pg.get('voci', '?')} voci"
         elif "pagina" in p:
             dove = niente_da_chiedere(u)
         elif gi.get("cartella") and "applica" not in p:
             dove = f"aspetta i giudici, chiesti alle {gi.get('richiesti', '?')[11:16]}"
-        elif (p.get("formule") or {}).get("cartella") and "applicate" not in p["formule"]:
-            dove = f"aspetta l'agent delle formule, chiesto alle {p['formule'].get('richiesti', '?')[11:16]}"
+        elif aspetta_rilettura(u):
+            dove = f"aspetta i lettori che rileggono il testo, chiesti alle {p['rilettura'].get('richiesti', '?')[11:16]}"
         elif u.manca_lettura() or u.manca_seconda():
             dove = "da leggere"
         else:
             dove = "letto, da portare avanti"
+        if "rilettura" in p and "errore" not in p and not pg.get("chiuso") and not aspetta_rilettura(u):
+            dove += rilettura_non_finita(u)
         if attese and "pagina" not in p and "errore" not in p:
             dette, verbo, _ = dette_le_libere(u, attese)
-            dove += f"; {dette}: {verbo} quando la coda porta il documento alla pagina del controllo"
-        if attese and pg.get("file") and not pg.get("chiuso") and "errore" not in p:
-            # la pagina aspetta la persona, e go.py avanti non la tocca: la correzione entra con le sue risposte
+            dove += f"; {dette}: {verbo} quando la coda porta il documento al controllo della persona"
+        if attese and aspetta_la_persona(pg) and "errore" not in p:
+            # il controllo aspetta la persona, e go.py avanti non lo tocca: la correzione entra con la sua fine
             dette, verbo, _ = dette_le_libere(u, attese)
-            dove += f"; {dette}: {verbo} con le risposte a questa pagina"
-        if campione_da_ricontare(u) and pg.get("file") and not pg.get("chiuso") and "errore" not in p:
-            dove += f"; {campione_cambiato(u)}, e lo riscrivono le risposte a questa pagina"
+            dove += f"; {dette}: {verbo} a controllo finito, con go.py controllato"
+        if campione_da_ricontare(u) and aspetta_la_persona(pg) and "errore" not in p:
+            dove += f"; {campione_cambiato(u)}, e lo riscrive la fine del controllo, go.py controllato"
         dove += voci_del_campione_in_errore(u)
+        if "consegna" in p:
+            dove += "; la consegna non e' arrivata in fondo, e la rifa' il prossimo go.py avanti"
         print(f"{u.etichetta}: {dove}")
     fuori = fuori_dalla_coda(lavoro)
     for riga in fuori:
@@ -1642,14 +2331,18 @@ def voci_del_campione_in_errore(u: Unita) -> str:
     if not ids:
         return ""
     return (f"; voci del campione registrate come errore: {', '.join(ids)}. Se la persona dice che una e' giusta, "
-            f"l'anteprima che la cambia in «ok»: {comando_correggi(u, '--codice', 'c:<id>', '--esito', 'corretto')}")
+            f"l'anteprima che la cambia in «ok»: {comando_correggi(u, '--codice', 'c:<id>', '--esito', 'corretto')}; "
+            f"se l'ha sistemata con una correzione libera, l'anteprima che ve la lega: "
+            f"{comando_correggi(u, '--codice', 'c:<id>', '--libera', 'libera-<id>')}")
 
 
 def campione_cambiato(u: Unita) -> str:
-    """Che cosa dice dello stato una voce del campione cambiata in «ok» dopo l'ultimo giro della verifica."""
+    """Che cosa dice dello stato una voce del campione cambiata in «ok», o legata a una correzione libera gia' nel .md,
+    dopo l'ultimo giro della verifica."""
     ids = campione_da_ricontare(u)
-    return (f"{len(ids)} voci del campione cambiate in «ok» ({', '.join(ids)}) che lo stato della verifica conta "
-            f"ancora fra gli errori: il documento non si dichiara verificato finche' lo stato non si riscrive")
+    return (f"{len(ids)} voci del campione cambiate in «ok» o legate a una correzione libera gia' nel .md "
+            f"({', '.join(ids)}) che lo stato della verifica conta ancora fra gli errori da studiare: il documento non "
+            f"si dichiara verificato finche' lo stato non si riscrive")
 
 
 def fuori_dalla_coda(lavoro: Path) -> list[str]:
@@ -1700,8 +2393,8 @@ def fuori_dalla_coda(lavoro: Path) -> list[str]:
 
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    ap = argparse.ArgumentParser(description="La coda: dal PDF alla pagina del controllo, senza la persona.")
-    ap.add_argument("--lavoro", type=Path, default=LAVORO, help="la cartella dei documenti, se non e' quella dei luoghi")
+    ap = argparse.ArgumentParser(description="La coda: dal PDF al controllo della persona, senza la persona.")
+    ap.add_argument("--lavoro", type=Path, default=None, help="la cartella dei documenti, se non e' quella dei luoghi")
     ap.add_argument("--ingresso", type=Path, default=None,
                     help="la porta, se non e' quella dei luoghi: vale per questo lancio")
     ap.add_argument("--uscita", type=Path, default=None,
@@ -1711,42 +2404,68 @@ def main() -> int:
     a.add_argument("--rinomina", action="store_true")
     a.add_argument("--nomi-confermati", action="store_true")
     a.add_argument("--solo")
+    a.add_argument("--nome", help="con --solo: la sola sezione del libro da lavorare")
     a.add_argument("--riprova", action="store_true")
     a.add_argument("--attesa-giudici", type=float, default=ATTESA_GIUDICI, help="minuti prima di richiedere le letture")
     b = sub.add_parser("nome")
     b.add_argument("pdf")
     b.add_argument("nome")
-    c = sub.add_parser("pubblicata")
-    c.add_argument("cartella")
-    c.add_argument("indirizzo")
-    c.add_argument("--nome")
-    d = sub.add_parser("risposte")
-    d.add_argument("cartella")
-    d.add_argument("--file", type=Path, required=True)
-    d.add_argument("--chi", required=True)
-    d.add_argument("--nome")
+    e = sub.add_parser("controllato")
+    e.add_argument("cartella")
+    e.add_argument("--chi", required=True)
+    e.add_argument("--nome")
+    r = sub.add_parser("riguarda")
+    r.add_argument("cartella")
+    r.add_argument("--nome")
     sub.add_parser("stato")
     sub.add_parser("permessi")
+    m = sub.add_parser("modelli")
+    for quale, di_chi in modelli.DETTI.items():
+        m.add_argument(f"--{quale}", nargs=2, metavar=("MODELLO", "EFFORT"), help=f"il modello di {di_chi}, e il suo effort")
+    m.add_argument("--accetta", action="store_true", help="la persona da' per buoni i modelli che la prova non riconosce")
     args = ap.parse_args()
     if args.comando == "permessi":
         # non guarda i documenti: si lancia anche prima che la loro cartella ci sia
         return permessi()
-    lavoro = args.lavoro.resolve()
+    if args.comando == "modelli":
+        return modelli.comanda(args.giudici, args.secondo, args.accetta)
+    lavoro = (args.lavoro or LAVORO).resolve()
     if not lavoro.is_dir():
-        print(f"GO - la cartella dei documenti {lavoro} non c'e'")
-        return 1
+        # la cartella predefinita nasce al primo lavoro, come la consegna: chi installa non la deve creare. Una cartella
+        # dichiarata, o data con --lavoro, che non c'e' e' scritta male, e crearla farebbe lavorare altrove in silenzio
+        predefinita = args.lavoro is None and ORIGINE.get("lavoro") == "predefinito"
+        if predefinita and args.comando == "stato":
+            print(f"GO - la cartella dei documenti {lavoro} non c'e' ancora: nasce con il primo go.py avanti. "
+                  f"La coda e' vuota")
+            return 0
+        if predefinita and args.comando == "avanti":
+            try:
+                lavoro.mkdir()
+            except OSError as e:
+                print(f"GO - la cartella dei documenti {lavoro} non c'e', e non si crea ({type(e).__name__}: {e})")
+                return 1
+            print(f"GO - la cartella dei documenti {lavoro} nasce ora, accanto ai programmi: e' il suo posto per chi non ne ha dichiarato "
+                  f"un altro")
+        else:
+            print(f"GO - la cartella dei documenti {lavoro} non c'e'"
+                  + ("" if predefinita else f": e' dichiarata da {'--lavoro' if args.lavoro else ORIGINE.get('lavoro')}, "
+                     f"e una cartella dichiarata non nasce da sola"))
+            return 1
     if args.comando == "avanti":
         if args.nomi_confermati and not args.rinomina:
             print("GO - --nomi-confermati va con --rinomina")
             return 1
+        if args.nome and not args.solo:
+            print("GO - --nome va con --solo: la sezione e' di un documento, che --solo nomina")
+            return 1
         return avanti(lavoro, args.rinomina, args.nomi_confermati, args.solo.rstrip("/" + chr(92)) if args.solo else None,
-                      args.riprova, args.attesa_giudici, ingresso=args.ingresso, uscita=args.uscita)
+                      args.riprova, args.attesa_giudici, ingresso=args.ingresso, uscita=args.uscita, sezione=args.nome)
+    if args.comando == "controllato":
+        return controllato(lavoro, args.cartella, args.nome, args.chi, args.uscita, args.ingresso)
+    if args.comando == "riguarda":
+        return riguarda(lavoro, args.cartella, args.nome, args.uscita, args.ingresso)
     if args.comando == "nome":
         return cambia_nome(lavoro, args.pdf, args.nome)
-    if args.comando == "pubblicata":
-        return pubblicata(lavoro, args.cartella, args.nome, args.indirizzo)
-    if args.comando == "risposte":
-        return risposte(lavoro, args.cartella, args.nome, args.file.resolve(), args.chi, args.uscita, args.ingresso)
     return stato(lavoro, args.ingresso, args.uscita)
 
 
